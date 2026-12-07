@@ -69,6 +69,11 @@ object GlobalDockPolicyGate {
      */
     fun apply(context: Context): Boolean {
         val app = context.applicationContext
+        if (com.cardesk.launcher.FusedHost.isFusedRuntime(app) &&
+            !com.cardesk.launcher.FusedHost.isFusedModeEnabled(app)
+        ) {
+            return restoreOemDefault(app, "apply:oem_mode")
+        }
         val prefs = Prefs(app)
         val globalDock = prefs.globalDockEnabled
         val navInsets = runCatching { NavInsets.applied(app) }.getOrDefault(false)
@@ -123,6 +128,11 @@ object GlobalDockPolicyGate {
      */
     fun restore(context: Context): Boolean {
         val app = context.applicationContext
+        if (com.cardesk.launcher.FusedHost.isFusedRuntime(app) &&
+            !com.cardesk.launcher.FusedHost.isFusedModeEnabled(app)
+        ) {
+            return restoreOemDefault(app, "restore:oem_mode")
+        }
         Logx.i(LogTags.SYS, "全局 Dock policy 无条件恢复（服务销毁）")
         return restoreNormal(app, Prefs(app))
     }
