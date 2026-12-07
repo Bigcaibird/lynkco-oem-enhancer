@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.cardesk.launcher.core.CardStyle
 import com.cardesk.launcher.core.CustomWallpaper
+import com.cardesk.launcher.core.Design
 import com.cardesk.launcher.core.Glass
 import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
@@ -42,31 +43,22 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
     private val videoView = TextureView(context).apply {
         visibility = View.GONE
     }
-    /** 底部 112px 极简毛玻璃高斯模糊条：垫在原厂透明导航栏（CarNavigationBar）正下方。 */
+    /** 底部极简羽化高斯模糊毛玻璃带（直接复用 CarDesk `Glass.featheredBlur`）：无硬分割线，顶部平滑渐入。 */
     private val dockGlassStrip = object : View(context) {
-        private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeWidth = 1f
-        }
-        private val srcRect = Rect()
         private val dstRect = RectF()
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-            val backdrop = Glass.backdrop
-            if (backdrop != null && !backdrop.isRecycled && backdrop.width > 0 && backdrop.height > 0) {
-                val stripH = (backdrop.height * (h / 1080f)).toInt().coerceIn(1, backdrop.height)
-                srcRect.set(0, backdrop.height - stripH, backdrop.width, backdrop.height)
-                dstRect.set(0f, 0f, w, h)
-                canvas.drawBitmap(backdrop, srcRect, dstRect, bmpPaint)
-            }
-            tintPaint.color = if (Skin.isNight) 0x55121822 else 0x66F5F8FC
-            canvas.drawRect(0f, 0f, w, h, tintPaint)
-            strokePaint.color = if (Skin.isNight) 0x33FFFFFF else 0x33000000
-            canvas.drawLine(0f, 0.5f, w, 0.5f, strokePaint)
+            dstRect.set(0f, 0f, w, h)
+            val oy = (Design.H - h).coerceAtLeast(0f)
+            Glass.featheredBlur(
+                canvas = canvas,
+                rect = dstRect,
+                offsetY = oy,
+                opacityScale = Skin.dockOpacity / 100f,
+            )
         }
     }
 
@@ -87,7 +79,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             videoView,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        val dockH = (112f * resources.displayMetrics.density + 0.5f).toInt()
+        val dockH = (156f * resources.displayMetrics.density + 0.5f).toInt()
         addView(
             dockGlassStrip,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dockH, Gravity.BOTTOM),
