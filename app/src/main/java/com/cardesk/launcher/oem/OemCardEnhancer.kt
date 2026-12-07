@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetHostView
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -28,6 +29,7 @@ import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -241,6 +243,13 @@ object OemCardEnhancer {
 
     private fun ensureWallpaperBackdrop(activity: Activity) {
         runCatching {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            @Suppress("DEPRECATION")
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+            activity.window.navigationBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            activity.window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             activity.window.decorView.setBackgroundColor(Color.TRANSPARENT)
             val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
@@ -493,6 +502,7 @@ object OemCardEnhancer {
                 Camera360Link.start(appCtx, prefs)
                 IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
+                ensureOemDockGlassOverlay(appCtx)
                 Log.i(TAG, "OEM vehicle & media enhancement backend started")
             }.onFailure {
                 Log.e(TAG, "start backend failed", it)
@@ -531,6 +541,53 @@ object OemCardEnhancer {
 
     private fun isPackageInstalled(pm: PackageManager, pkg: String): Boolean =
         runCatching { pm.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+
+    /**
+     * 自动静默安装并启用原厂底栏透明 RRO 覆盖包（`com.cardesk.oemdock.glass.overlay`），
+     * 仅将 `com.ecarx.systemui.plugin:color/navibar_bg` 覆写为全透明，
+     * 100% 保留原厂空调/导航图标，透出桌面底层 112px 高斯模糊毛玻璃条。
+     */
+    private fun ensureOemDockGlassOverlay(appCtx: Context) {
+        Thread {
+            runCatching {
+                val pkg = "com.cardesk.oemdock.glass.overlay"
+                if (!isPackageInstalled(appCtx.packageManager, pkg)) {
+                    val installer = appCtx.packageManager.packageInstaller
+                    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                    val sid = installer.createSession(params)
+                    installer.openSession(sid).use { session ->
+                        appCtx.assets.open("oem-dock-glass-overlay.apk").use { input ->
+                            session.openWrite("overlay.apk", 0, -1).use { out ->
+                                input.copyTo(out)
+                                session.fsync(out)
+                            }
+                        }
+                        val pi = android.app.PendingIntent.getBroadcast(
+                            appCtx,
+                            sid,
+                            Intent("com.cardesk.oemdock.glass.overlay.INSTALLED"),
+                            android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                        )
+                        session.commit(pi.intentSender)
+                    }
+                    Thread.sleep(1500L)
+                }
+                val sm = Class.forName("android.os.ServiceManager")
+                val binder = sm.getMethod("getService", String::class.java).invoke(null, "overlay") ?: return@runCatching
+                val stub = Class.forName("android.content.om.IOverlayManager\$Stub")
+                val om = stub.getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder) ?: return@runCatching
+                val ok = om.javaClass.getMethod(
+                    "setEnabled",
+                    String::class.java,
+                    Boolean::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                ).invoke(om, pkg, true, 0) as? Boolean
+                Log.i(TAG, "OEM dock glass RRO overlay enabled: ok=$ok")
+            }.onFailure {
+                Log.w(TAG, "ensureOemDockGlassOverlay failed", it)
+            }
+        }.start()
+    }
 
     // ------------------------------------------------------------------ 第1屏统一分栏：高德画中画 | 长按调节条 | 媒体播放卡片
 

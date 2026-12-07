@@ -126,6 +126,7 @@ extra_perms = [
     "android.permission.CHANGE_WIFI_STATE",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.INTERNAL_SYSTEM_WINDOW",
+    "android.permission.CHANGE_OVERLAY_PACKAGES",
     "android.permission.INSTALL_PACKAGES",
     "android.permission.DELETE_PACKAGES",
     "android.permission.WRITE_SECURE_SETTINGS",
