@@ -1,0 +1,1082 @@
+package com.cardesk.launcher.oem
+
+import android.app.Activity
+import android.app.ActivityOptions
+import android.appwidget.AppWidgetHostView
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import android.util.Log
+import android.util.TypedValue
+import android.view.Display
+import android.view.Gravity
+import android.view.TouchDelegate
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import com.cardesk.launcher.core.HomeForeground
+import com.cardesk.launcher.core.Palettes
+import com.cardesk.launcher.core.Prefs
+import com.cardesk.launcher.core.Skin
+import com.cardesk.launcher.core.media.LyricTimeline
+import com.cardesk.launcher.core.media.MediaActions
+import com.cardesk.launcher.core.media.MusicController
+import com.cardesk.launcher.core.media.TrackInfo
+import com.cardesk.launcher.ui.pip.PipDividerView
+import com.cardesk.launcher.ui.pip.PipRatioStore
+import com.cardesk.launcher.ui.pip.PipSurface
+import com.cardesk.launcher.vehicle.Camera360Link
+import com.cardesk.launcher.vehicle.HvacIds
+import com.cardesk.launcher.vehicle.HvacState
+import com.cardesk.launcher.vehicle.IssAutoStart
+import com.cardesk.launcher.vehicle.VehicleController
+import java.lang.ref.WeakReference
+
+/**
+ * 方案 A：原车桌面（`ecarx.launcher3`）定点增强宿主。
+ *
+ * 保留 100% 原厂领克桌面 UI、原厂底部空调栏与 `:appsvr` 系统服务：
+ * 1. 第 1 屏左侧 2 列（`ecarx.naviservice` 槽位）：`1220×830` 真·高德画中画（复用 [PipSurface]）；
+ * 2. 第 1 屏右下槽位（`ecarx.calendar` 槽位）：媒体播放卡（封面、歌名/歌手/来源、实时双行歌词、进度条、收藏/上曲/播停/下曲/模式，复用 [MusicController]）；
+ * 3. 第 2 屏左侧整列（`ecarx.membercenter` 槽位）：快捷车控增强卡（主/副驾座椅加热通风、最大风挡、360、前后除霜、A/C、内外循环，复用 [VehicleController]）；
+ * 4. 后台随原厂桌面同启 360 自动环影（[Camera360Link]）与启停自动控制（[IssAutoStart]）。
+ */
+object OemCardEnhancer {
+
+    private const val TAG = "OemCardEnhancer"
+    private const val TAG_PIP_OVERLAY = "cardesk_oem_pip_overlay"
+    private const val TAG_VEHICLE_OVERLAY = "cardesk_oem_vehicle_overlay"
+    private const val OEM_MIN_SPLIT_RATIO = 0.42f
+    private const val OEM_MAX_SPLIT_RATIO = 0.78f
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var backendStarted = false
+    private var launcherActivityRef: WeakReference<Activity>? = null
+    private var activePipRef: WeakReference<PipSurface>? = null
+    private var activeMediaCardRef: WeakReference<OemMediaCard>? = null
+    private var activeVehicleCardRef: WeakReference<OemVehicleCard>? = null
+    private var activePipPkg: String? = null
+    private var pendingResumeWake: Runnable? = null
+
+    /**
+     * 供 `LauncherImpl$32.run()` 在 `workspace.addInScreen(...)` 之前调用：
+     * 将首页导航卡（`ecarx.naviservice`）扩展为 `cellX=0, cellY=0, spanX=3, spanY=2`，
+     * 铺满第 1 屏整页，由统一分栏容器承载 `[高德画中画 | 长按调节条 | 媒体播放卡]`。
+     */
+    @JvmStatic
+    fun prepareWidgetLayout(widgetInfo: Any?) {
+        if (widgetInfo == null) return
+        runCatching {
+            val provider = readField(widgetInfo, "providerName") as? ComponentName ?: return
+            val pkg = provider.packageName
+            if (isNavWidgetPackage(pkg)) {
+                writeIntField(widgetInfo, "cellX", 0)
+                writeIntField(widgetInfo, "cellY", 0)
+                writeIntField(widgetInfo, "spanX", 3)
+                writeIntField(widgetInfo, "spanY", 2)
+                Log.i(TAG, "expanded nav split container layout: cellX=0,cellY=0,spanX=3,spanY=2")
+            }
+        }.onFailure {
+            Log.w(TAG, "prepareWidgetLayout failed", it)
+        }
+    }
+
+    /**
+     * 供 `LauncherImpl` 绑定首页 Widget 的 Runnable 末尾调用。
+     */
+    @JvmStatic
+    fun onBindAppWidget(launcherImpl: Any?, widgetInfo: Any?) {
+        if (widgetInfo == null) return
+        runCatching {
+            val activity = extractActivity(launcherImpl) ?: launcherActivityRef?.get()
+            if (activity != null) {
+                launcherActivityRef = WeakReference(activity)
+            }
+            val provider = readField(widgetInfo, "providerName") as? ComponentName ?: return
+            val hostView = readField(widgetInfo, "hostView") as? AppWidgetHostView ?: return
+            val hostCtx: Context = activity ?: hostView.context.applicationContext
+            val pkg = provider.packageName
+            Log.i(TAG, "onBindAppWidget: provider=$provider hostCtxPkg=${hostCtx.packageName}")
+            when {
+                isWeatherWidgetPackage(pkg) || isMediaSlotPackage(pkg) -> removeWidgetHostView(hostView, pkg)
+                isNavWidgetPackage(pkg) -> attachSplitHomeCard(hostView, hostCtx)
+                isVehicleSlotPackage(pkg) -> attachVehicleCard(hostView, hostCtx)
+            }
+        }.onFailure {
+            Log.e(TAG, "onBindAppWidget failed", it)
+        }
+    }
+
+    private fun removeWidgetHostView(hostView: AppWidgetHostView, pkg: String) {
+        hostView.visibility = View.GONE
+        (hostView.parent as? ViewGroup)?.removeView(hostView)
+        Log.i(TAG, "removed OEM widget from page-1: pkg=$pkg")
+    }
+
+    private fun extractActivity(launcherImpl: Any?): Activity? {
+        if (launcherImpl == null) return null
+        val fromMethod = runCatching {
+            launcherImpl.javaClass.getMethod("getActivity").invoke(launcherImpl) as? Activity
+        }.getOrNull()
+        if (fromMethod != null) return fromMethod
+        return readField(launcherImpl, "mContext") as? Activity
+    }
+
+    @JvmStatic
+    fun onLauncherResume(activity: Activity) {
+        launcherActivityRef = WeakReference(activity)
+        HomeForeground.isOnScreen = true
+        HomeForeground.isForeground = true
+        ensureBackendStarted(activity.applicationContext)
+        schedulePipResumeWake(activity)
+        activeVehicleCardRef?.get()?.refreshNow()
+    }
+
+    @JvmStatic
+    fun onLauncherNewIntent(activity: Activity, intent: Intent?) {
+        launcherActivityRef = WeakReference(activity)
+        HomeForeground.isOnScreen = true
+        HomeForeground.isForeground = true
+        schedulePipResumeWake(activity)
+    }
+
+    /**
+     * 供 `AppPane.onNewIntent` 关闭应用列表时调用：
+     * 显式回到原车桌面 `ecarx.launcher3/.Launcher`，替代 `moveTaskToBack(true)`，
+     * 避免把后台栈中可能存在的全屏高德直接露到前台。
+     */
+    @JvmStatic
+    fun returnToOemHome(activity: Activity): Boolean {
+        return runCatching {
+            writeIntField(activity, "mMoveBackCount", 0)
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                component = ComponentName("ecarx.launcher3", "ecarx.launcher3.Launcher")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+            activity.startActivity(intent)
+            activity.overridePendingTransition(0, 0)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 延迟 280ms 防抖唤醒画中画：等待 `SurfaceView.surfaceCreated` 完成后再体检输出面，
+     * 避免在 `onResume` 当帧因 Surface 尚未就绪而误判输出面丢失、触发全屏重拉闪烁。
+     */
+    private fun schedulePipResumeWake(activity: Activity) {
+        pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            pendingResumeWake = null
+            if (!HomeForeground.isForeground) return@Runnable
+            activePipRef?.get()?.let { pip ->
+                runCatching {
+                    pip.setContentVisible(true)
+                    pip.onHostResumed()
+                    val target = activePipPkg ?: detectAmapPackage(activity)
+                    if (!pip.hasContent && target != null) {
+                        pip.show(target, "高德地图")
+                    }
+                }.onFailure {
+                    Log.w(TAG, "resume PipSurface failed", it)
+                }
+            }
+        }
+        pendingResumeWake = r
+        mainHandler.postDelayed(r, 280L)
+    }
+
+    @JvmStatic
+    fun onLauncherPause(activity: Activity) {
+        pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
+        pendingResumeWake = null
+        HomeForeground.isForeground = false
+        HomeForeground.isOnScreen = false
+        activePipRef?.get()?.let { pip ->
+            runCatching { pip.onHostStopped() }
+                .onFailure { Log.w(TAG, "pause PipSurface failed", it) }
+        }
+    }
+
+    @JvmStatic
+    fun onLauncherDestroy(activity: Activity) {
+        pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
+        pendingResumeWake = null
+        HomeForeground.isForeground = false
+        HomeForeground.isOnScreen = false
+        activePipRef?.get()?.let { pip ->
+            runCatching { pip.release("oem_launcher_destroy") }
+                .onFailure { Log.w(TAG, "release PipSurface failed", it) }
+        }
+        activePipRef = null
+        activeMediaCardRef?.get()?.detach()
+        activeMediaCardRef = null
+        activeVehicleCardRef?.get()?.detachObserver()
+        activeVehicleCardRef = null
+    }
+
+    private fun ensureBackendStarted(appCtx: Context) {
+        if (backendStarted) return
+        synchronized(this) {
+            if (backendStarted) return
+            backendStarted = true
+            runCatching {
+                OemKeepAliveService.ensureStarted(appCtx)
+                val prefs = Prefs(appCtx)
+                VehicleController.init(appCtx, prefs)
+                Camera360Link.start(appCtx, prefs)
+                IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
+                MusicController.get().retain(appCtx, "OemCardEnhancer")
+                Log.i(TAG, "OEM vehicle & media enhancement backend started")
+            }.onFailure {
+                Log.e(TAG, "start backend failed", it)
+            }
+        }
+    }
+
+    private fun isWeatherWidgetPackage(pkg: String): Boolean =
+        pkg == "com.ecarx.smartcloud"
+
+    private fun isNavWidgetPackage(pkg: String): Boolean =
+        pkg == "ecarx.naviservice" || pkg.startsWith("com.autonavi.")
+
+    private fun isMediaSlotPackage(pkg: String): Boolean =
+        pkg == "ecarx.calendar"
+
+    private fun isVehicleSlotPackage(pkg: String): Boolean =
+        pkg == "ecarx.membercenter"
+
+    private fun isNightMode(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    private fun detectAmapPackage(context: Context): String? {
+        val pm = context.packageManager
+        val candidates = listOf(
+            "com.autonavi.amapautp.yh",
+            "com.autonavi.amapauto",
+            "com.autonavi.amapautolite",
+        )
+        for (pkg in candidates) {
+            if (isPackageInstalled(pm, pkg)) return pkg
+        }
+        return null
+    }
+
+    private fun isPackageInstalled(pm: PackageManager, pkg: String): Boolean =
+        runCatching { pm.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+
+    // ------------------------------------------------------------------ 第1屏统一分栏：高德画中画 | 长按调节条 | 媒体播放卡片
+
+    private fun attachSplitHomeCard(hostView: AppWidgetHostView, ctx: Context) {
+        if (hostView.findViewWithTag<View>(TAG_PIP_OVERLAY) != null) return
+        ensureBackendStarted(ctx.applicationContext)
+
+        val night = isNightMode(ctx)
+        val pal = if (night) Palettes.night else Palettes.day
+        Skin.apply(pal)
+
+        val ratioStore = PipRatioStore(ctx)
+        var currentRatio = ratioStore.read(dual = false).coerceIn(OEM_MIN_SPLIT_RATIO, OEM_MAX_SPLIT_RATIO)
+
+        val splitRow = LinearLayout(ctx).apply {
+            tag = TAG_PIP_OVERLAY
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        // ---- 左侧：高德画中画 ----
+        val pipContainer = FrameLayout(ctx).apply {
+            // 严禁给 SurfaceView 宿主容器垫不透明白底，否则窗口重排时会出现白色半透明遮盖；
+            // 仅用 ViewOutlineProvider 做圆角裁剪。
+            setBackgroundColor(Color.TRANSPARENT)
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(ctx, 16))
+                }
+            }
+            clipToOutline = true
+            isClickable = true
+        }
+
+        val pip = PipSurface(ctx, Palettes.night).apply {
+            role = PipSurface.ROLE_MAIN
+            cornerRadius = dp(ctx, 16)
+            setContentVisible(true)
+            onOpenFullscreen = { pkg -> launchFullscreen(ctx, pkg) }
+        }
+        pipContainer.addView(
+            pip,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+
+        val topBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpInt(ctx, 12), dpInt(ctx, 6), dpInt(ctx, 10), dpInt(ctx, 6))
+            background = roundRect(0x9910151C.toInt(), dp(ctx, 18))
+        }
+        val title = TextView(ctx).apply {
+            text = "高德画中画"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        topBar.addView(title)
+
+        val refreshBtn = pillAction(ctx, "刷新") {
+            val pkg = activePipPkg ?: detectAmapPackage(ctx)
+            if (pkg != null) {
+                pip.release("oem_manual_refresh")
+                pip.show(pkg, "高德地图")
+            }
+        }
+        topBar.addView(refreshBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 10) })
+
+        val fullBtn = pillAction(ctx, "全屏") {
+            val pkg = activePipPkg ?: detectAmapPackage(ctx)
+            if (pkg != null) launchFullscreen(ctx, pkg)
+        }
+        topBar.addView(fullBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 6) })
+
+        pipContainer.addView(
+            topBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END,
+            ).apply {
+                topMargin = dpInt(ctx, 10)
+                rightMargin = dpInt(ctx, 10)
+            },
+        )
+
+        // ---- 右侧：媒体播放卡片 ----
+        val mediaCard = OemMediaCard(ctx, night)
+
+        // ---- 中间：长按调节条（复用 CarDesk PipDividerView） ----
+        val dividerW = dpInt(ctx, 32)
+        val divider = PipDividerView(ctx).apply {
+            dualMode = false
+            sidesSwapped = false
+            gestureEnabled = true
+            ratioProvider = { currentRatio }
+            onSingleTap = {
+                val pkg = activePipPkg ?: detectAmapPackage(ctx)
+                if (pkg != null) launchFullscreen(ctx, pkg)
+            }
+        }
+        val dividerSlot = FrameLayout(ctx).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(
+                divider,
+                FrameLayout.LayoutParams(
+                    PipDividerView.HANDLE_W,
+                    PipDividerView.HANDLE_H,
+                    Gravity.CENTER,
+                ),
+            )
+            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.width > 0 && v.height > 0) {
+                    v.touchDelegate = TouchDelegate(Rect(0, 0, v.width, v.height), divider)
+                }
+            }
+        }
+
+        fun applySplitRatio(rawRatio: Float, commit: Boolean) {
+            val clamped = rawRatio.coerceIn(OEM_MIN_SPLIT_RATIO, OEM_MAX_SPLIT_RATIO)
+            currentRatio = clamped
+            (pipContainer.layoutParams as? LinearLayout.LayoutParams)?.weight = clamped
+            (mediaCard.layoutParams as? LinearLayout.LayoutParams)?.weight = 1f - clamped
+            splitRow.requestLayout()
+            if (commit) {
+                ratioStore.write(dual = false, ratio = clamped)
+                Log.i(TAG, "committed page-1 split ratio=$clamped")
+            }
+        }
+
+        divider.onRatioChanged = { raw -> applySplitRatio(raw, commit = false) }
+        divider.onRatioCommitted = { raw -> applySplitRatio(raw, commit = true) }
+
+        splitRow.addView(
+            pipContainer,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, currentRatio),
+        )
+        splitRow.addView(
+            dividerSlot,
+            LinearLayout.LayoutParams(dividerW, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        splitRow.addView(
+            mediaCard,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - currentRatio),
+        )
+        splitRow.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val dragW = (v.width - dividerW).coerceAtLeast(1).toFloat()
+            divider.totalDragWidth = dragW
+        }
+
+        hostView.addView(
+            splitRow,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        // 隐藏原厂静态导航 Widget 的白底 RemoteViews，避免刷新或切回时糊住 SurfaceView
+        keepOverlayOnTop(hostView, splitRow, hideSiblings = true)
+
+        activePipRef?.get()?.let { old ->
+            if (old !== pip) runCatching { old.release("oem_pip_replaced") }
+        }
+        activePipRef = WeakReference(pip)
+        activeMediaCardRef?.get()?.detach()
+        activeMediaCardRef = WeakReference(mediaCard)
+
+        val amapPkg = detectAmapPackage(ctx)
+        activePipPkg = amapPkg
+        mainHandler.postDelayed({
+            if (amapPkg != null) {
+                Log.i(TAG, "launching Amap PIP in OEM split home: pkg=$amapPkg ratio=$currentRatio")
+                pip.show(amapPkg, "高德地图")
+            } else {
+                pip.showPlaceholder("未检测到高德地图车机版")
+            }
+        }, 350L)
+    }
+
+    @JvmStatic
+    fun openEnhancedSettings(ctx: Context) {
+        runCatching {
+            val intent = Intent().apply {
+                component = ComponentName(ctx.packageName, "com.cardesk.launcher.oem.OemSettingsActivity")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }.onFailure {
+            Log.e(TAG, "openEnhancedSettings failed", it)
+            Toast.makeText(ctx, "打开增强设置失败", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun launchFullscreen(ctx: Context, pkg: String) {
+        runCatching {
+            val launch = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val opts = ActivityOptions.makeBasic()
+                opts.launchDisplayId = Display.DEFAULT_DISPLAY
+                ctx.startActivity(launch, opts.toBundle())
+            } else {
+                ctx.startActivity(launch)
+            }
+        }.onFailure {
+            Log.w(TAG, "launchFullscreen failed: $pkg", it)
+        }
+    }
+
+    // ------------------------------------------------------------------ 媒体播放卡片（对齐 CarDesk 导航页）
+
+    private class OemMediaCard(context: Context, private val night: Boolean) : LinearLayout(context),
+        MusicController.Listener,
+        MusicController.ActionStateListener {
+
+        private val bgCard = if (night) 0xFF1A1F29.toInt() else 0xFFFFFFFF.toInt()
+        private val bgSoft = if (night) 0xFF262D3B.toInt() else 0xFFF2F5F8.toInt()
+        private val accent = 0xFF00B8A0.toInt()
+        private val textMain = if (night) 0xFFF5F7FA.toInt() else 0xFF18202A.toInt()
+        private val textSub = if (night) 0xFF9AA5B4.toInt() else 0xFF6B7785.toInt()
+
+        private val sourceBadge: TextView
+        private val coverView: ImageView
+        private val titleView: TextView
+        private val artistView: TextView
+        private val lyricPrevView: TextView
+        private val lyricMainView: TextView
+        private val lyricNextView: TextView
+        private val progressBar: ProgressBar
+        private val timeCurView: TextView
+        private val timeTotalView: TextView
+        private val btnFav: TextView
+        private val btnPrev: TextView
+        private val btnPlay: TextView
+        private val btnNext: TextView
+        private val btnMode: TextView
+
+        private var currentTrack: TrackInfo? = null
+        private var currentFav = MediaActions.FavoriteState.UNKNOWN
+        private var currentMode = MediaActions.PlayModeState.UNKNOWN
+
+        init {
+            orientation = VERTICAL
+            background = roundRect(bgCard, dp(context, 16))
+            setPadding(dpInt(context, 24), dpInt(context, 20), dpInt(context, 24), dpInt(context, 22))
+            isClickable = true
+
+            // 顶栏：标题 + 来源胶囊（点击打开播放器）
+            val header = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val headerTitle = TextView(context).apply {
+                text = "媒体播放"
+                setTextColor(textMain)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            header.addView(headerTitle, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+
+            sourceBadge = TextView(context).apply {
+                text = "通用音乐"
+                setTextColor(accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dpInt(context, 12), dpInt(context, 5), dpInt(context, 12), dpInt(context, 5))
+                background = roundRect(bgSoft, dp(context, 14))
+                isClickable = true
+                setOnClickListener { openCurrentPlayer() }
+            }
+            header.addView(sourceBadge)
+            val settingsBtn = TextView(context).apply {
+                text = "设置"
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dpInt(context, 10), dpInt(context, 5), dpInt(context, 10), dpInt(context, 5))
+                background = roundRect(bgSoft, dp(context, 14))
+                isClickable = true
+                setOnClickListener { openEnhancedSettings(context) }
+            }
+            header.addView(settingsBtn, LayoutParams(-2, -2).apply { leftMargin = dpInt(context, 8) })
+            addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+            // 大号居中专辑封面
+            coverView = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = roundRect(bgSoft, dp(context, 20))
+                clipToOutline = true
+                isClickable = true
+                setOnClickListener { openCurrentPlayer() }
+            }
+            addView(
+                coverView,
+                LayoutParams(dpInt(context, 220), dpInt(context, 220)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = dpInt(context, 24)
+                },
+            )
+
+            // 歌名 + 歌手（居中）
+            titleView = TextView(context).apply {
+                text = "暂无播放"
+                gravity = Gravity.CENTER
+                setTextColor(textMain)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            artistView = TextView(context).apply {
+                text = "点击播放开始听歌"
+                gravity = Gravity.CENTER
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            addView(titleView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 20) })
+            addView(artistView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 6) })
+
+            // 三行实时歌词舞台（占据中部弹性空间）
+            val lyricStage = LinearLayout(context).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dpInt(context, 8), dpInt(context, 12), dpInt(context, 8), dpInt(context, 12))
+            }
+            lyricPrevView = TextView(context).apply {
+                text = ""
+                gravity = Gravity.CENTER
+                setTextColor(textSub)
+                alpha = 0.65f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            lyricMainView = TextView(context).apply {
+                text = ""
+                gravity = Gravity.CENTER
+                setTextColor(accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            lyricNextView = TextView(context).apply {
+                text = ""
+                gravity = Gravity.CENTER
+                setTextColor(textSub)
+                alpha = 0.65f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            lyricStage.addView(lyricPrevView, LayoutParams(-1, -2))
+            lyricStage.addView(lyricMainView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 10) })
+            lyricStage.addView(lyricNextView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 10) })
+            addView(lyricStage, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpInt(context, 8) })
+
+            // 进度条 + 时间
+            val progRow = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            timeCurView = TextView(context).apply {
+                text = "00:00"
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            }
+            progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progress = 0
+                progressDrawable?.setTint(accent)
+            }
+            timeTotalView = TextView(context).apply {
+                text = "00:00"
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            }
+            progRow.addView(timeCurView)
+            progRow.addView(progressBar, LayoutParams(0, dpInt(context, 6), 1f).apply {
+                leftMargin = dpInt(context, 10)
+                rightMargin = dpInt(context, 10)
+            })
+            progRow.addView(timeTotalView)
+            addView(progRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+            // 底部控制栏：收藏 / 上曲 / 播停 / 下曲 / 播放模式
+            val controls = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            btnFav = iconBtn("♡", 20f, bgSoft, textSub) { MusicController.get().toggleFavorite() }
+            btnPrev = iconBtn("⏮", 20f, bgSoft, textMain) { MusicController.get().previous() }
+            btnPlay = iconBtn("▶", 22f, accent, Color.WHITE) { MusicController.get().playPause("原车桌面媒体卡") }
+            btnNext = iconBtn("⏭", 20f, bgSoft, textMain) { MusicController.get().next() }
+            btnMode = iconBtn("循环", 13f, bgSoft, textSub) { MusicController.get().cyclePlayMode() }
+
+            controls.addView(btnFav, LayoutParams(0, dpInt(context, 56), 1f).apply { rightMargin = dpInt(context, 10) })
+            controls.addView(btnPrev, LayoutParams(0, dpInt(context, 56), 1f).apply { rightMargin = dpInt(context, 10) })
+            controls.addView(btnPlay, LayoutParams(0, dpInt(context, 56), 1.35f).apply { rightMargin = dpInt(context, 10) })
+            controls.addView(btnNext, LayoutParams(0, dpInt(context, 56), 1f).apply { rightMargin = dpInt(context, 10) })
+            controls.addView(btnMode, LayoutParams(0, dpInt(context, 56), 1f))
+            addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dpInt(context, 14) })
+
+            MusicController.get().addListener(this)
+        }
+
+        fun detach() {
+            MusicController.get().removeListener(this)
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            detach()
+        }
+
+        override fun onMediaChanged(track: TrackInfo?) {
+            post {
+                currentTrack = track
+                if (track == null || track.title.isBlank()) {
+                    sourceBadge.text = "通用音乐"
+                    titleView.text = "暂无播放"
+                    artistView.text = "点击播放开始听歌"
+                    coverView.setImageBitmap(null)
+                    progressBar.progress = 0
+                    timeCurView.text = "00:00"
+                    timeTotalView.text = "00:00"
+                    btnPlay.text = "▶"
+                    return@post
+                }
+                sourceBadge.text = labelForPkg(track.pkg)
+                titleView.text = track.title
+                artistView.text = track.artist.ifBlank { labelForPkg(track.pkg) }
+                if (track.artwork != null && !track.artwork.isRecycled) {
+                    coverView.setImageBitmap(track.artwork)
+                } else {
+                    coverView.setImageBitmap(null)
+                }
+                val dur = track.durationMs.coerceAtLeast(0L)
+                val pos = track.positionMs.coerceIn(0L, if (dur > 0L) dur else Long.MAX_VALUE)
+                progressBar.progress = if (dur > 0L) ((pos * 1000L) / dur).toInt().coerceIn(0, 1000) else 0
+                timeCurView.text = fmtTime(pos)
+                timeTotalView.text = fmtTime(dur)
+                btnPlay.text = if (track.playing) "⏸" else "▶"
+            }
+        }
+
+        override fun onLyricChanged(timeline: LyricTimeline?, index: Int, wipe: Float) {
+            post {
+                if (timeline == null || timeline.isEmpty || index !in timeline.lines.indices) {
+                    lyricPrevView.text = ""
+                    lyricMainView.text = ""
+                    lyricNextView.text = ""
+                    return@post
+                }
+                lyricPrevView.text = timeline.lines.getOrNull(index - 1)?.text ?: ""
+                lyricMainView.text = timeline.lines[index].text
+                lyricNextView.text = timeline.lines.getOrNull(index + 1)?.text ?: ""
+            }
+        }
+
+        override fun onActionStateChanged(
+            favorite: MediaActions.FavoriteState,
+            playMode: MediaActions.PlayModeState,
+        ) {
+            post {
+                currentFav = favorite
+                currentMode = playMode
+                val favOn = favorite.isFavorited
+                btnFav.text = if (favOn) "♥" else "♡"
+                btnFav.setTextColor(if (favOn) 0xFFE53935.toInt() else textSub)
+                btnMode.text = when (playMode.mode) {
+                    MediaActions.PlayMode.REPEAT_ONE -> "单曲"
+                    MediaActions.PlayMode.SHUFFLE -> "随机"
+                    MediaActions.PlayMode.REPEAT_ALL -> "循环"
+                    else -> "循环"
+                }
+            }
+        }
+
+        private fun openCurrentPlayer() {
+            val pkg = currentTrack?.pkg?.takeIf { it.isNotBlank() } ?: "com.tencent.qqmusiccar"
+            launchFullscreen(context, pkg)
+        }
+
+        private fun labelForPkg(pkg: String): String = when {
+            pkg.contains("qqmusic", ignoreCase = true) -> "QQ 音乐"
+            pkg.contains("netease", ignoreCase = true) -> "网易云"
+            pkg.contains("luna", ignoreCase = true) -> "汽水音乐"
+            pkg.contains("kugou", ignoreCase = true) -> "酷狗音乐"
+            else -> "车机媒体"
+        }
+
+        private fun fmtTime(ms: Long): String {
+            val sec = (ms / 1000L).coerceAtLeast(0L)
+            return String.format("%02d:%02d", sec / 60L, sec % 60L)
+        }
+
+        private fun iconBtn(label: String, sp: Float, bg: Int, fg: Int, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextColor(fg)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                typeface = Typeface.DEFAULT_BOLD
+                background = roundRect(bg, dp(context, 12))
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
+    }
+
+    // ------------------------------------------------------------------ 第2屏左侧整列：车控增强卡
+
+    private fun attachVehicleCard(hostView: AppWidgetHostView, ctx: Context) {
+        if (hostView.findViewWithTag<View>(TAG_VEHICLE_OVERLAY) != null) return
+        ensureBackendStarted(ctx.applicationContext)
+
+        val card = OemVehicleCard(ctx, isNightMode(ctx)).apply {
+            tag = TAG_VEHICLE_OVERLAY
+        }
+        hostView.addView(
+            card,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ).apply {
+                // 与左侧高德画中画保留清晰的视觉间隙
+                leftMargin = dpInt(ctx, 10)
+            },
+        )
+        keepOverlayOnTop(hostView, card, hideSiblings = true)
+        activeVehicleCardRef?.get()?.detachObserver()
+        activeVehicleCardRef = WeakReference(card)
+        Log.i(TAG, "attached OemVehicleCard to page-2 membercenter widget slot")
+    }
+
+    private fun keepOverlayOnTop(
+        hostView: AppWidgetHostView,
+        overlay: View,
+        hideSiblings: Boolean = false,
+    ) {
+        if (hideSiblings) {
+            for (i in 0 until hostView.childCount) {
+                val c = hostView.getChildAt(i)
+                if (c != null && c !== overlay) c.visibility = View.GONE
+            }
+        }
+        hostView.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) {
+                if (child != null && child !== overlay) {
+                    if (hideSiblings) child.visibility = View.GONE
+                    overlay.bringToFront()
+                }
+            }
+
+            override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+        })
+        overlay.bringToFront()
+    }
+
+    private class OemVehicleCard(context: Context, private val night: Boolean) : LinearLayout(context) {
+
+        private val bgCard = if (night) 0xFF1A1F29.toInt() else 0xFFFFFFFF.toInt()
+        private val bgBtn = if (night) 0xFF262D3B.toInt() else 0xFFF2F5F8.toInt()
+        private val bgActive = 0xFF00C2A8.toInt()
+        private val textMain = if (night) 0xFFF5F7FA.toInt() else 0xFF18202A.toInt()
+        private val textSub = if (night) 0xFF9AA5B4.toInt() else 0xFF6B7785.toInt()
+
+        private val statusBadge: TextView
+        private val btnHeatD: TextView
+        private val btnVentD: TextView
+        private val btnHeatP: TextView
+        private val btnVentP: TextView
+        private val btnMaxFan: TextView
+        private val btn360: TextView
+        private val btnDefrostF: TextView
+        private val btnDefrostR: TextView
+        private val btnAc: TextView
+        private val btnCirc: TextView
+
+        private val observer: (HvacState) -> Unit = { state ->
+            post { render(state) }
+        }
+
+        init {
+            orientation = VERTICAL
+            background = roundRect(bgCard, dp(context, 16))
+            setPadding(dpInt(context, 20), dpInt(context, 18), dpInt(context, 20), dpInt(context, 18))
+            isClickable = true
+
+            // 顶栏：标题 + 状态胶囊
+            val header = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val title = TextView(context).apply {
+                text = "快捷车控"
+                setTextColor(textMain)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            header.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+
+            statusBadge = TextView(context).apply {
+                text = "空调 待命"
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(dpInt(context, 10), dpInt(context, 5), dpInt(context, 10), dpInt(context, 5))
+                background = roundRect(bgBtn, dp(context, 12))
+            }
+            header.addView(statusBadge)
+            addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+            // 行 1：主驾加热 / 主驾通风
+            val row1 = LinearLayout(context).apply { orientation = HORIZONTAL }
+            btnHeatD = controlTile("主驾加热") { VehicleController.cycleSeat(HvacIds.ZONE_DRIVER, true) }
+            btnVentD = controlTile("主驾通风") { VehicleController.cycleSeat(HvacIds.ZONE_DRIVER, false) }
+            row1.addView(btnHeatD, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { rightMargin = dpInt(context, 12) })
+            row1.addView(btnVentD, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            addView(row1, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpInt(context, 16) })
+
+            // 行 2：副驾加热 / 副驾通风
+            val row2 = LinearLayout(context).apply { orientation = HORIZONTAL }
+            btnHeatP = controlTile("副驾加热") { VehicleController.cycleSeat(HvacIds.ZONE_PASSENGER, true) }
+            btnVentP = controlTile("副驾通风") { VehicleController.cycleSeat(HvacIds.ZONE_PASSENGER, false) }
+            row2.addView(btnHeatP, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { rightMargin = dpInt(context, 12) })
+            row2.addView(btnVentP, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            addView(row2, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpInt(context, 12) })
+
+            // 行 3：最大风挡 / 360 环影
+            val row3 = LinearLayout(context).apply { orientation = HORIZONTAL }
+            btnMaxFan = controlTile("最大风挡") { VehicleController.toggleMaxFan() }
+            btn360 = controlTile("360 环影") { triggerCamera360(context) }
+            row3.addView(btnMaxFan, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { rightMargin = dpInt(context, 12) })
+            row3.addView(btn360, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            addView(row3, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpInt(context, 12) })
+
+            // 底部 2x2 快捷芯片：前除霜 / 后除霜 / A/C / 内外循环
+            val row4 = LinearLayout(context).apply { orientation = HORIZONTAL }
+            btnDefrostF = miniChip("前除霜") { VehicleController.toggleDefrostFront() }
+            btnDefrostR = miniChip("后除霜") { VehicleController.toggleDefrostRear() }
+            row4.addView(btnDefrostF, LayoutParams(0, dpInt(context, 48), 1f).apply { rightMargin = dpInt(context, 10) })
+            row4.addView(btnDefrostR, LayoutParams(0, dpInt(context, 48), 1f))
+            addView(row4, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dpInt(context, 14) })
+
+            val row5 = LinearLayout(context).apply { orientation = HORIZONTAL }
+            btnAc = miniChip("A/C") { VehicleController.toggleAc() }
+            btnCirc = miniChip("外循环") { VehicleController.toggleCirculation() }
+            row5.addView(btnAc, LayoutParams(0, dpInt(context, 48), 1f).apply { rightMargin = dpInt(context, 10) })
+            row5.addView(btnCirc, LayoutParams(0, dpInt(context, 48), 1f))
+            addView(row5, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dpInt(context, 10) })
+
+            VehicleController.addObserver(observer)
+        }
+
+        fun refreshNow() {
+            render(VehicleController.state)
+        }
+
+        fun detachObserver() {
+            VehicleController.removeObserver(observer)
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            detachObserver()
+        }
+
+        private fun render(s: HvacState) {
+            statusBadge.text = if (s.power) {
+                val temp = String.format("%.1f°", s.tempDriver)
+                "空调开 · ${s.fanLevel}档 · $temp"
+            } else {
+                "空调关 · 360自动就绪"
+            }
+            applyTileState(btnHeatD, if (s.seatHeatDriver > 0) "主驾加热 ${s.seatHeatDriver}档" else "主驾加热", s.seatHeatDriver > 0)
+            applyTileState(btnVentD, if (s.seatVentDriver > 0) "主驾通风 ${s.seatVentDriver}档" else "主驾通风", s.seatVentDriver > 0)
+            applyTileState(btnHeatP, if (s.seatHeatPassenger > 0) "副驾加热 ${s.seatHeatPassenger}档" else "副驾加热", s.seatHeatPassenger > 0)
+            applyTileState(btnVentP, if (s.seatVentPassenger > 0) "副驾通风 ${s.seatVentPassenger}档" else "副驾通风", s.seatVentPassenger > 0)
+            applyTileState(btnMaxFan, if (s.power && s.fanLevel >= 7) "最大风挡 · 开" else "最大风挡", s.power && s.fanLevel >= 7)
+            applyTileState(btn360, "360 环影", false)
+            applyChipState(btnDefrostF, "前除霜", s.defrostFront)
+            applyChipState(btnDefrostR, "后除霜", s.defrostRear)
+            applyChipState(btnAc, "A/C", s.ac)
+            val isInner = s.circulation == 0
+            applyChipState(btnCirc, if (isInner) "内循环" else "外循环", isInner)
+        }
+
+        private fun controlTile(label: String, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextColor(textMain)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = Typeface.DEFAULT_BOLD
+                background = roundRect(bgBtn, dp(context, 14))
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
+
+        private fun miniChip(label: String, onClick: () -> Unit): TextView =
+            TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                background = roundRect(bgBtn, dp(context, 12))
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
+
+        private fun applyTileState(tv: TextView, label: String, active: Boolean) {
+            tv.text = label
+            tv.setTextColor(if (active) Color.WHITE else textMain)
+            tv.background = roundRect(if (active) bgActive else bgBtn, dp(context, 14))
+        }
+
+        private fun applyChipState(tv: TextView, label: String, active: Boolean) {
+            tv.text = label
+            tv.setTextColor(if (active) Color.WHITE else textSub)
+            tv.background = roundRect(if (active) bgActive else bgBtn, dp(context, 12))
+        }
+
+        private fun triggerCamera360(ctx: Context) {
+            val candidates = listOf(
+                ComponentName("com.ecarx.avm", "com.ecarx.avm.MainActivity"),
+                ComponentName("com.geely.avm", "com.geely.avm.MainActivity"),
+            )
+            for (cn in candidates) {
+                val ok = runCatching {
+                    ctx.startActivity(Intent().setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                }.getOrDefault(false)
+                if (ok) return
+            }
+            runCatching {
+                ctx.sendBroadcast(Intent("ecarx.intent.action.OPEN_AVM"))
+                Toast.makeText(ctx, "已发送 360 环影请求", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun pillAction(ctx: Context, label: String, onClick: () -> Unit): TextView =
+        TextView(ctx).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(dpInt(ctx, 10), dpInt(ctx, 4), dpInt(ctx, 10), dpInt(ctx, 4))
+            background = roundRect(0x66FFFFFF, dp(ctx, 12))
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+
+    private fun roundRect(color: Int, radiusPx: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(color)
+            cornerRadius = radiusPx
+        }
+
+    private fun dp(ctx: Context, v: Int): Float = v * ctx.resources.displayMetrics.density
+    private fun dpInt(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun readField(target: Any, name: String): Any? {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null) {
+            val c = cls
+            val f = runCatching { c.getDeclaredField(name) }.getOrNull()
+            if (f != null) {
+                f.isAccessible = true
+                return f.get(target)
+            }
+            cls = c.superclass
+        }
+        return null
+    }
+
+    private fun writeIntField(target: Any, name: String, value: Int) {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null) {
+            val c = cls
+            val f = runCatching { c.getDeclaredField(name) }.getOrNull()
+            if (f != null) {
+                f.isAccessible = true
+                f.setInt(target, value)
+                return
+            }
+            cls = c.superclass
+        }
+    }
+}
