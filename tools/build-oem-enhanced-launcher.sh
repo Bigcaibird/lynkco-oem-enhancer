@@ -1,0 +1,415 @@
+#!/usr/bin/env bash
+# 方案 A：原车桌面（ecarx.launcher3）定点增强打包脚本。
+#
+# 架构：
+#   - 保留 100% 原厂领克桌面 UI、原车底部空调 Dock 栏、原厂 :appsvr（AppPane / AppPaneService）
+#     与全部系统广播（EAS_LAUNCH_BAT_*）；
+#   - 注入 CarDesk 引擎为 classes2.dex（仅复用 PipSurface 画中画引擎与 VehicleController / 360 / 启停 / 方控模块）；
+#   - 仅插 2 处极薄 Smali 钩子：
+#       1) LauncherImpl$32.run() 末尾 -> OemCardEnhancer.onBindAppWidget()（将导航卡叠加为真·高德画中画，日历卡叠加为车控增强卡）；
+#       2) Launcher.onResume / onPause / onDestroy -> OemCardEnhancer 生命周期回调（护航画中画与日夜重建）；
+#   - 提升 versionCode (>999) 并用同把 AOSP platform 证书签名，免刷 /system 直接覆盖安装。
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CARDESK_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT_DIR="$(cd "$CARDESK_DIR/.." && pwd)"
+
+TOOLCHAIN="${CARDESK_TOOLCHAIN:-$ROOT_DIR/toolchain}"
+export JAVA_HOME="${JAVA_HOME:-$TOOLCHAIN/jdk-17.0.20.1+1/Contents/Home}"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$ROOT_DIR/.gradle-home}"
+GRADLE="${CARDESK_GRADLE:-$TOOLCHAIN/gradle-8.7/bin/gradle}"
+BUILD_TOOLS="$TOOLCHAIN/sdk/build-tools/34.0.0"
+
+OEM_APK="${OEM_APK:-$ROOT_DIR/Lynkco-AAOS28-820A-share-202611161049/extract/priv-app/ecarx.launcher3/base.apk}"
+CARDESK_APK=""
+OUT_APK="$CARDESK_DIR/dist/ecarx.launcher3-oem-enhanced.apk"
+SKIP_BUILD=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --oem-apk) OEM_APK="$2"; shift 2 ;;
+    --cardesk-apk) CARDESK_APK="$2"; SKIP_BUILD=1; shift 2 ;;
+    --out) OUT_APK="$2"; shift 2 ;;
+    --skip-build) SKIP_BUILD=1; shift ;;
+    *) echo "Unknown arg: $1" >&2; exit 1 ;;
+  esac
+done
+
+[[ -f "$OEM_APK" ]] || { echo "ERROR: OEM APK not found: $OEM_APK" >&2; exit 1; }
+command -v apktool >/dev/null || { echo "ERROR: apktool not found" >&2; exit 1; }
+
+PLATFORM_KEY="$CARDESK_DIR/platform-key/platform.pk8"
+PLATFORM_CERT="$CARDESK_DIR/platform-key/platform.x509.pem"
+
+if [[ "$SKIP_BUILD" -eq 0 ]]; then
+  echo "==> [1/6] Building CarDesk engine classes (package=ecarx.launcher3)..."
+  (cd "$CARDESK_DIR" && "$GRADLE" assembleSystem -PcardeskPackage=ecarx.launcher3 --offline)
+fi
+
+if [[ -z "$CARDESK_APK" ]]; then
+  CARDESK_APK="$(find "$CARDESK_DIR/app/build/outputs/apk/system" -name "*.apk" | head -n 1)"
+fi
+[[ -f "$CARDESK_APK" ]] || { echo "ERROR: CarDesk APK not found: $CARDESK_APK" >&2; exit 1; }
+
+VER_CODE="$(grep -E '^versionCode=' "$CARDESK_DIR/version.properties" | cut -d= -f2 | tr -d '[:space:]')"
+VER_NAME="$(grep -E '^versionName=' "$CARDESK_DIR/version.properties" | cut -d= -f2 | tr -d '[:space:]')"
+[[ -n "$VER_CODE" && "$VER_CODE" -gt 999 ]] || VER_CODE=4400
+ENHANCED_VER_NAME="${VER_NAME:-2.0.4}-oem-enhanced"
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/oem-enhanced.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+echo "==> [2/6] Decoding OEM ecarx.launcher3..."
+apktool d -f -o "$WORK/oem" "$OEM_APK" >/dev/null
+
+echo "==> [3/6] Merging minimal resources, Manifest & injecting OemCardEnhancer hooks..."
+mkdir -p "$WORK/oem/assets" "$WORK/oem/res/drawable" "$WORK/oem/res/drawable-nodpi" "$WORK/oem/res/values"
+
+if [[ -d "$CARDESK_DIR/app/src/main/assets" ]]; then
+  (cd "$CARDESK_DIR/app/src/main/assets" && tar --exclude='.gitignore' -cf - .) | (cd "$WORK/oem/assets" && tar -xf -)
+fi
+
+cp "$CARDESK_DIR/app/src/main/res/drawable/ic_cardesk.xml" "$WORK/oem/res/drawable/ic_cardesk.xml"
+cp "$CARDESK_DIR/app/src/main/res/drawable/launch_background.xml" "$WORK/oem/res/drawable/launch_background.xml"
+cp "$CARDESK_DIR/app/src/main/res/drawable-nodpi/qq_group_qr.webp" "$WORK/oem/res/drawable-nodpi/qq_group_qr.webp"
+cp "$CARDESK_DIR/app/src/main/res/mipmap-xxhdpi/ic_launcher.png" "$WORK/oem/res/drawable-nodpi/ic_cardesk_launcher.png"
+
+cat > "$WORK/oem/res/values/cardesk_themes.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="CardeskAppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
+EOF
+
+python3 - "$WORK/oem" "$VER_CODE" "$ENHANCED_VER_NAME" <<'PY'
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+oem_dir, ver_code, ver_name = sys.argv[1], sys.argv[2], sys.argv[3]
+
+# --- 1. Manifest 追加车控增强所需权限与方控广播 ---
+ANDROID_NS = "http://schemas.android.com/apk/res/android"
+ET.register_namespace("android", ANDROID_NS)
+A = f"{{{ANDROID_NS}}}"
+
+manifest_path = os.path.join(oem_dir, "AndroidManifest.xml")
+tree = ET.parse(manifest_path)
+root = tree.getroot()
+
+existing_perms = {
+    el.get(A + "name")
+    for el in root.findall("uses-permission")
+    if el.get(A + "name")
+}
+
+extra_perms = [
+    "android.permission.QUERY_ALL_PACKAGES",
+    "android.permission.MEDIA_CONTENT_CONTROL",
+    "android.permission.BLUETOOTH",
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.RECORD_AUDIO",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.WAKE_LOCK",
+    "android.permission.CHANGE_WIFI_STATE",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.INTERNAL_SYSTEM_WINDOW",
+    "android.permission.INSTALL_PACKAGES",
+    "android.permission.DELETE_PACKAGES",
+    "android.permission.WRITE_SECURE_SETTINGS",
+    "android.permission.WRITE_SETTINGS",
+    "android.permission.TETHER_PRIVILEGED",
+    "android.permission.NETWORK_SETTINGS",
+    "android.permission.CHANGE_NETWORK_STATE",
+    "android.permission.MANAGE_USB",
+    "android.permission.REBOOT",
+    "android.permission.INJECT_EVENTS",
+    "android.permission.DEVICE_POWER",
+    "android.permission.MOUNT_UNMOUNT_FILESYSTEMS",
+    "android.permission.SET_APPOP",
+]
+
+app_el = root.find("application")
+assert app_el is not None
+app_idx = list(root).index(app_el)
+for perm in extra_perms:
+    if perm not in existing_perms:
+        root.insert(app_idx, ET.Element("uses-permission", {A + "name": perm}))
+        app_idx += 1
+
+app_el.set(A + "usesCleartextTraffic", "true")
+
+extra_components_xml = """
+<components xmlns:android="http://schemas.android.com/apk/res/android">
+    <activity
+        android:name="com.cardesk.launcher.oem.OemSettingsActivity"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+        android:exported="true"
+        android:icon="@drawable/ic_cardesk_launcher"
+        android:label="LynkScape增强设置"
+        android:launchMode="singleTask"
+        android:resizeableActivity="false"
+        android:screenOrientation="landscape"
+        android:theme="@style/CardeskAppTheme">
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+    </activity>
+
+    <service
+        android:name="com.cardesk.launcher.oem.OemKeepAliveService"
+        android:exported="false" />
+
+    <service
+        android:name="com.cardesk.launcher.core.media.MediaNotificationListener"
+        android:exported="true"
+        android:label="LynkScape增强设置"
+        android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+        <intent-filter>
+            <action android:name="android.service.notification.NotificationListenerService" />
+        </intent-filter>
+    </service>
+
+    <service
+        android:name="com.ecarx.qq.tool.service.MusicBridgeService"
+        android:exported="true"
+        android:label="LynkScape增强设置"
+        android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+        <intent-filter>
+            <action android:name="android.service.notification.NotificationListenerService" />
+        </intent-filter>
+    </service>
+
+    <service
+        android:name="com.cardesk.launcher.cluster.ClusterLyricsService"
+        android:exported="false"
+        android:label="LynkScape增强设置" />
+
+    <provider
+        android:name="com.cardesk.launcher.core.media.ArtworkProvider"
+        android:authorities="ecarx.launcher3.artwork"
+        android:exported="true"
+        android:grantUriPermissions="true"
+        android:label="LynkScape增强设置" />
+
+    <provider
+        android:name="com.cardesk.launcher.core.update.ApkFileProvider"
+        android:authorities="ecarx.launcher3.apkprovider"
+        android:exported="false"
+        android:grantUriPermissions="true" />
+
+    <receiver
+        android:name="com.cardesk.launcher.core.SystemOps$InstallResultReceiver"
+        android:exported="false">
+        <intent-filter>
+            <action android:name="com.cardesk.launcher.action.INSTALL_COMMIT" />
+        </intent-filter>
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.core.TaskReceiver"
+        android:exported="false" />
+
+    <receiver
+        android:name="com.cardesk.launcher.BootReceiver"
+        android:enabled="true"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED" />
+            <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+        </intent-filter>
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.ui.OemKeyReceiver"
+        android:enabled="true"
+        android:exported="true">
+        <intent-filter android:priority="2147483647">
+            <category android:name="android.intent.category.DEFAULT" />
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+            <action android:name="ecarx.intent.action.ECARX_KEY_RVOICEASSIST_EVENT" />
+            <action android:name="ecarx.intent.action.ECARX_KEY_CUSTOM_EVENT" />
+            <action android:name="ecarx.intent.action.ECARX_KEY_RSRC_EVENT" />
+            <action android:name="ecarx.intent.action.ECARX_KEY_RCALL_EVENT" />
+            <action android:name="ecarx.intent.action.ECARX_KEY_RMULTIFUNCTION_EVENT" />
+        </intent-filter>
+    </receiver>
+</components>
+"""
+existing_names = {el.get(A + "name") for el in app_el if el.get(A + "name")}
+comp_root = ET.fromstring(extra_components_xml)
+for child in comp_root:
+    if child.get(A + "name") not in existing_names:
+        app_el.append(child)
+
+tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+
+# --- 2. 注入 Launcher.smali 生命周期钩子 (onResume / onPause / onDestroy) ---
+launcher_smali = os.path.join(oem_dir, "smali", "ecarx", "launcher3", "Launcher.smali")
+with open(launcher_smali, "r", encoding="utf-8") as f:
+    l_text = f.read()
+
+# 在已有 onDestroy 的 return-void 前调用 onLauncherDestroy
+destroy_pattern = r"(\.method protected onDestroy\(\)V[\s\S]*?)(\n\s+return-void\n\.end method)"
+assert re.search(destroy_pattern, l_text), "onDestroy not found in Launcher.smali"
+l_text = re.sub(
+    destroy_pattern,
+    r"\1\n\n    invoke-static {p0}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onLauncherDestroy(Landroid/app/Activity;)V\2",
+    l_text,
+    count=1,
+)
+
+extra_methods = """
+.method protected onResume()V
+    .locals 0
+
+    invoke-super {p0}, Lecarx/launcher3/BaseActivity;->onResume()V
+
+    invoke-static {p0}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onLauncherResume(Landroid/app/Activity;)V
+
+    return-void
+.end method
+
+.method protected onPause()V
+    .locals 0
+
+    invoke-super {p0}, Lecarx/launcher3/BaseActivity;->onPause()V
+
+    invoke-static {p0}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onLauncherPause(Landroid/app/Activity;)V
+
+    return-void
+.end method
+
+.method protected onNewIntent(Landroid/content/Intent;)V
+    .locals 0
+
+    invoke-super {p0, p1}, Lecarx/launcher3/BaseActivity;->onNewIntent(Landroid/content/Intent;)V
+
+    invoke-static {p0, p1}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onLauncherNewIntent(Landroid/app/Activity;Landroid/content/Intent;)V
+
+    return-void
+.end method
+"""
+with open(launcher_smali, "w", encoding="utf-8") as f:
+    f.write(l_text.rstrip() + "\n" + extra_methods)
+
+# --- 3. 注入 LauncherImpl$32.smali（bindAppWidget 回调）末尾钩子 ---
+smali_dir = os.path.join(oem_dir, "smali", "ecarx", "launcher3")
+target_runnable = None
+for fname in os.listdir(smali_dir):
+    if fname.startswith("LauncherImpl$") and fname.endswith(".smali"):
+        fpath = os.path.join(smali_dir, fname)
+        with open(fpath, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if "add widget id=" in txt and "val$item:Lecarx/launcher3/LauncherAppWidgetInfo;" in txt:
+            target_runnable = (fpath, fname, txt)
+            break
+
+assert target_runnable is not None, "Could not locate bindAppWidget Runnable smali"
+r_path, r_name, r_text = target_runnable
+cls_desc = f"Lecarx/launcher3/{r_name[:-6]};"
+
+# 1) 在 run() 开头（.locals 之后）调用 prepareWidgetLayout(val$item)，扩展导航卡占满左侧空白列
+run_idx = r_text.rfind(".method public run()V")
+assert run_idx != -1, f"run() not found in {r_name}"
+locals_match = re.search(r"\.locals\s+\d+\n", r_text[run_idx:])
+assert locals_match is not None, f".locals not found in {r_name}.run()"
+pre_insert_pos = run_idx + locals_match.end()
+pre_hook = (
+    f"\n    iget-object v0, p0, {cls_desc}->val$item:Lecarx/launcher3/LauncherAppWidgetInfo;\n\n"
+    f"    invoke-static {{v0}}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->prepareWidgetLayout(Ljava/lang/Object;)V\n"
+)
+r_text = r_text[:pre_insert_pos] + pre_hook + r_text[pre_insert_pos:]
+
+# 2) 在 run() 方法最后一个 return-void 之前调用 OemCardEnhancer.onBindAppWidget(this$0, val$item)
+run_idx = r_text.rfind(".method public run()V")
+ret_idx = r_text.rfind("return-void", run_idx)
+assert ret_idx != -1, f"return-void not found in {r_name}"
+
+hook_call = (
+    f"    iget-object v0, p0, {cls_desc}->this$0:Lecarx/launcher3/LauncherImpl;\n\n"
+    f"    iget-object v1, p0, {cls_desc}->val$item:Lecarx/launcher3/LauncherAppWidgetInfo;\n\n"
+    f"    invoke-static {{v0, v1}}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onBindAppWidget(Ljava/lang/Object;Ljava/lang/Object;)V\n\n    "
+)
+r_text = r_text[:ret_idx] + hook_call + r_text[ret_idx:]
+with open(r_path, "w", encoding="utf-8") as f:
+    f.write(r_text)
+
+# --- 3b. 替换 AppPane.smali 的 moveTaskToBack(true) 为显式回到原车桌面，避免误露后台全屏高德 ---
+apppane_smali = os.path.join(smali_dir, "AppPane.smali")
+with open(apppane_smali, "r", encoding="utf-8") as f:
+    ap_text = f.read()
+
+move_back_re = re.compile(r"invoke-virtual \{p0, [vp]\d+\}, Lecarx/launcher3/AppPane;->moveTaskToBack\(Z\)Z")
+assert move_back_re.search(ap_text), "moveTaskToBack not found in AppPane.smali"
+ap_text = move_back_re.sub(
+    "invoke-static {p0}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->returnToOemHome(Landroid/app/Activity;)Z",
+    ap_text,
+    count=1,
+)
+with open(apppane_smali, "w", encoding="utf-8") as f:
+    f.write(ap_text)
+
+# --- 3c. 解除 EcarxAppFilter 对自身包名 ecarx.launcher3 的过滤，使「LynkScape增强设置」图标出现在原厂 AppPane ---
+filter_smali = os.path.join(smali_dir, "EcarxAppFilter.smali")
+with open(filter_smali, "r", encoding="utf-8") as f:
+    filter_text = f.read()
+
+target_skip = 'const-string v0, "ecarx.launcher3"'
+assert target_skip in filter_text, "Expected self-package skip in EcarxAppFilter.smali"
+filter_text = filter_text.replace(target_skip, 'const-string v0, "ecarx.launcher3.__unused_skip__"', 1)
+with open(filter_smali, "w", encoding="utf-8") as f:
+    f.write(filter_text)
+
+# --- 4. 更新 apktool.yml versionCode / versionName ---
+yml_path = os.path.join(oem_dir, "apktool.yml")
+with open(yml_path, "r", encoding="utf-8") as f:
+    yml = f.read()
+yml = re.sub(r"versionCode:\s*'?\d+'?", f"versionCode: {ver_code}", yml)
+yml = re.sub(r"versionName:\s*.*", f"versionName: {ver_name}", yml)
+with open(yml_path, "w", encoding="utf-8") as f:
+    f.write(yml)
+
+print(f"    Hooked Launcher.smali + {r_name}, versionCode={ver_code} ({ver_name})")
+PY
+
+echo "==> [4/6] Rebuilding patched OEM APK with apktool..."
+apktool b -o "$WORK/oem-patched.apk" "$WORK/oem" >/dev/null
+
+echo "==> [5/6] Injecting CarDesk engine dex as classes2.dex..."
+mkdir -p "$WORK/dex"
+(cd "$WORK/dex" && unzip -q "$CARDESK_APK" 'classes*.dex')
+
+NEXT_IDX=2
+for f in $(ls "$WORK/dex"/classes*.dex | sort -V); do
+  TARGET_NAME="classes${NEXT_IDX}.dex"
+  cp "$f" "$WORK/$TARGET_NAME"
+  (cd "$WORK" && zip -q -u "$WORK/oem-patched.apk" "$TARGET_NAME")
+  echo "    Added $TARGET_NAME ($(stat -f%z "$WORK/$TARGET_NAME") bytes)"
+  NEXT_IDX=$((NEXT_IDX + 1))
+done
+
+echo "==> [6/6] Zipaligning and signing with AOSP platform key..."
+mkdir -p "$(dirname "$OUT_APK")"
+"$BUILD_TOOLS/zipalign" -f -p 4 "$WORK/oem-patched.apk" "$WORK/aligned.apk"
+"$BUILD_TOOLS/apksigner" sign \
+  --key "$PLATFORM_KEY" \
+  --cert "$PLATFORM_CERT" \
+  --out "$OUT_APK" \
+  "$WORK/aligned.apk"
+
+"$BUILD_TOOLS/apksigner" verify --print-certs "$OUT_APK" | grep -E "Signer #1 certificate (DN|SHA-1)"
+ls -lh "$OUT_APK"
+echo "DONE: $OUT_APK"
