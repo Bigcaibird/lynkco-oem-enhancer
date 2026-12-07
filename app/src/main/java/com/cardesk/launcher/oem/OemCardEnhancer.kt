@@ -34,7 +34,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import com.cardesk.launcher.core.Design
+import com.cardesk.launcher.core.DoorAlert
 import com.cardesk.launcher.core.HomeForeground
+import com.cardesk.launcher.core.Palette
 import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.Skin
@@ -43,6 +46,8 @@ import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
 import com.cardesk.launcher.core.media.MusicController
 import com.cardesk.launcher.core.media.TrackInfo
+import com.cardesk.launcher.ui.dialogs.DoorAlertDialog
+import com.cardesk.launcher.ui.pages.VehiclePage
 import com.cardesk.launcher.ui.pip.PipDividerView
 import com.cardesk.launcher.ui.pip.PipRatioStore
 import com.cardesk.launcher.ui.pip.PipSurface
@@ -51,6 +56,8 @@ import com.cardesk.launcher.vehicle.HvacIds
 import com.cardesk.launcher.vehicle.HvacState
 import com.cardesk.launcher.vehicle.IssAutoStart
 import com.cardesk.launcher.vehicle.VehicleController
+import com.cardesk.launcher.vehicle.VehicleInfo
+import com.cardesk.launcher.vehicle.VehicleSignalSampler
 import java.lang.ref.WeakReference
 
 /**
@@ -78,12 +85,36 @@ object OemCardEnhancer {
     private var activeVehicleCardRef: WeakReference<OemVehicleCard>? = null
     private var activeWallpaperRef: WeakReference<OemWallpaperHost>? = null
     private var activeScenePageRef: WeakReference<OemScenePageHost>? = null
+    private var activeVehiclePageRef: WeakReference<VehiclePage>? = null
+    private var activeDoorAlertRef: WeakReference<DoorAlertDialog>? = null
+    private var doorAlertDismissed: Boolean = false
+    private var lastDoorSignature: String? = null
     private var activePipPkg: String? = null
     private var pendingResumeWake: Runnable? = null
     private var pendingSceneMount: Runnable? = null
     private var pendingLocationSync: Runnable? = null
     private var scrollHookedWorkspaceHash: Int = 0
     private const val SCENE_PAGE_SCREEN_ID = 9001L
+    private const val TAG_VEHICLE_PAGE_OVERLAY = "cardesk_oem_vehicle_detail_page"
+    private const val TAG_DOOR_ALERT_OVERLAY = "cardesk_oem_door_alert_dialog"
+
+    private val vehicleSignalTicker = object : Runnable {
+        override fun run() {
+            if (!HomeForeground.isForeground) return
+            val activity = launcherActivityRef?.get()
+            if (activity != null && !activity.isFinishing) {
+                runCatching {
+                    val info = VehicleSignalSampler.snapshot() ?: VehicleSignalSampler.ensureSnapshot()
+                    activeScenePageRef?.get()?.updateVehicleInfo(info)
+                    activeVehiclePageRef?.get()?.bind(info)
+                    syncDoorAlert(activity, info)
+                }.onFailure {
+                    Log.w(TAG, "vehicleSignalTicker failed", it)
+                }
+            }
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
 
     /**
      * 供 `LauncherImpl$32.run()` 在 `workspace.addInScreen(...)` 之前调用：
@@ -167,6 +198,8 @@ object OemCardEnhancer {
         schedulePipResumeWake(activity)
         activeVehicleCardRef?.get()?.refreshNow()
         activeScenePageRef?.get()?.reloadStyleAndLayout()
+        mainHandler.removeCallbacks(vehicleSignalTicker)
+        mainHandler.post(vehicleSignalTicker)
     }
 
     @JvmStatic
@@ -406,6 +439,7 @@ object OemCardEnhancer {
     fun onLauncherPause(activity: Activity) {
         pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
         pendingResumeWake = null
+        mainHandler.removeCallbacks(vehicleSignalTicker)
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
         activeWallpaperRef?.get()?.onHostPause()
@@ -419,8 +453,11 @@ object OemCardEnhancer {
     fun onLauncherDestroy(activity: Activity) {
         pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
         pendingResumeWake = null
+        mainHandler.removeCallbacks(vehicleSignalTicker)
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
+        closeVehicleDetail()
+        closeDoorAlert()
         activeWallpaperRef?.get()?.release()
         activeWallpaperRef = null
         activeScenePageRef = null
@@ -444,6 +481,7 @@ object OemCardEnhancer {
                 OemKeepAliveService.ensureStarted(appCtx)
                 val prefs = Prefs(appCtx)
                 VehicleController.init(appCtx, prefs)
+                VehicleSignalSampler.start(appCtx)
                 Camera360Link.start(appCtx, prefs)
                 IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
@@ -731,6 +769,161 @@ object OemCardEnhancer {
                 pip.showPlaceholder("未检测到高德地图车机版")
             }
         }, 350L)
+    }
+
+    @JvmStatic
+    fun openVehicleDetail(ctx: Context) {
+        val activity = launcherActivityRef?.get() ?: (ctx as? Activity) ?: return
+        val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        if (activeVehiclePageRef?.get() != null) return
+
+        runCatching {
+            val prefs = Prefs(activity.applicationContext)
+            val pal = resolveActivePalette(activity, prefs)
+            val page = VehiclePage(activity, pal).apply {
+                tag = TAG_VEHICLE_PAGE_OVERLAY
+                carModel = prefs.carModel
+                onClose = { closeVehicleDetail() }
+                onOpenClimate = {
+                    closeVehicleDetail()
+                    openEnhancedSettings(activity)
+                }
+                onOpen360 = {
+                    closeVehicleDetail()
+                    triggerCamera360Direct(activity)
+                }
+                onOpenOem = {
+                    closeVehicleDetail()
+                    openEnhancedSettings(activity)
+                }
+            }
+            val info = VehicleSignalSampler.snapshot() ?: VehicleSignalSampler.ensureSnapshot()
+            page.bind(info)
+
+            mountDesignOverlay(content, page)
+            activeVehiclePageRef = WeakReference(page)
+            Log.i(TAG, "opened VehiclePage detail overlay")
+        }.onFailure {
+            Log.e(TAG, "openVehicleDetail failed", it)
+            Toast.makeText(ctx, "打开车况详情失败", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @JvmStatic
+    fun closeVehicleDetail() {
+        val page = activeVehiclePageRef?.get()
+        if (page != null) {
+            (page.parent as? ViewGroup)?.removeView(page)
+        }
+        activeVehiclePageRef = null
+    }
+
+    private fun syncDoorAlert(activity: Activity, info: VehicleInfo) {
+        val items = DoorAlert.openItems(info.doorsClosed, info.hoodClosed, info.trunkClosed)
+        val existing = activeDoorAlertRef?.get()
+        if (items.isEmpty()) {
+            if (existing != null) {
+                closeDoorAlert()
+                Log.i(TAG, "all doors closed -> auto-dismissed DoorAlertDialog")
+            }
+            doorAlertDismissed = false
+            lastDoorSignature = null
+            return
+        }
+
+        val signature = items.joinToString(",") { "${it.kind.name}:${it.index}" }
+        val prefs = Prefs(activity.applicationContext)
+        if (existing != null && existing.parent != null) {
+            existing.update(
+                openItems = items,
+                doorsClosed = info.doorsClosed,
+                windowsOpen = info.windowsOpen,
+                hoodClosed = info.hoodClosed,
+                trunkClosed = info.trunkClosed,
+                carModel = prefs.carModel,
+            )
+            lastDoorSignature = signature
+            return
+        }
+
+        if (doorAlertDismissed && signature == lastDoorSignature) return
+        lastDoorSignature = signature
+        doorAlertDismissed = false
+
+        val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        val pal = resolveActivePalette(activity, prefs)
+        val dialog = DoorAlertDialog(
+            context = activity,
+            pal = pal,
+            openItems = items,
+            doorsClosed = info.doorsClosed,
+            windowsOpen = info.windowsOpen,
+            hoodClosed = info.hoodClosed,
+            trunkClosed = info.trunkClosed,
+            carModel = prefs.carModel,
+        ).apply {
+            tag = TAG_DOOR_ALERT_OVERLAY
+            onClose = {
+                doorAlertDismissed = true
+                closeDoorAlert()
+            }
+        }
+        mountDesignOverlay(content, dialog)
+        activeDoorAlertRef = WeakReference(dialog)
+        Log.i(TAG, "shown DoorAlertDialog: $signature")
+    }
+
+    private fun closeDoorAlert() {
+        val dialog = activeDoorAlertRef?.get()
+        if (dialog != null) {
+            (dialog.parent as? ViewGroup)?.removeView(dialog)
+        }
+        activeDoorAlertRef = null
+    }
+
+    private fun mountDesignOverlay(content: ViewGroup, overlay: View) {
+        content.addView(
+            overlay,
+            FrameLayout.LayoutParams(Design.W.toInt(), Design.H.toInt()),
+        )
+        content.post {
+            val w = content.width.toFloat()
+            val h = content.height.toFloat()
+            if (w <= 0f || h <= 0f) return@post
+            val s = minOf(w / Design.W, h / Design.H)
+            overlay.pivotX = 0f
+            overlay.pivotY = 0f
+            overlay.scaleX = s
+            overlay.scaleY = s
+            overlay.translationX = (w - Design.W * s) / 2f
+            overlay.translationY = (h - Design.H * s) / 2f
+        }
+    }
+
+    private fun resolveActivePalette(ctx: Context, prefs: Prefs): Palette {
+        val base = if (isNightMode(ctx)) Palettes.night else Palettes.day
+        val accent = prefs.accentColor
+        val pal = if (accent != 0) base.copy(accent = accent) else base
+        Skin.apply(pal, dialogPal = pal, dockOpacity = prefs.dockOpacity)
+        return pal
+    }
+
+    private fun triggerCamera360Direct(ctx: Context) {
+        val candidates = listOf(
+            ComponentName("com.ecarx.avm", "com.ecarx.avm.MainActivity"),
+            ComponentName("com.geely.avm", "com.geely.avm.MainActivity"),
+        )
+        for (cn in candidates) {
+            val ok = runCatching {
+                ctx.startActivity(Intent().setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false)
+            if (ok) return
+        }
+        runCatching {
+            ctx.sendBroadcast(Intent("ecarx.intent.action.OPEN_AVM"))
+            Toast.makeText(ctx, "已发送 360 环影请求", Toast.LENGTH_SHORT).show()
+        }
     }
 
     @JvmStatic
