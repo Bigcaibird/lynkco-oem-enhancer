@@ -97,6 +97,8 @@ object OemCardEnhancer {
     private var pendingResumeWake: Runnable? = null
     private var pendingSceneMount: Runnable? = null
     private var pendingLocationSync: Runnable? = null
+    private var pendingEditExitSync: Runnable? = null
+    private var workspaceInEditMode: Boolean = false
     private var scrollHookedWorkspaceHash: Int = 0
     private const val SCENE_PAGE_SCREEN_ID = 9001L
     private const val TAG_VEHICLE_PAGE_OVERLAY = "cardesk_oem_vehicle_detail_page"
@@ -378,13 +380,49 @@ object OemCardEnhancer {
     }
 
     /**
+     * 供 `Workspace.updateEditMode()` 末尾调用：
+     * - 进入编辑模式时（`isEditMode == true`）：将高德 `ActivityView` 暂时移出屏外，避免 Workspace 缩放动画
+     *   导致 `SurfaceView` 图层错位或退出后变成透明空洞；
+     * - 退出编辑模式时（`isEditMode == false`）：等缩放复原动画落位后分两段同步可见态、强制 `SurfaceView`
+     *   重算图层位置并唤醒高德渲染。
+     */
+    @JvmStatic
+    fun onWorkspaceEditModeChanged(workspace: ViewGroup, isEditMode: Boolean) {
+        workspaceInEditMode = isEditMode
+        pendingEditExitSync?.let { mainHandler.removeCallbacks(it) }
+        pendingEditExitSync = null
+        if (isEditMode) {
+            activePipRef?.get()?.setContentVisible(false)
+            Log.i(TAG, "workspace entered edit mode -> parked Amap PIP")
+            return
+        }
+        val r = Runnable {
+            pendingEditExitSync = null
+            if (workspaceInEditMode) return@Runnable
+            syncPipWithWorkspace(workspace)
+            mainHandler.postDelayed({
+                if (!workspaceInEditMode) {
+                    syncPipWithWorkspace(workspace)
+                }
+            }, 320L)
+        }
+        pendingEditExitSync = r
+        mainHandler.postDelayed(r, 180L)
+        Log.i(TAG, "workspace exited edit mode -> scheduled Amap PIP restore")
+    }
+
+    /**
      * 按 `Workspace` 当前所在页同步高德画中画的可见态、懒加载启动与图层坐标：
-     * - 位于画中画页（第 2 页）时：恢复可见态（`translationX=0` 强制 `SurfaceView` 更新图层坐标）、
+     * - 位于画中画页（第 2 页）且非编辑模式时：恢复可见态（`translationX=0` 强制 `SurfaceView` 更新图层坐标）、
      *   按需启动或唤醒高德、并通知 `ActivityView.onLocationChanged()`；
-     * - 位于壁纸卡片页（第 1 页）或车控页（第 3 页）时：标记不可见以暂停离屏看门狗并避免图层错位。
+     * - 位于壁纸卡片页（第 1 页）、车控页（第 3 页）或编辑模式中时：标记不可见以暂停离屏看门狗并避免图层错位。
      */
     private fun syncPipWithWorkspace(workspace: ViewGroup) {
         val pip = activePipRef?.get() ?: return
+        if (workspaceInEditMode) {
+            pip.setContentVisible(false)
+            return
+        }
         val pipPage = findPipPageIndex(workspace, pip)
         val currentPage = readWorkspaceCurrentPage(workspace)
         val onPipPage = pipPage >= 0 && currentPage == pipPage

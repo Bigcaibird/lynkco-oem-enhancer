@@ -26,6 +26,7 @@ BUILD_TOOLS="$TOOLCHAIN/sdk/build-tools/34.0.0"
 OEM_APK="${OEM_APK:-$ROOT_DIR/Lynkco-AAOS28-820A-share-202611161049/extract/priv-app/ecarx.launcher3/base.apk}"
 CARDESK_APK=""
 OUT_APK="$CARDESK_DIR/dist/ecarx.launcher3-oem-enhanced.apk"
+CHANNEL="stable"
 SKIP_BUILD=0
 
 while [[ $# -gt 0 ]]; do
@@ -33,6 +34,9 @@ while [[ $# -gt 0 ]]; do
     --oem-apk) OEM_APK="$2"; shift 2 ;;
     --cardesk-apk) CARDESK_APK="$2"; SKIP_BUILD=1; shift 2 ;;
     --out) OUT_APK="$2"; shift 2 ;;
+    --channel) CHANNEL="$2"; shift 2 ;;
+    --preview) CHANNEL="preview"; shift ;;
+    --stable) CHANNEL="stable"; shift ;;
     --skip-build) SKIP_BUILD=1; shift ;;
     *) echo "Unknown arg: $1" >&2; exit 1 ;;
   esac
@@ -57,7 +61,11 @@ fi
 VER_CODE="$(grep -E '^versionCode=' "$CARDESK_DIR/version.properties" | cut -d= -f2 | tr -d '[:space:]')"
 VER_NAME="$(grep -E '^versionName=' "$CARDESK_DIR/version.properties" | cut -d= -f2 | tr -d '[:space:]')"
 [[ -n "$VER_CODE" && "$VER_CODE" -gt 999 ]] || VER_CODE=4400
-ENHANCED_VER_NAME="${VER_NAME:-2.0.4}-oem-enhanced"
+if [[ "$CHANNEL" == "preview" ]]; then
+  ENHANCED_VER_NAME="${VER_NAME:-2.0.5}-preview"
+else
+  ENHANCED_VER_NAME="${VER_NAME:-2.0.5}-oem"
+fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/oem-enhanced.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -385,7 +393,8 @@ edit_method_re = re.compile(
     r"invoke-virtual \{v2, v4\}, Lecarx/launcher3/ShortcutAndWidgetContainer;->getChildAt\(I\)Landroid/view/View;\s+"
     r"move-result-object v5\s+)"
     r"(check-cast v5, Lecarx/launcher3/Workspace\$IAllItemsOperator;\s+"
-    r"invoke-interface \{v5, v0\}, Lecarx/launcher3/Workspace\$IAllItemsOperator;->setEditMode\(Z\)V)",
+    r"invoke-interface \{v5, v0\}, Lecarx/launcher3/Workspace\$IAllItemsOperator;->setEditMode\(Z\)V)"
+    r"(.*?:cond_1\s+)(return-void)",
     re.S,
 )
 assert edit_method_re.search(ws_text), "updateEditMode IAllItemsOperator cast not found in Workspace.smali"
@@ -394,14 +403,17 @@ ws_text = edit_method_re.sub(
     "instance-of v6, v5, Lecarx/launcher3/Workspace$IAllItemsOperator;\n\n"
     "    if-eqz v6, :cond_skip_edit\n\n"
     r"    \g<3>"
-    "\n\n    :cond_skip_edit",
+    "\n\n    :cond_skip_edit"
+    r"\g<4>"
+    "invoke-static {p0, v0}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onWorkspaceEditModeChanged(Landroid/view/ViewGroup;Z)V\n\n"
+    r"    \g<5>",
     ws_text,
     count=1,
 )
 with open(workspace_smali, "w", encoding="utf-8") as f:
     f.write(ws_text)
 
-# --- 4. 更新 apktool.yml versionCode / versionName ---
+# --- 4. 更新 apktool.yml 与 AndroidManifest.xml 的 versionCode / versionName ---
 yml_path = os.path.join(oem_dir, "apktool.yml")
 with open(yml_path, "r", encoding="utf-8") as f:
     yml = f.read()
@@ -409,6 +421,13 @@ yml = re.sub(r"versionCode:\s*'?\d+'?", f"versionCode: {ver_code}", yml)
 yml = re.sub(r"versionName:\s*.*", f"versionName: {ver_name}", yml)
 with open(yml_path, "w", encoding="utf-8") as f:
     f.write(yml)
+
+manifest_path = os.path.join(oem_dir, "AndroidManifest.xml")
+tree_v = ET.parse(manifest_path)
+root_v = tree_v.getroot()
+root_v.set(f"{{{ANDROID_NS}}}versionCode", str(ver_code))
+root_v.set(f"{{{ANDROID_NS}}}versionName", str(ver_name))
+tree_v.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
 print(f"    Hooked Launcher.smali + {r_name}, versionCode={ver_code} ({ver_name})")
 PY
