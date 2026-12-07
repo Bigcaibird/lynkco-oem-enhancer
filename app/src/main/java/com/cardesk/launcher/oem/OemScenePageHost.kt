@@ -61,6 +61,9 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     init {
         // 严禁设置 String tag：OEM Workspace.mapOverItems() 会将 CellLayout 子 View 的 tag 强转为 ItemInfo。
         setBackgroundColor(Color.TRANSPARENT)
+        clipChildren = false
+        clipToPadding = false
+        scenePage.cardShadowEnabled = false
         addView(
             scenePage,
             LayoutParams(Design.W.toInt(), Design.H.toInt()),
@@ -130,10 +133,9 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        // ScenePage 底部 950..1080 原为 CarDesk 自带 Dock 预留区；
-        // 在原车桌面里底部空调栏位于 Workspace 之外，按可用内容高度 950 做严格 1:1 等比缩放，
-        // 避免卡片被纵向压扁并在底部产生多余空白。
-        val usableH = 950f
+        // ScenePage 底部 965..1080 原为 CarDesk 自带 Dock 预留区；
+        // 按 965px 做严格 1:1 等比缩放并关闭卡片外阴影，彻底消除底部切断感与纵向压缩。
+        val usableH = 965f
         val s = minOf(w / Design.W, h / usableH)
         scenePage.pivotX = 0f
         scenePage.pivotY = 0f

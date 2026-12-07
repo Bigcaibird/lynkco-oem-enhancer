@@ -23,6 +23,7 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
@@ -80,6 +81,8 @@ object OemCardEnhancer {
     private var activePipPkg: String? = null
     private var pendingResumeWake: Runnable? = null
     private var pendingSceneMount: Runnable? = null
+    private var pendingLocationSync: Runnable? = null
+    private var scrollHookedWorkspaceHash: Int = 0
     private const val SCENE_PAGE_SCREEN_ID = 9001L
 
     /**
@@ -263,10 +266,15 @@ object OemCardEnhancer {
             if (existingIdx >= 0) {
                 val existing = findScenePageHost(workspace)
                 if (existing != null) activeScenePageRef = WeakReference(existing)
+                hookWorkspaceScrollForPip(workspace)
                 return
             }
-            workspace.javaClass.getMethod("insertNewWorkspaceScreen", Long::class.javaPrimitiveType)
-                .invoke(workspace, SCENE_PAGE_SCREEN_ID)
+            // 将壁纸卡片页插入第 1 页（index=0），原高德画中画页顺延为第 2 页（index=1），车控页为第 3 页（index=2）
+            workspace.javaClass.getMethod(
+                "insertNewWorkspaceScreen",
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            ).invoke(workspace, SCENE_PAGE_SCREEN_ID, 0)
             val cellLayout = workspace.javaClass.getMethod("getScreenWithId", Long::class.javaPrimitiveType)
                 .invoke(workspace, SCENE_PAGE_SCREEN_ID) as? ViewGroup ?: return
             cellLayout.setPadding(0, 0, 0, 0)
@@ -294,9 +302,32 @@ object OemCardEnhancer {
             )
             addMethod.invoke(cellLayout, sceneHost, 0, 0, lp, true)
             activeScenePageRef = WeakReference(sceneHost)
-            Log.i(TAG, "mounted CarDesk ScenePage as OEM Workspace page (screen=$SCENE_PAGE_SCREEN_ID, pages=${workspace.childCount})")
+
+            // 将第 1 页（壁纸卡片页）设为默认首页并切到第 1 页
+            runCatching {
+                writeIntField(workspace, "mDefaultPage", 0)
+                writeIntField(workspace, "mOriginalDefaultPage", 0)
+                workspace.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType).invoke(workspace, 0)
+            }
+            hookWorkspaceScrollForPip(workspace)
+            Log.i(TAG, "mounted CarDesk ScenePage at page-0 (screen=$SCENE_PAGE_SCREEN_ID, pages=${workspace.childCount})")
         }.onFailure {
             Log.w(TAG, "ensureWallpaperScenePage failed", it)
+        }
+    }
+
+    private fun hookWorkspaceScrollForPip(workspace: ViewGroup) {
+        val hash = System.identityHashCode(workspace)
+        if (scrollHookedWorkspaceHash == hash) return
+        scrollHookedWorkspaceHash = hash
+        workspace.viewTreeObserver.addOnScrollChangedListener {
+            pendingLocationSync?.let { mainHandler.removeCallbacks(it) }
+            val r = Runnable {
+                pendingLocationSync = null
+                activePipRef?.get()?.notifyLocationChanged()
+            }
+            pendingLocationSync = r
+            mainHandler.postDelayed(r, 140L)
         }
     }
 
@@ -467,8 +498,26 @@ object OemCardEnhancer {
 
         val ratioStore = PipRatioStore(ctx)
         var currentRatio = ratioStore.read(dual = false).coerceIn(OEM_MIN_SPLIT_RATIO, OEM_MAX_SPLIT_RATIO)
+        var sidesSwapped = ratioStore.readSidesSwapped()
 
-        val splitRow = LinearLayout(ctx).apply {
+        // 彻底禁用原厂 LauncherAppWidgetHostView 的长按拖拽，避免长按画中画/媒体卡/调节条时
+        // 触发系统整卡拖拽导致 ActivityView 被摘除、高德弹出全屏。
+        hostView.isLongClickable = false
+        hostView.setOnLongClickListener(null)
+        val cancelHostLongPress = {
+            runCatching {
+                val helper = readField(hostView, "mLongPressHelper")
+                helper?.javaClass?.getMethod("cancelLongPress")?.invoke(helper)
+            }
+            Unit
+        }
+
+        val splitRow = object : LinearLayout(ctx) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                cancelHostLongPress()
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
             tag = TAG_PIP_OVERLAY
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.TRANSPARENT)
@@ -476,8 +525,20 @@ object OemCardEnhancer {
             clipToPadding = false
         }
 
-        // ---- 左侧：高德画中画 ----
-        val pipContainer = FrameLayout(ctx).apply {
+        // ---- 左侧：高德画中画（禁止外层 Widget/Workspace 抢占地图触摸与拖拽） ----
+        val pipContainer = object : FrameLayout(ctx) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
             // 严禁给 SurfaceView 宿主容器垫不透明白底，否则窗口重排时会出现白色半透明遮盖；
             // 仅用 ViewOutlineProvider 做圆角裁剪。
             setBackgroundColor(Color.TRANSPARENT)
@@ -487,13 +548,14 @@ object OemCardEnhancer {
                 }
             }
             clipToOutline = true
-            isClickable = true
+            isClickable = false
         }
 
         val pip = PipSurface(ctx, Palettes.night).apply {
             role = PipSurface.ROLE_MAIN
             cornerRadius = dp(ctx, 16)
             setContentVisible(true)
+            disableHeaderOverlay()
             onOpenFullscreen = { pkg -> launchFullscreen(ctx, pkg) }
         }
         pipContainer.addView(
@@ -527,11 +589,28 @@ object OemCardEnhancer {
         }
         topBar.addView(refreshBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 10) })
 
-        val fullBtn = pillAction(ctx, "全屏") {
-            val pkg = activePipPkg ?: detectAmapPackage(ctx)
-            if (pkg != null) launchFullscreen(ctx, pkg)
+        val swapBtn = pillAction(ctx, "⇄ 换位") {
+            sidesSwapped = !sidesSwapped
+            ratioStore.writeSidesSwapped(sidesSwapped)
+            // 由下方的 applySplitOrder 统一重排左右位置并刷新 ActivityView 坐标
+            splitRow.tag = TAG_PIP_OVERLAY
         }
-        topBar.addView(fullBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 6) })
+        topBar.addView(swapBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 8) })
+
+        val fullBtn = TextView(ctx).apply {
+            text = "⛶ 全屏"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dpInt(ctx, 12), dpInt(ctx, 5), dpInt(ctx, 12), dpInt(ctx, 5))
+            background = roundRect(0xFF00B8A0.toInt(), dp(ctx, 14))
+            isClickable = true
+            setOnClickListener {
+                val pkg = activePipPkg ?: detectAmapPackage(ctx)
+                if (pkg != null) launchFullscreen(ctx, pkg)
+            }
+        }
+        topBar.addView(fullBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 8) })
 
         pipContainer.addView(
             topBar,
@@ -552,7 +631,7 @@ object OemCardEnhancer {
         val dividerW = dpInt(ctx, 32)
         val divider = PipDividerView(ctx).apply {
             dualMode = false
-            sidesSwapped = false
+            this.sidesSwapped = sidesSwapped
             gestureEnabled = true
             ratioProvider = { currentRatio }
             onSingleTap = {
@@ -585,25 +664,41 @@ object OemCardEnhancer {
             splitRow.requestLayout()
             if (commit) {
                 ratioStore.write(dual = false, ratio = clamped)
+                splitRow.postDelayed({ pip.notifyLocationChanged() }, 100L)
                 Log.i(TAG, "committed page-1 split ratio=$clamped")
             }
+        }
+
+        fun layoutSplitChildren() {
+            splitRow.removeAllViews()
+            divider.sidesSwapped = sidesSwapped
+            val pipLp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, currentRatio)
+            val divLp = LinearLayout.LayoutParams(dividerW, ViewGroup.LayoutParams.MATCH_PARENT)
+            val mediaLp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - currentRatio)
+            if (sidesSwapped) {
+                splitRow.addView(mediaCard, mediaLp)
+                splitRow.addView(dividerSlot, divLp)
+                splitRow.addView(pipContainer, pipLp)
+            } else {
+                splitRow.addView(pipContainer, pipLp)
+                splitRow.addView(dividerSlot, divLp)
+                splitRow.addView(mediaCard, mediaLp)
+            }
+            splitRow.requestLayout()
+            splitRow.postDelayed({ pip.notifyLocationChanged() }, 150L)
+            Log.i(TAG, "updated page-2 split order: sidesSwapped=$sidesSwapped ratio=$currentRatio")
+        }
+
+        swapBtn.setOnClickListener {
+            sidesSwapped = !sidesSwapped
+            ratioStore.writeSidesSwapped(sidesSwapped)
+            layoutSplitChildren()
         }
 
         divider.onRatioChanged = { raw -> applySplitRatio(raw, commit = false) }
         divider.onRatioCommitted = { raw -> applySplitRatio(raw, commit = true) }
 
-        splitRow.addView(
-            pipContainer,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, currentRatio),
-        )
-        splitRow.addView(
-            dividerSlot,
-            LinearLayout.LayoutParams(dividerW, ViewGroup.LayoutParams.MATCH_PARENT),
-        )
-        splitRow.addView(
-            mediaCard,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - currentRatio),
-        )
+        layoutSplitChildren()
         splitRow.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val dragW = (v.width - dividerW).coerceAtLeast(1).toFloat()
             divider.totalDragWidth = dragW
