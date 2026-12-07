@@ -311,6 +311,7 @@ object OemCardEnhancer {
                 val existing = findScenePageHost(workspace)
                 if (existing != null) activeScenePageRef = WeakReference(existing)
                 hookWorkspaceScrollForPip(workspace)
+                syncPipWithWorkspace(workspace)
                 return
             }
             // 将壁纸卡片页插入第 1 页（index=0），原高德画中画页顺延为第 2 页（index=1），车控页为第 3 页（index=2）
@@ -354,6 +355,7 @@ object OemCardEnhancer {
                 workspace.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType).invoke(workspace, 0)
             }
             hookWorkspaceScrollForPip(workspace)
+            syncPipWithWorkspace(workspace)
             Log.i(TAG, "mounted CarDesk ScenePage at page-0 (screen=$SCENE_PAGE_SCREEN_ID, pages=${workspace.childCount})")
         }.onFailure {
             Log.w(TAG, "ensureWallpaperScenePage failed", it)
@@ -368,11 +370,62 @@ object OemCardEnhancer {
             pendingLocationSync?.let { mainHandler.removeCallbacks(it) }
             val r = Runnable {
                 pendingLocationSync = null
-                activePipRef?.get()?.notifyLocationChanged()
+                syncPipWithWorkspace(workspace)
             }
             pendingLocationSync = r
-            mainHandler.postDelayed(r, 140L)
+            mainHandler.postDelayed(r, 150L)
         }
+    }
+
+    /**
+     * 按 `Workspace` 当前所在页同步高德画中画的可见态、懒加载启动与图层坐标：
+     * - 位于画中画页（第 2 页）时：恢复可见态（`translationX=0` 强制 `SurfaceView` 更新图层坐标）、
+     *   按需启动或唤醒高德、并通知 `ActivityView.onLocationChanged()`；
+     * - 位于壁纸卡片页（第 1 页）或车控页（第 3 页）时：标记不可见以暂停离屏看门狗并避免图层错位。
+     */
+    private fun syncPipWithWorkspace(workspace: ViewGroup) {
+        val pip = activePipRef?.get() ?: return
+        val pipPage = findPipPageIndex(workspace, pip)
+        val currentPage = readWorkspaceCurrentPage(workspace)
+        val onPipPage = pipPage >= 0 && currentPage == pipPage
+        if (onPipPage) {
+            pip.setContentVisible(true)
+            val target = activePipPkg ?: detectAmapPackage(pip.context)
+            if (!pip.hasContent) {
+                if (target != null) {
+                    Log.i(TAG, "lazy-launching Amap PIP on entering page-$pipPage: pkg=$target")
+                    pip.show(target, "高德地图")
+                } else {
+                    pip.showPlaceholder("未检测到高德地图车机版")
+                }
+            } else if (HomeForeground.isForeground) {
+                pip.onHostResumed()
+            }
+            pip.notifyLocationChanged()
+            mainHandler.postDelayed({ activePipRef?.get()?.notifyLocationChanged() }, 160L)
+        } else {
+            pip.setContentVisible(false)
+        }
+    }
+
+    private fun findPipPageIndex(workspace: ViewGroup, pip: View): Int {
+        var cur: View? = pip
+        while (cur != null) {
+            val parent = cur.parent
+            if (parent === workspace) {
+                return workspace.indexOfChild(cur)
+            }
+            cur = parent as? View
+        }
+        return -1
+    }
+
+    private fun readWorkspaceCurrentPage(workspace: ViewGroup): Int {
+        val fromMethod = runCatching {
+            workspace.javaClass.getMethod("getCurrentPage").invoke(workspace) as? Int
+        }.getOrNull()
+        if (fromMethod != null) return fromMethod
+        return (readField(workspace, "mCurrentPage") as? Int) ?: 0
     }
 
     private fun findScenePageHost(root: ViewGroup): OemScenePageHost? {
@@ -429,6 +482,13 @@ object OemCardEnhancer {
         val r = Runnable {
             pendingResumeWake = null
             if (!HomeForeground.isForeground) return@Runnable
+            val decor = activity.window.decorView as? ViewGroup
+            val workspace = decor?.let { findViewByClassName(it, "ecarx.launcher3.Workspace") as? ViewGroup }
+            if (workspace != null) {
+                runCatching { syncPipWithWorkspace(workspace) }
+                    .onFailure { Log.w(TAG, "syncPipWithWorkspace on resume failed", it) }
+                return@Runnable
+            }
             activePipRef?.get()?.let { pip ->
                 runCatching {
                     pip.setContentVisible(true)
@@ -657,7 +717,7 @@ object OemCardEnhancer {
         val pip = PipSurface(ctx, Palettes.night).apply {
             role = PipSurface.ROLE_MAIN
             cornerRadius = dp(ctx, 16)
-            setContentVisible(true)
+            setContentVisible(false)
             disableHeaderOverlay()
             onOpenFullscreen = { pkg -> launchFullscreen(ctx, pkg) }
         }
@@ -826,14 +886,22 @@ object OemCardEnhancer {
 
         val amapPkg = detectAmapPackage(ctx)
         activePipPkg = amapPkg
+        if (amapPkg == null) {
+            pip.showPlaceholder("未检测到高德地图车机版")
+        }
+        // 等第 1 页壁纸卡片页插入并落位后，再按当前页决定是否立即启动高德画中画，
+        // 避免冷启动在屏外建 SurfaceView 导致图层坐标卡在 x=1973 黑屏。
         mainHandler.postDelayed({
-            if (amapPkg != null) {
-                Log.i(TAG, "launching Amap PIP in OEM split home: pkg=$amapPkg ratio=$currentRatio")
+            val activity = launcherActivityRef?.get() ?: (ctx as? Activity)
+            val decor = activity?.window?.decorView as? ViewGroup
+            val workspace = decor?.let { findViewByClassName(it, "ecarx.launcher3.Workspace") as? ViewGroup }
+            if (workspace != null) {
+                syncPipWithWorkspace(workspace)
+            } else if (amapPkg != null) {
+                pip.setContentVisible(true)
                 pip.show(amapPkg, "高德地图")
-            } else {
-                pip.showPlaceholder("未检测到高德地图车机版")
             }
-        }, 350L)
+        }, 1100L)
     }
 
     @JvmStatic
