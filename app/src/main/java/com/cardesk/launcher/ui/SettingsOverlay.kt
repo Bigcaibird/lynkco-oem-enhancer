@@ -7430,7 +7430,10 @@ class SettingsOverlay(
 
     companion object {
         /** 原车桌面增强模式下隐藏的 CarDesk 独占桌面布局及系统冗余页。 */
-        private val OEM_HIDDEN_KEYS = setOf("daynight", "wallpaper", "cards", "dualpip", "dock", "overlays", "native")
+        private val OEM_HIDDEN_KEYS = setOf(
+            "daynight", "wallpaper", "cards", "dualpip", "dock", "overlays",
+            "oemsettings", "native", "diagnostics",
+        )
         // ------------------------------------------------ 壳层几何（设计板 s01）
         //
         // 画板实测（1920×1080）：导航 x=24..396（宽 372）、内容 x=420..1896、
