@@ -20,6 +20,7 @@ import android.content.SharedPreferences
  */
 class Prefs(context: Context) {
 
+    private val appCtx: Context = context.applicationContext
     private val sp: SharedPreferences = sharedPrefsFor(context)
 
     // ------------------------------------------------------------------ 日夜模式
@@ -825,16 +826,23 @@ class Prefs(context: Context) {
         set(value) = setStringValue("recent_locked", value.filter { it.isNotBlank() }.joinToString(","))
 
     /**
-     * 在线更新渠道（第三百零九轮，`update_channel`）。
+     * 在线更新渠道（`update_channel`），独立使用 R2 `oem-enhancer/` 路径：
      *
-     * - `stable` = **正式版**：只查 `cardesk/latest.json`（默认）；
-     * - `preview` = **开发版**：查 `cardesk/preview/latest.json`（`-preview` 包）。
+     * - `stable` = **正式版**：只查 `oem-enhancer/latest.json`；
+     * - `preview` = **开发版**：查 `oem-enhancer/preview/latest.json`（`-preview` 包）。
      *
-     * 存在本地偏好里：车机常年不联网重启也没关系，选一次就一直生效。
-     * 未知/空值一律当正式版（见 [com.cardesk.launcher.core.update.AppUpdate.normalizeChannel]）。
+     * 未手动设置时，若当前安装的是 `-preview` 包则默认走 `preview` 通道，否则默认 `stable`。
      */
     var updateChannel: String
-        get() = stringValue("update_channel", "stable")
+        get() {
+            val saved = sp.getString("update_channel", null)
+            if (!saved.isNullOrBlank()) return saved
+            val ver = runCatching {
+                @Suppress("DEPRECATION")
+                appCtx.packageManager.getPackageInfo(appCtx.packageName, 0).versionName ?: ""
+            }.getOrDefault("")
+            return if (ver.endsWith("-preview", ignoreCase = true)) "preview" else "stable"
+        }
         set(value) = setStringValue("update_channel", value)
 
     /**

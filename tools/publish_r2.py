@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""上传 LynkScape OEM 增强版安装包与更新清单到 Cloudflare R2（独立路径 oem-enhancer/）。
+
+用法：
+    export R2_AK=<Access Key ID>
+    export R2_SK=<Secret Access Key>
+    python3 tools/publish_r2.py --bucket file --channel preview \
+        --apk dist/LynkScape-OEM-4391-preview.apk \
+        --manifest dist/oem-enhancer-latest-preview.json
+"""
+import argparse
+import datetime
+import hashlib
+import hmac
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import quote
+
+REGION = "auto"
+SERVICE = "s3"
+ALGORITHM = "AWS4-HMAC-SHA256"
+
+
+def _sign(key, msg):
+    return hmac.new(key, msg.encode(), hashlib.sha256).digest()
+
+
+class R2:
+    def __init__(self, account_id, access_key, secret_key, host=None):
+        self.ak = access_key
+        self.sk = secret_key
+        self.host = host or f"{account_id}.r2.cloudflarestorage.com"
+
+    def _sign(self, method, path, query, payload, headers):
+        t = datetime.datetime.now(datetime.timezone.utc)
+        amzdate = t.strftime("%Y%m%dT%H%M%SZ")
+        datestamp = t.strftime("%Y%m%d")
+        ph = hashlib.sha256(payload).hexdigest()
+        signed = {"host": self.host, "x-amz-content-sha256": ph, "x-amz-date": amzdate}
+        for k, v in headers.items():
+            signed[k.lower()] = v
+        names = sorted(signed.keys())
+        canonical_headers = "".join(f"{n}:{signed[n].strip()}\n" for n in names)
+        signed_headers = ";".join(names)
+        canonical_request = "\n".join([method, path, query, canonical_headers, signed_headers, ph])
+        scope = f"{datestamp}/{REGION}/{SERVICE}/aws4_request"
+        to_sign = "\n".join([
+            ALGORITHM, amzdate, scope, hashlib.sha256(canonical_request.encode()).hexdigest(),
+        ])
+        k = _sign(("AWS4" + self.sk).encode(), datestamp)
+        k = _sign(k, REGION)
+        k = _sign(k, SERVICE)
+        k = _sign(k, "aws4_request")
+        sig = hmac.new(k, to_sign.encode(), hashlib.sha256).hexdigest()
+        auth = f"{ALGORITHM} Credential={self.ak}/{scope}, SignedHeaders={signed_headers}, Signature={sig}"
+        return auth, amzdate, ph
+
+    def request(self, method, path, query="", payload=b"", headers=None, retries=4):
+        headers = headers or {}
+        url = f"https://{self.host}{path}" + (f"?{query}" if query else "")
+        last = ""
+        for attempt in range(retries):
+            auth, amzdate, ph = self._sign(method, path, query, payload, headers)
+            req = urllib.request.Request(url, data=payload if payload else None, method=method)
+            req.add_header("Authorization", auth)
+            req.add_header("x-amz-date", amzdate)
+            req.add_header("x-amz-content-sha256", ph)
+            for hk, hv in headers.items():
+                req.add_header(hk, hv)
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    return r.status, r.read()
+            except urllib.error.HTTPError as e:
+                body = e.read()
+                if e.code in (500, 503) and attempt < retries - 1:
+                    time.sleep(2)
+                    continue
+                return e.code, body
+            except Exception as e:
+                last = str(e)
+                time.sleep(2)
+        return 0, f"transport-error: {last}".encode()
+
+    def put_file(self, bucket, key, path, content_type):
+        with open(path, "rb") as f:
+            data = f.read()
+        code, body = self.request("PUT", f"/{bucket}/{quote(key)}", payload=data, headers={"Content-Type": content_type})
+        if code in (200, 201):
+            return code, body
+        curl = shutil.which("curl")
+        if code == 0 and curl:
+            url = f"https://{self.host}/{bucket}/{quote(key)}"
+            auth, amzdate, ph = self._sign("PUT", f"/{bucket}/{quote(key)}", "", data, {"Content-Type": content_type})
+            cmd = [
+                curl, "-sS", "--retry", "3", "--max-time", "600",
+                "-X", "PUT",
+                "-H", f"Authorization: {auth}",
+                "-H", f"x-amz-date: {amzdate}",
+                "-H", f"x-amz-content-sha256: {ph}",
+                "-H", f"Content-Type: {content_type}",
+                "--upload-file", path,
+                "-w", "\n%{http_code}",
+                url,
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            lines = res.stdout.strip().splitlines()
+            http_code = int(lines[-1]) if lines and lines[-1].isdigit() else 0
+            return http_code, res.stdout.encode()
+        return code, body
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main():
+    ap = argparse.ArgumentParser(description="上传 LynkScape OEM 增强版 APK 与清单到 Cloudflare R2")
+    ap.add_argument("--account-id", default="889bd2a63b8928674c13e38148873176")
+    ap.add_argument("--bucket", default="file")
+    ap.add_argument("--apk", required=True, help="要上传的 APK")
+    ap.add_argument("--manifest", required=True, help="要上传的更新清单 JSON")
+    ap.add_argument("--channel", default="preview", choices=["stable", "preview"])
+    ap.add_argument("--key-prefix", default="")
+    ap.add_argument("--manifest-key", default="")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    if args.channel == "preview":
+        args.key_prefix = args.key_prefix or "oem-enhancer/preview"
+        args.manifest_key = args.manifest_key or "oem-enhancer/preview/latest.json"
+    else:
+        args.key_prefix = args.key_prefix or "oem-enhancer"
+        args.manifest_key = args.manifest_key or "oem-enhancer/latest.json"
+
+    jobs = [
+        (f"{args.key_prefix}/{os.path.basename(args.apk)}", args.apk, "application/vnd.android.package-archive"),
+        (args.manifest_key, args.manifest, "application/json"),
+    ]
+
+    if args.dry_run:
+        for key, path, ctype in jobs:
+            print(f"[DRY-RUN] PUT {args.bucket}/{key} <- {path} ({ctype}, {os.path.getsize(path)} bytes)")
+        return
+
+    ak = os.environ.get("R2_AK", "")
+    sk = os.environ.get("R2_SK", "")
+    if not ak or not sk:
+        sys.exit("缺少凭据：请先设置环境变量 R2_AK 和 R2_SK")
+
+    r2 = R2(args.account_id, ak, sk)
+    for key, path, ctype in jobs:
+        print(f"==> 上传 {key} ({os.path.getsize(path)} 字节)...")
+        code, body = r2.put_file(args.bucket, key, path, ctype)
+        if code not in (200, 201):
+            sys.exit(f"上传失败 {key}: HTTP {code} {body[:200]}")
+        # 回读校验
+        rc, rbody = r2.request("GET", f"/{args.bucket}/{quote(key)}")
+        if rc != 200 or hashlib.sha256(rbody).hexdigest() != sha256_of(path):
+            sys.exit(f"回读校验失败 {key}: HTTP {rc}")
+        print(f"    OK: https://file.chuxi.bid/{key}")
+
+
+if __name__ == "__main__":
+    main()
