@@ -375,6 +375,32 @@ filter_text = filter_text.replace(target_skip, 'const-string v0, "ecarx.launcher
 with open(filter_smali, "w", encoding="utf-8") as f:
     f.write(filter_text)
 
+# --- 3d. 保护 Workspace.updateEditMode()，跳过非 IAllItemsOperator 子视图（如 OemScenePageHost），防止长按原车卡片崩溃 ---
+workspace_smali = os.path.join(smali_dir, "Workspace.smali")
+with open(workspace_smali, "r", encoding="utf-8") as f:
+    ws_text = f.read()
+
+edit_method_re = re.compile(
+    r"(\.method updateEditMode\(\)V\s+\.locals )6(.*?"
+    r"invoke-virtual \{v2, v4\}, Lecarx/launcher3/ShortcutAndWidgetContainer;->getChildAt\(I\)Landroid/view/View;\s+"
+    r"move-result-object v5\s+)"
+    r"(check-cast v5, Lecarx/launcher3/Workspace\$IAllItemsOperator;\s+"
+    r"invoke-interface \{v5, v0\}, Lecarx/launcher3/Workspace\$IAllItemsOperator;->setEditMode\(Z\)V)",
+    re.S,
+)
+assert edit_method_re.search(ws_text), "updateEditMode IAllItemsOperator cast not found in Workspace.smali"
+ws_text = edit_method_re.sub(
+    r"\g<1>7\g<2>"
+    "instance-of v6, v5, Lecarx/launcher3/Workspace$IAllItemsOperator;\n\n"
+    "    if-eqz v6, :cond_skip_edit\n\n"
+    r"    \g<3>"
+    "\n\n    :cond_skip_edit",
+    ws_text,
+    count=1,
+)
+with open(workspace_smali, "w", encoding="utf-8") as f:
+    f.write(ws_text)
+
 # --- 4. 更新 apktool.yml versionCode / versionName ---
 yml_path = os.path.join(oem_dir, "apktool.yml")
 with open(yml_path, "r", encoding="utf-8") as f:
