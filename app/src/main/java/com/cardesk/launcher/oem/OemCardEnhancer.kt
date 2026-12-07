@@ -12,10 +12,12 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
 import android.util.TypedValue
@@ -35,6 +37,7 @@ import com.cardesk.launcher.core.HomeForeground
 import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.Skin
+import com.cardesk.launcher.core.SystemOps
 import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
 import com.cardesk.launcher.core.media.MusicController
@@ -72,8 +75,12 @@ object OemCardEnhancer {
     private var activePipRef: WeakReference<PipSurface>? = null
     private var activeMediaCardRef: WeakReference<OemMediaCard>? = null
     private var activeVehicleCardRef: WeakReference<OemVehicleCard>? = null
+    private var activeWallpaperRef: WeakReference<OemWallpaperHost>? = null
+    private var activeScenePageRef: WeakReference<OemScenePageHost>? = null
     private var activePipPkg: String? = null
     private var pendingResumeWake: Runnable? = null
+    private var pendingSceneMount: Runnable? = null
+    private const val SCENE_PAGE_SCREEN_ID = 9001L
 
     /**
      * 供 `LauncherImpl$32.run()` 在 `workspace.addInScreen(...)` 之前调用：
@@ -116,8 +123,14 @@ object OemCardEnhancer {
             Log.i(TAG, "onBindAppWidget: provider=$provider hostCtxPkg=${hostCtx.packageName}")
             when {
                 isWeatherWidgetPackage(pkg) || isMediaSlotPackage(pkg) -> removeWidgetHostView(hostView, pkg)
-                isNavWidgetPackage(pkg) -> attachSplitHomeCard(hostView, hostCtx)
-                isVehicleSlotPackage(pkg) -> attachVehicleCard(hostView, hostCtx)
+                isNavWidgetPackage(pkg) -> {
+                    attachSplitHomeCard(hostView, hostCtx)
+                    if (activity != null) scheduleMountWallpaperScenePage(activity)
+                }
+                isVehicleSlotPackage(pkg) -> {
+                    attachVehicleCard(hostView, hostCtx)
+                    if (activity != null) scheduleMountWallpaperScenePage(activity)
+                }
             }
         }.onFailure {
             Log.e(TAG, "onBindAppWidget failed", it)
@@ -144,9 +157,13 @@ object OemCardEnhancer {
         launcherActivityRef = WeakReference(activity)
         HomeForeground.isOnScreen = true
         HomeForeground.isForeground = true
+        restoreOemSystemBars(activity)
         ensureBackendStarted(activity.applicationContext)
+        ensureWallpaperBackdrop(activity)
+        activeWallpaperRef?.get()?.onHostResume()
         schedulePipResumeWake(activity)
         activeVehicleCardRef?.get()?.refreshNow()
+        activeScenePageRef?.get()?.reloadStyleAndLayout()
     }
 
     @JvmStatic
@@ -154,7 +171,158 @@ object OemCardEnhancer {
         launcherActivityRef = WeakReference(activity)
         HomeForeground.isOnScreen = true
         HomeForeground.isForeground = true
+        restoreOemSystemBars(activity)
         schedulePipResumeWake(activity)
+    }
+
+    @JvmStatic
+    fun refreshWallpaperAndCards() {
+        mainHandler.post {
+            activeWallpaperRef?.get()?.refresh()
+            activeScenePageRef?.get()?.reloadStyleAndLayout()
+        }
+    }
+
+    /**
+     * 修复原车底部空调 Dock（CarNavigationBar）与状态栏被沉浸模式隐藏的问题：
+     * 清空全局 `policy_control` 沉浸标志与状态栏禁用位，确保原厂底部 Dock 常驻可见。
+     */
+    @JvmStatic
+    fun restoreOemSystemBars(ctx: Context) {
+        runCatching {
+            val current = Settings.Global.getString(ctx.contentResolver, "policy_control")
+            if (!current.isNullOrBlank() && current != "null") {
+                SystemOps.applyPolicyControl(ctx.applicationContext, "null")
+                Log.i(TAG, "cleared immersive policy_control (was=$current) to keep OEM bottom dock visible")
+            }
+            SystemOps.setStatusBarDisabled(ctx.applicationContext, 0)
+        }.onFailure {
+            Log.w(TAG, "restoreOemSystemBars failed", it)
+        }
+    }
+
+    private fun ensureWallpaperBackdrop(activity: Activity) {
+        runCatching {
+            activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            activity.window.decorView.setBackgroundColor(Color.TRANSPARENT)
+            val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+            content.setBackgroundColor(Color.TRANSPARENT)
+            val existing = content.findViewWithTag<OemWallpaperHost>(OemWallpaperHost.TAG_WALLPAPER_HOST)
+            if (existing != null) {
+                activeWallpaperRef = WeakReference(existing)
+                clearWorkspaceOpaqueBg(content, existing)
+                return
+            }
+            val host = OemWallpaperHost(activity)
+            content.addView(
+                host,
+                0,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            clearWorkspaceOpaqueBg(content, host)
+            activeWallpaperRef = WeakReference(host)
+            Log.i(TAG, "attached OemWallpaperHost behind OEM Launcher")
+        }.onFailure {
+            Log.w(TAG, "ensureWallpaperBackdrop failed", it)
+        }
+    }
+
+    private fun clearWorkspaceOpaqueBg(root: ViewGroup, skip: View) {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i) ?: continue
+            if (child === skip) continue
+            val name = child.javaClass.name
+            if (name.contains("DragLayer") || name.contains("Workspace") || name.contains("LauncherRootView")) {
+                child.setBackgroundColor(Color.TRANSPARENT)
+            }
+            if (child is ViewGroup && !name.contains("AppWidgetHostView")) {
+                clearWorkspaceOpaqueBg(child, skip)
+            }
+        }
+    }
+
+    private fun scheduleMountWallpaperScenePage(activity: Activity) {
+        pendingSceneMount?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            pendingSceneMount = null
+            ensureWallpaperScenePage(activity)
+        }
+        pendingSceneMount = r
+        mainHandler.postDelayed(r, 800L)
+    }
+
+    private fun ensureWallpaperScenePage(activity: Activity) {
+        runCatching {
+            val decor = activity.window.decorView as? ViewGroup ?: return
+            val workspace = findViewByClassName(decor, "ecarx.launcher3.Workspace") as? ViewGroup ?: return
+            val getIdx = workspace.javaClass.getMethod("getPageIndexForScreenId", Long::class.javaPrimitiveType)
+            val existingIdx = (getIdx.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? Int) ?: -1
+            if (existingIdx >= 0) {
+                val existing = findScenePageHost(workspace)
+                if (existing != null) activeScenePageRef = WeakReference(existing)
+                return
+            }
+            workspace.javaClass.getMethod("insertNewWorkspaceScreen", Long::class.javaPrimitiveType)
+                .invoke(workspace, SCENE_PAGE_SCREEN_ID)
+            val cellLayout = workspace.javaClass.getMethod("getScreenWithId", Long::class.javaPrimitiveType)
+                .invoke(workspace, SCENE_PAGE_SCREEN_ID) as? ViewGroup ?: return
+            cellLayout.setPadding(0, 0, 0, 0)
+            runCatching { cellLayout.javaClass.getMethod("disableDragTarget").invoke(cellLayout) }
+            val countX = (cellLayout.javaClass.getMethod("getCountX").invoke(cellLayout) as? Int) ?: 3
+            val countY = (cellLayout.javaClass.getMethod("getCountY").invoke(cellLayout) as? Int) ?: 2
+            val lpCls = Class.forName("ecarx.launcher3.CellLayout\$LayoutParams", false, workspace.javaClass.classLoader)
+            val lp = lpCls.getConstructor(
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            ).newInstance(0, 0, countX, countY)
+            runCatching { lpCls.getField("canReorder").setBoolean(lp, false) }
+            runCatching { lpCls.getField("isFullscreen").setBoolean(lp, true) }
+
+            val sceneHost = OemScenePageHost(activity)
+            val addMethod = cellLayout.javaClass.getMethod(
+                "addViewToCellLayout",
+                View::class.java,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                lpCls,
+                Boolean::class.javaPrimitiveType,
+            )
+            addMethod.invoke(cellLayout, sceneHost, 0, 0, lp, true)
+            activeScenePageRef = WeakReference(sceneHost)
+            Log.i(TAG, "mounted CarDesk ScenePage as OEM Workspace page (screen=$SCENE_PAGE_SCREEN_ID, pages=${workspace.childCount})")
+        }.onFailure {
+            Log.w(TAG, "ensureWallpaperScenePage failed", it)
+        }
+    }
+
+    private fun findScenePageHost(root: ViewGroup): OemScenePageHost? {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i) ?: continue
+            if (child is OemScenePageHost) return child
+            if (child is ViewGroup) {
+                val found = findScenePageHost(child)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun findViewByClassName(root: ViewGroup, className: String): View? {
+        if (root.javaClass.name == className) return root
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i) ?: continue
+            if (child.javaClass.name == className) return child
+            if (child is ViewGroup) {
+                val found = findViewByClassName(child, className)
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     /**
@@ -209,6 +377,7 @@ object OemCardEnhancer {
         pendingResumeWake = null
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
+        activeWallpaperRef?.get()?.onHostPause()
         activePipRef?.get()?.let { pip ->
             runCatching { pip.onHostStopped() }
                 .onFailure { Log.w(TAG, "pause PipSurface failed", it) }
@@ -221,6 +390,9 @@ object OemCardEnhancer {
         pendingResumeWake = null
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
+        activeWallpaperRef?.get()?.release()
+        activeWallpaperRef = null
+        activeScenePageRef = null
         activePipRef?.get()?.let { pip ->
             runCatching { pip.release("oem_launcher_destroy") }
                 .onFailure { Log.w(TAG, "release PipSurface failed", it) }
