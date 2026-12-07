@@ -615,7 +615,7 @@ object OemCardEnhancer {
                     @Suppress("DEPRECATION")
                     appCtx.packageManager.getPackageInfo(pkg, 0).versionCode
                 }.getOrDefault(0)
-                if (installedVer < 2) {
+                if (installedVer < 3) {
                     val installer = appCtx.packageManager.packageInstaller
                     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                     val sid = installer.createSession(params)

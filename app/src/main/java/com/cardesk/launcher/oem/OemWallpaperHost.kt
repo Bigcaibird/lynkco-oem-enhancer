@@ -4,10 +4,14 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.util.Log
@@ -43,22 +47,75 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
     private val videoView = TextureView(context).apply {
         visibility = View.GONE
     }
-    /** 底部极简羽化高斯模糊毛玻璃带（直接复用 CarDesk `Glass.featheredBlur`）：无硬分割线，顶部平滑渐入。 */
+    /**
+     * 底部无缝羽化高斯模糊毛玻璃带：
+     * - 上半段 `featherH`（80dp，位于原厂底栏 `y=968` 正上方）：模糊壁纸从 0% 平滑渐入至 100%，
+     *   同时叠加与 RRO `navibar_bg` 完全同色同透明度的柔顺渐变（日间 `0x00 -> 0xA8 #F2F6FA`，夜间 `0x00 -> 0xB8 #141B26`）；
+     * - 下半段 `navH`（112dp，正对原厂 `CarNavigationBar`）：仅绘 100% 模糊壁纸、不重复叠色，
+     *   由上方原厂 `CarNavigationBar` 自己绘制 `navibar_bg`，保证 `y=967` 与 `y=968` 像素 100% 连续无断层。
+     */
     private val dockGlassStrip = object : View(context) {
+        private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val srcRect = Rect()
         private val dstRect = RectF()
+        private var cachedH = -1f
+        private var cachedNight: Boolean? = null
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-            dstRect.set(0f, 0f, w, h)
-            val oy = (Design.H - h).coerceAtLeast(0f)
-            Glass.featheredBlur(
-                canvas = canvas,
-                rect = dstRect,
-                offsetY = oy,
-                opacityScale = Skin.dockOpacity / 100f,
-            )
+            val density = resources.displayMetrics.density
+            val navH = 112f * density
+            val featherH = (h - navH).coerceAtLeast(1f)
+            val night = Skin.isNight
+
+            if (cachedH != h || cachedNight != night) {
+                cachedH = h
+                cachedNight = night
+                val stopFeather = (featherH / h).coerceIn(0.05f, 0.95f)
+                maskPaint.shader = LinearGradient(
+                    0f, 0f, 0f, h,
+                    intArrayOf(0x00000000, 0x33FFFFFF, 0x99FFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
+                    floatArrayOf(0f, stopFeather * 0.35f, stopFeather * 0.72f, stopFeather, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                val baseRgb = if (night) 0x00141B26 else 0x00F2F6FA
+                val maxA = if (night) 0xB8 else 0xA8
+                fun stopColor(frac: Float): Int = ((maxA * frac).toInt().coerceIn(0, 255) shl 24) or baseRgb
+                tintPaint.shader = LinearGradient(
+                    0f, 0f, 0f, featherH,
+                    intArrayOf(
+                        stopColor(0f),
+                        stopColor(0.08f),
+                        stopColor(0.28f),
+                        stopColor(0.62f),
+                        stopColor(0.88f),
+                        stopColor(1f),
+                    ),
+                    floatArrayOf(0f, 0.20f, 0.44f, 0.68f, 0.88f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+
+            // 1. 羽化模糊壁纸底图（y=0..featherH 渐入，y=featherH..h 满幅铺在原厂底栏正下方）
+            val backdrop = Glass.backdrop
+            if (backdrop != null && !backdrop.isRecycled && backdrop.width > 0 && backdrop.height > 0) {
+                val stripH = (backdrop.height * (h / Design.H)).toInt().coerceIn(1, backdrop.height)
+                srcRect.set(0, backdrop.height - stripH, backdrop.width, backdrop.height)
+                dstRect.set(0f, 0f, w, h)
+                val save = canvas.saveLayer(dstRect, null)
+                canvas.drawBitmap(backdrop, srcRect, dstRect, bmpPaint)
+                canvas.drawRect(dstRect, maskPaint)
+                canvas.restoreToCount(save)
+            }
+
+            // 2. 底栏上方 80dp 羽化色罩：精确过渡至与 RRO navibar_bg 一致的透明度，消除 y=968 硬分割线
+            canvas.drawRect(0f, 0f, w, featherH, tintPaint)
         }
     }
 
@@ -79,7 +136,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             videoView,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        val dockH = (156f * resources.displayMetrics.density + 0.5f).toInt()
+        val dockH = (192f * resources.displayMetrics.density + 0.5f).toInt()
         addView(
             dockGlassStrip,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dockH, Gravity.BOTTOM),
