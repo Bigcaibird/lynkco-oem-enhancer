@@ -152,7 +152,7 @@ class OemSettingsActivity : Activity() {
             prefs = prefs,
             pal = pal,
             basePal = pal,
-            bottomReserve = 112f,
+            bottomReserve = 0f,
             oemEnhancedMode = true,
         )
         overlay.onClose = { finish() }
