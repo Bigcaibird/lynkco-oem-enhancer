@@ -34,6 +34,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import com.cardesk.launcher.MainActivity
 import com.cardesk.launcher.core.Design
 import com.cardesk.launcher.core.DoorAlert
 import com.cardesk.launcher.core.HomeForeground
@@ -44,6 +45,7 @@ import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.SystemOps
 import com.cardesk.launcher.core.car3d.Car3dAssets
 import com.cardesk.launcher.core.car3d.CarModelAutoSync
+import com.cardesk.launcher.core.dock.GlobalDockService
 import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
 import com.cardesk.launcher.core.media.MusicController
@@ -197,6 +199,9 @@ object OemCardEnhancer {
         ensureBackendStarted(activity.applicationContext)
         ensureWallpaperBackdrop(activity)
         activeWallpaperRef?.get()?.onHostResume()
+        GlobalDockService.onHomeOnScreen(true)
+        GlobalDockService.onHomeForeground(true)
+        GlobalDockService.refreshBackdrop()
         schedulePipResumeWake(activity)
         activeVehicleCardRef?.get()?.refreshNow()
         activeScenePageRef?.get()?.reloadStyleAndLayout()
@@ -218,16 +223,23 @@ object OemCardEnhancer {
         mainHandler.post {
             activeWallpaperRef?.get()?.refresh()
             activeScenePageRef?.get()?.reloadStyleAndLayout()
+            GlobalDockService.refreshBackdrop()
+            GlobalDockService.refreshStyleAndSlots()
         }
     }
 
     /**
-     * 修复原车底部空调 Dock（CarNavigationBar）与状态栏被沉浸模式隐藏的问题：
-     * 清空全局 `policy_control` 沉浸标志与状态栏禁用位，确保原厂底部 Dock 常驻可见。
+     * 仅在未启用 CarDesk 极简玻璃全局 Dock 时，才清理 `policy_control` 恢复原厂底栏；
+     * 启用极简玻璃全局 Dock 时由 `GlobalDockService` + `GlobalDockPolicyGate` 统一托管底栏。
      */
     @JvmStatic
     fun restoreOemSystemBars(ctx: Context) {
         runCatching {
+            val prefs = Prefs(ctx.applicationContext)
+            if (prefs.globalDockEnabled) {
+                SystemOps.setStatusBarDisabled(ctx.applicationContext, 0)
+                return
+            }
             val current = Settings.Global.getString(ctx.contentResolver, "policy_control")
             if (!current.isNullOrBlank() && current != "null") {
                 SystemOps.applyPolicyControl(ctx.applicationContext, "null")
@@ -444,6 +456,7 @@ object OemCardEnhancer {
         mainHandler.removeCallbacks(vehicleSignalTicker)
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
+        GlobalDockService.onHomeForeground(false)
         activeWallpaperRef?.get()?.onHostPause()
         activePipRef?.get()?.let { pip ->
             runCatching { pip.onHostStopped() }
@@ -493,7 +506,11 @@ object OemCardEnhancer {
                 Camera360Link.start(appCtx, prefs)
                 IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
-                Log.i(TAG, "OEM vehicle & media enhancement backend started")
+                // 默认启用 CarDesk 极简玻璃高斯模糊全局 Dock 栏
+                prefs.globalDockEnabled = true
+                prefs.dockStyle = Prefs.DOCK_STYLE_MINIMAL
+                GlobalDockService.ensureStarted(appCtx)
+                Log.i(TAG, "OEM vehicle, media & minimalist glass dock backend started")
             }.onFailure {
                 Log.e(TAG, "start backend failed", it)
             }
@@ -931,6 +948,49 @@ object OemCardEnhancer {
         runCatching {
             ctx.sendBroadcast(Intent("ecarx.intent.action.OPEN_AVM"))
             Toast.makeText(ctx, "已发送 360 环影请求", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @JvmStatic
+    fun handleGlobalDockAction(ctx: Context, action: String) {
+        when (action) {
+            MainActivity.ACTION_DRAWER, MainActivity.ACTION_APPS -> {
+                runCatching {
+                    ctx.startActivity(
+                        Intent().setComponent(ComponentName("ecarx.launcher3", "ecarx.launcher3.AppPane"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
+            MainActivity.ACTION_SETTINGS,
+            MainActivity.ACTION_QUICK_APP_PICK,
+            MainActivity.ACTION_QUICK_APP_CONFIG -> openEnhancedSettings(ctx)
+            MainActivity.ACTION_CAMERA360 -> triggerCamera360Direct(ctx)
+            MainActivity.ACTION_MEDIA -> {
+                val pkg = MusicController.get().track?.pkg?.takeIf { it.isNotBlank() } ?: "com.tencent.qqmusiccar"
+                launchFullscreen(ctx, pkg)
+            }
+            MainActivity.ACTION_CLIMATE -> {
+                if (launcherActivityRef?.get() != null) {
+                    mainHandler.post { openVehicleDetail(ctx) }
+                } else {
+                    openEnhancedSettings(ctx)
+                }
+            }
+            MainActivity.ACTION_PIP1, MainActivity.ACTION_PIP2 -> {
+                val pkg = activePipPkg ?: detectAmapPackage(ctx)
+                if (pkg != null) launchFullscreen(ctx, pkg)
+            }
+            else -> {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        component = ComponentName("ecarx.launcher3", "ecarx.launcher3.Launcher")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    ctx.startActivity(intent)
+                }
+            }
         }
     }
 

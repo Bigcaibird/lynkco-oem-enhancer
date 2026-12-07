@@ -1276,24 +1276,8 @@ class GlobalDockService : Service() {
      * 统一「先把桌面拉到前台，再执行」时序才可控。
      */
     private fun toLauncher(action: String) {
-        Logx.event(LogTags.DOCK, "全局 Dock：回桌面执行动作", "action" to action)
-        // 第三百零五轮：桌面**已经在前台**时不要再 startActivity。
-        //
-        // 实车 m01073 的证据：每按一次 Dock 键都是
-        // `[EVT] 回桌面执行动作` → 50ms 后 `onPause` → **2ms 后 `onResume`**
-        // （08:44:20.478/.480 起连续 8 次）。窗口并没有真的被别的 App 盖住，
-        // 就是这次多余的 startActivity 让系统重排了一轮窗口 ——
-        // 用户说的「操作时闪一下」正是它。改成进程内直调后这一轮彻底消失。
-        if (homeForeground && MainActivity.dispatchDockAction(action)) {
-            Logx.event(LogTags.DOCK, "全局 Dock：桌面已在前台，进程内分发", "action" to action)
-            return
-        }
-        val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(MainActivity.EXTRA_ACTION, action)
-        }
-        runCatching { startActivity(intent) }
-            .onFailure { Logx.w(LogTags.DOCK, "拉起桌面失败", it) }
+        Logx.event(LogTags.DOCK, "全局 Dock：原车增强桌面执行动作", "action" to action)
+        com.cardesk.launcher.oem.OemCardEnhancer.handleGlobalDockAction(this, action)
     }
 
     /** 快捷应用槽位：配了就直接启动，空槽位提示「需回桌面配置」。 */
