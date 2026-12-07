@@ -126,10 +126,6 @@ extra_perms = [
     "android.permission.CHANGE_WIFI_STATE",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.INTERNAL_SYSTEM_WINDOW",
-    "android.permission.CHANGE_OVERLAY_PACKAGES",
-    "android.permission.STATUS_BAR_SERVICE",
-    "android.permission.STATUS_BAR",
-    "android.permission.EXPAND_STATUS_BAR",
     "android.permission.INSTALL_PACKAGES",
     "android.permission.DELETE_PACKAGES",
     "android.permission.WRITE_SECURE_SETTINGS",
@@ -176,11 +172,6 @@ extra_components_xml = """
     <service
         android:name="com.cardesk.launcher.oem.OemKeepAliveService"
         android:exported="false" />
-
-    <service
-        android:name="com.cardesk.launcher.core.dock.GlobalDockService"
-        android:exported="false"
-        android:label="LynkScape增强设置" />
 
     <service
         android:name="com.cardesk.launcher.core.media.MediaNotificationListener"
