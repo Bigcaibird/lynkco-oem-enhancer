@@ -51,9 +51,19 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         }
     }
 
+    private var latestVehicleInfo: VehicleInfo = VehicleInfo()
+
     private val hvacObserver: (HvacState) -> Unit = { state ->
         post {
-            scenePage.bind(VehicleInfo(), state, prefs.wallpaper)
+            scenePage.bind(latestVehicleInfo, state, prefs.wallpaper)
+            scenePage.invalidate()
+        }
+    }
+
+    fun updateVehicleInfo(info: VehicleInfo) {
+        latestVehicleInfo = info
+        post {
+            scenePage.bind(info, VehicleController.state, prefs.wallpaper)
             scenePage.invalidate()
         }
     }
@@ -124,7 +134,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         scenePage.quickControls = SceneQuickControls.normalize(ctrlStore.load())
         scenePage.refreshQuickControls()
         scenePage.refreshQuickApps()
-        scenePage.bind(VehicleInfo(), VehicleController.state, prefs.wallpaper)
+        scenePage.bind(latestVehicleInfo, VehicleController.state, prefs.wallpaper)
         syncTrack(MusicController.get().track)
         scenePage.invalidate()
     }
@@ -176,8 +186,8 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         scenePage.onSeatVent = { VehicleController.cycleSeat(HvacIds.ZONE_DRIVER, false) }
         scenePage.onMaxFan = { VehicleController.toggleMaxFan() }
         scenePage.onOpen360 = { trigger360() }
-        scenePage.onOpenVehicle = { OemCardEnhancer.openEnhancedSettings(context) }
-        scenePage.onOpenVehicleStatus = { OemCardEnhancer.openEnhancedSettings(context) }
+        scenePage.onOpenVehicle = { OemCardEnhancer.openVehicleDetail(context) }
+        scenePage.onOpenVehicleStatus = { OemCardEnhancer.openVehicleDetail(context) }
         scenePage.onOpenHvac = { OemCardEnhancer.openEnhancedSettings(context) }
         scenePage.onConfigureQuickApps = { OemCardEnhancer.openEnhancedSettings(context) }
         scenePage.onConfigureQuickControls = { OemCardEnhancer.openEnhancedSettings(context) }
