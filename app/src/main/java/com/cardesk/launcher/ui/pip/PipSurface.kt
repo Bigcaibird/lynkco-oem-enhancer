@@ -310,12 +310,21 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         header.setOnTouchListener(null)
     }
 
-    /** 宿主翻页或布局变化后通知内置 ActivityView 刷新虚拟屏坐标，确保触控位置与画面精准对齐。 */
+    /** 宿主翻页或布局变化后通知内置 ActivityView 与 SurfaceView 刷新图层与虚拟屏坐标，确保画面与触控精准对齐。 */
     fun notifyLocationChanged() {
         for (i in 0 until childCount) {
             val child = getChildAt(i) ?: continue
             if (child.javaClass.name.contains("ActivityView")) {
                 runCatching { child.javaClass.getMethod("onLocationChanged").invoke(child) }
+                child.requestLayout()
+                child.invalidate()
+                if (child is ViewGroup) {
+                    for (j in 0 until child.childCount) {
+                        val inner = child.getChildAt(j) ?: continue
+                        inner.requestLayout()
+                        inner.invalidate()
+                    }
+                }
             }
         }
     }
