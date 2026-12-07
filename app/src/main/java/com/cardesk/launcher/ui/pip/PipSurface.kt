@@ -304,6 +304,22 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         header.bind(TEXT_PICK_APP, null)
     }
 
+    /** 原车桌面增强模式：隐藏并停用顶部 PipHeaderView 拦截条，确保高德顶部搜索栏完全可触控。 */
+    fun disableHeaderOverlay() {
+        header.visibility = View.GONE
+        header.setOnTouchListener(null)
+    }
+
+    /** 宿主翻页或布局变化后通知内置 ActivityView 刷新虚拟屏坐标，确保触控位置与画面精准对齐。 */
+    fun notifyLocationChanged() {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i) ?: continue
+            if (child.javaClass.name.contains("ActivityView")) {
+                runCatching { child.javaClass.getMethod("onLocationChanged").invoke(child) }
+            }
+        }
+    }
+
     /**
      * 把圆角裁剪套到承载内容 / 占位层上。
      *

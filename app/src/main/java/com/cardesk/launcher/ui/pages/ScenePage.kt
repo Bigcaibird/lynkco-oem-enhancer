@@ -457,6 +457,8 @@ class ScenePage(context: Context) : View(context) {
      * 第三十三轮起**接到第一页底部的胎压卡**上（`drawTireCard` → `drawCarTop`），
      * 按 [com.cardesk.launcher.core.CarTopGeometryFactory] 的参数画出自绘俯视车模。
      */
+    /** 是否绘制卡片外阴影（原车桌面壁纸页关闭，避免底部阴影贴边产生切断感）。 */
+    var cardShadowEnabled: Boolean = true
     var carModel: String = com.cardesk.launcher.core.CarModels.MODEL_03
         set(value) {
             val next = com.cardesk.launcher.core.CarModels.normalize(value)
@@ -2791,6 +2793,7 @@ class ScenePage(context: Context) : View(context) {
             rect = r,
             radius = radius,
             fill = if (strong) Skin.surfaceStrong else Skin.surface,
+            shadow = cardShadowEnabled,
             stroke = Skin.GLASS_STROKE,
         )
     }

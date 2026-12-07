@@ -59,7 +59,7 @@ class OemSettingsActivity : Activity() {
             setBackgroundColor(if (currentNight) 0xFF0E131B.toInt() else 0xFFEAF0F6.toInt())
         }
         setContentView(rootCanvas)
-        mountSettingsOverlay()
+        rootCanvas.post { mountSettingsOverlay() }
     }
 
     override fun onResume() {
@@ -147,12 +147,20 @@ class OemSettingsActivity : Activity() {
         rootCanvas.removeAllViews()
         rootCanvas.setBackgroundColor(if (currentNight) 0xFF0E131B.toInt() else 0xFFEAF0F6.toInt())
 
+        val canvasW = rootCanvas.width.toFloat().takeIf { it > 0f } ?: Design.W
+        val canvasH = rootCanvas.height.toFloat().takeIf { it > 0f } ?: Design.H
+        // 严格 1:1 等比缩放（scaleX == scaleY），按窗口实际高度自动换算 bottomReserve，
+        // 彻底消除垂直压扁和多余底部留白。
+        val uniformScale = (canvasW / Design.W).coerceAtLeast(0.1f)
+        val effectiveDesignH = canvasH / uniformScale
+        val dynamicReserve = (Design.H - effectiveDesignH).coerceIn(0f, Design.H / 2f)
+
         val overlay = SettingsOverlay(
             context = this,
             prefs = prefs,
             pal = pal,
             basePal = pal,
-            bottomReserve = 0f,
+            bottomReserve = dynamicReserve,
             oemEnhancedMode = true,
         )
         overlay.onClose = { finish() }
@@ -290,14 +298,12 @@ class OemSettingsActivity : Activity() {
 
     private fun fitCanvasScale(view: View) {
         val w = rootCanvas.width.toFloat()
-        val h = rootCanvas.height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val sx = w / Design.W
-        val sy = h / Design.H
+        if (w <= 0f) return
+        val s = (w / Design.W).coerceAtLeast(0.1f)
         view.pivotX = 0f
         view.pivotY = 0f
-        view.scaleX = sx
-        view.scaleY = sy
+        view.scaleX = s
+        view.scaleY = s
     }
 
     private fun applyLiveSettings() {

@@ -628,7 +628,7 @@ class SettingsOverlay(
         val screenW = Design.W.toInt()
         val screenH = Design.H.toInt()
         val side = if (compact) 16 else SHELL_SIDE
-        val top = if (compact) 16 else SHELL_TOP
+        val top = if (compact) 16 else if (oemEnhancedMode) 24 else SHELL_TOP
         val bottom = if (compact) 16 else SHELL_BOTTOM
         val gap = if (compact) 16 else SHELL_GAP
         leftWidth = if (compact) 300 else NAV_W
