@@ -17,6 +17,7 @@ ROOT_DIR="$(cd "$CARDESK_DIR/.." && pwd)"
 
 TOOLCHAIN="${CARDESK_TOOLCHAIN:-$ROOT_DIR/toolchain}"
 export JAVA_HOME="${JAVA_HOME:-$TOOLCHAIN/jdk-17.0.20.1+1/Contents/Home}"
+export ANDROID_HOME="${ANDROID_HOME:-$TOOLCHAIN/sdk}"
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$ROOT_DIR/.gradle-home}"
 GRADLE="${CARDESK_GRADLE:-$TOOLCHAIN/gradle-8.7/bin/gradle}"
 BUILD_TOOLS="$TOOLCHAIN/sdk/build-tools/34.0.0"
