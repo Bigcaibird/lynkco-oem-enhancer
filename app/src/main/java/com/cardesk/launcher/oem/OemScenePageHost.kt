@@ -110,6 +110,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         val layoutStore = CardLayout.PrefsStore(prefs)
         scenePage.layoutStore = layoutStore
         scenePage.cardLayout = CardLayout.normalize(layoutStore.load() ?: CardLayout.DEFAULT)
+        scenePage.carModel = prefs.carModel
         scenePage.showCenterLyric = prefs.sceneLyricEnabled
         scenePage.lyricScale = prefs.sceneLyricScalePct / 100f
         scenePage.lyricLineGapScale = prefs.sceneLyricLineGapPct / 100f
@@ -129,12 +130,17 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val sx = w / Design.W
-        val sy = h / Design.H
+        // ScenePage 底部 950..1080 原为 CarDesk 自带 Dock 预留区；
+        // 在原车桌面里底部空调栏位于 Workspace 之外，按可用内容高度 950 做严格 1:1 等比缩放，
+        // 避免卡片被纵向压扁并在底部产生多余空白。
+        val usableH = 950f
+        val s = minOf(w / Design.W, h / usableH)
         scenePage.pivotX = 0f
         scenePage.pivotY = 0f
-        scenePage.scaleX = sx
-        scenePage.scaleY = sy
+        scenePage.scaleX = s
+        scenePage.scaleY = s
+        scenePage.translationX = (w - Design.W * s) / 2f
+        scenePage.translationY = 0f
     }
 
     private fun wireSceneCallbacks() {
