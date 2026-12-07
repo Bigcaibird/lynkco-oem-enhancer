@@ -42,6 +42,8 @@ import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.SystemOps
+import com.cardesk.launcher.core.car3d.Car3dAssets
+import com.cardesk.launcher.core.car3d.CarModelAutoSync
 import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
 import com.cardesk.launcher.core.media.MusicController
@@ -482,6 +484,12 @@ object OemCardEnhancer {
                 val prefs = Prefs(appCtx)
                 VehicleController.init(appCtx, prefs)
                 VehicleSignalSampler.start(appCtx)
+                CarModelAutoSync.onUpdated = { dirs ->
+                    Log.i(TAG, "cloud car3d models synced: $dirs")
+                    Car3dAssets.reset()
+                    refreshWallpaperAndCards()
+                }
+                CarModelAutoSync.start(appCtx)
                 Camera360Link.start(appCtx, prefs)
                 IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
