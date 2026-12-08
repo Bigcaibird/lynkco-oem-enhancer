@@ -10,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 云端应用库（第八十四轮）。
+ * 云端应用库。
  *
  * ## 它是什么
  *

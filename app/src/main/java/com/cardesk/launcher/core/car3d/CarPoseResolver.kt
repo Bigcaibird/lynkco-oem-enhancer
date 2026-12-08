@@ -110,7 +110,7 @@ object CarPoseResolver {
         CarResolution(stateKey(next, rich), animOf(previous, next), next.unknown)
 
     /**
-     * 姿态 → 状态 key（第175轮：任意门组合）。
+     * 姿态 → 状态 key（任意门组合）。
      *
      * 规则（用户 m02705）：
      * - 按固定顺序 `lf,rf,lb,rb` 收集打开的门，`join("_")`；

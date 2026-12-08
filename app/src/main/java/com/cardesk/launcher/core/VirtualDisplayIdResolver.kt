@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 从「承载面（`ActivityView`）」里解析出**虚拟显示器**的 displayId（第140轮，纯逻辑）。
+ * 从「承载面（`ActivityView`）」里解析出**虚拟显示器**的 displayId（纯逻辑）。
  *
  * ## 为什么单独抽一个文件
  *
@@ -13,7 +13,7 @@ package com.cardesk.launcher.core
  * 而「拿到 displayId」这件事在 **API 28 上以前是拿不到的** —— 判据恒为「不知道」，
  * 于是**黑屏自愈那一整级在 API 28 上等于没有**。
  *
- * ## 拿不到的原因（第140轮实测 + AOSP 9 源码）
+ * ## 拿不到的原因（实测 + AOSP 9 源码）
  *
  * AOSP 9（`android-9.0.0_r1`）的 `android.app.ActivityView` 里：
  *
@@ -42,7 +42,7 @@ package com.cardesk.launcher.core
  *
  * | 规则 | 为什么 |
  * |---|---|
- * | 只认**已确认是虚拟显示器**的候选 | 第130轮的教训：`ActivityViewHost.mDisplay` 是**承载面自己所在的那块屏**（桌面那屏），拿它当虚拟屏 → 跟任何 task 都对不上 → **把正常画面判成黑屏并误重启了高德** |
+ * | 只认**已确认是虚拟显示器**的候选 | 的教训：`ActivityViewHost.mDisplay` 是**承载面自己所在的那块屏**（桌面那屏），拿它当虚拟屏 → 跟任何 task 都对不上 → **把正常画面判成黑屏并误重启了高德** |
  * | `displayId <= 0` 一律丢弃 | `displayId == 0` 是**主显示器**，虚拟屏不会是 0 |
  * | 等于**我们自己的 displayId** 的一律丢弃 | 车机是多屏的：我们的窗口所在的屏 id 可能不是 0，把它当成虚拟屏 → 又是误判 |
  * | 列表顺序 = 优先级，取第一个 | 公开 API 最可靠，其次是自己持有的 `mVirtualDisplay`，最后才是 `mHost` 那条老路 |
@@ -64,7 +64,7 @@ object VirtualDisplayIdResolver {
         /**
          * `ActivityViewHost.mDisplay` —— 承载面**自己所在**的那块屏。
          *
-         * 只有**确认它确实是虚拟显示器**时才作数（第130轮的坑就在这）。
+         * 只有**确认它确实是虚拟显示器**时才作数（的坑就在这）。
          */
         HOST_DISPLAY,
     }
@@ -91,7 +91,7 @@ object VirtualDisplayIdResolver {
      */
     fun pick(candidates: List<Candidate>, ownDisplayId: Int? = null): Int? {
         for (c in candidates) {
-            // 只认「已确认是虚拟显示器」的候选 —— 见类注释里的第130轮教训
+            // 只认「已确认是虚拟显示器」的候选 —— 见类注释里的教训
             if (!c.confirmedVirtual) continue
             val id = c.displayId ?: continue
             // displayId 0 是主显示器，虚拟屏不会是 0

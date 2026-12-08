@@ -13,7 +13,7 @@ import com.cardesk.launcher.core.media.MediaSourceIconKind
 import com.cardesk.launcher.core.media.MediaSources
 
 /**
- * 媒体源图标（**View 版**，第138轮）。
+ * 媒体源图标（**View 版**，）。
  *
  * ## 为什么要有 View 版
  *

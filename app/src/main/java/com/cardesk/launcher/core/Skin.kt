@@ -3,9 +3,9 @@ package com.cardesk.launcher.core
 import android.graphics.drawable.GradientDrawable
 
 /**
- * 桌面视觉基准（1920×1080 设计稿）。
+ * 桌面视觉基准。
  *
- * 第四十九轮起采用 **「浮屿 Flat Isle」** 设计语言：
+ * 采用 **「浮屿 Flat Isle」** 设计语言：
  * - **纯扁平**：零投影、零玻璃拟态、零发光；层次只靠「留白 + 明度差 + 1px 描边」表达；
  * - **大圆角**：卡片 28 / 内嵌 18 / 图标底 16 / 胶囊 999（见 [Shape]）；
  * - **单一强调色**：青绿（夜 `#33C6B4` / 日 `#0F9C8E`），刻意与蓝区分；
@@ -25,7 +25,7 @@ object Skin {
      * 桌面主体（场景页/Dock/状态栏/槽位条）在自己 onDraw 里写死颜色
      * 这里把 token 变成可切换变量，切换主题时统一刷新，避免每个绘制函数都改签名。
      *
-     * 第四十九轮：材质常量**全部换成不透明纯色**（不再有 `0x12FFFFFF` 这类半透明玻璃色）。
+     * 材质常量**全部换成不透明纯色**（不再有 `0x12FFFFFF` 这类半透明玻璃色）。
      */
     fun apply(
         pal: Palette,
@@ -48,7 +48,7 @@ object Skin {
         CAR_STATE_WARN = pal.carStateWarn
         NAV_BG = pal.dock
         this.dockOpacity = CardStyle.clampOpacity(dockOpacity)
-        // 第三百二十四轮：强调色底（首页键激活态 / 应用键抽屉打开）不再直接压在
+        // 强调色底（首页键激活态 / 应用键抽屉打开）不再直接压在
         // 模糊壁纸上（深色壁纸下会变成「黑块」），先叠一层玻璃面再上强调色，
         // 观感就是画板上的那块实心薄荷底。
         ACCENT_SOFT_TILE = compositeOver(pal.accentSoft, pal.surfaceStrong)
@@ -72,7 +72,7 @@ object Skin {
     }
 
     // ------------------------------------------------------------------
-    // 浮层墨色（第222轮）：压在**壁纸**上的文字 / 图标
+    // 浮层墨色：压在**壁纸**上的文字 / 图标
     // ------------------------------------------------------------------
 
     /**
@@ -90,7 +90,7 @@ object Skin {
      * 由对比度决定而不是拍阈值 ⇒ 默认场景（夜间主题 + 深壁纸 / 日间主题 + 浅壁纸）
      * **一个像素都不变**。详见 [WallpaperContrast]。
      *
-     * ## 第223轮：胶囊底板也跟着切
+     * ## 胶囊底板也跟着切
      *
      * [overlayTop] 里带着 `surface` / `stroke` / `surfaceStrong` 三个**面**的 token，
      * 供**状态栏胶囊**（驾驶模式 / 位置 / 天气）和状态栏正中的翻页圆点条使用。
@@ -130,7 +130,7 @@ object Skin {
     fun setBackdrop(top: Int?, center: Int?) {
         backdropTop = top
         backdropCenter = center
-        // 静态壁纸 / 主题兜底这一路接管 ⇒ 之前的视频分布作废（第231轮）。
+        // 静态壁纸 / 主题兜底这一路接管 ⇒ 之前的视频分布作废。
         videoTop = null
         videoCenter = null
         videoTopDark = null
@@ -139,7 +139,7 @@ object Skin {
     }
 
     /**
-     * 视频壁纸在顶部 / 中部的**亮度分布**（第231轮）。
+     * 视频壁纸在顶部 / 中部的**亮度分布**。
      *
      * 与静态壁纸的「平均色」并存：谁最后写谁算数 ——
      * 视频壁纸播放时由 `LauncherView` 每 3 秒写一次；
@@ -154,7 +154,7 @@ object Skin {
     val backdrop: List<Int?> get() = listOf(backdropTop, backdropCenter)
 
     /**
-     * 记下**视频壁纸**的亮度分布并重算浮层墨色（第231轮）。
+     * 记下**视频壁纸**的亮度分布并重算浮层墨色。
      *
      * 视频那一层只能靠逐帧采样，采到的不是「平均色」而是分布，
      * 所以走 [WallpaperContrast.inkForTone]（按最坏情况拉够对比度）。
@@ -190,7 +190,7 @@ object Skin {
      * 用户自定义过强调色时不用另一套的青绿，只把它往「看得清」的方向挪一点
      * （[WallpaperContrast.ensureContrast]）；没自定义过就用整套里配套的那一档。
      *
-     * 第223轮：**胶囊的面（`surface` / `surfaceStrong` / `stroke`）原样带走** ——
+     * **胶囊的面（`surface` / `surfaceStrong` / `stroke`）原样带走** ——
      * 它们必须和文字成套切换（深底必须配浅字），不能单独调。
      */
     private fun overlayInkFor(
@@ -240,7 +240,7 @@ object Skin {
     /** 弹层遮罩。 */
     var SCRIM = 0xA808090C.toInt()
 
-    // —— 三档面（第四十九轮「浮屿」的层次全靠这三档明度差）——
+    // 三档面（「浮屿」的层次全靠这三档明度差）——
     /** 卡片面。 */
     var surface = 0xFF1F232D.toInt()
 
@@ -264,7 +264,7 @@ object Skin {
     /**
      * 强调色**块状底**（首页键高亮 / 应用键激活）。
      *
-     * 第三百二十四轮：= [ACCENT_SOFT] 叠在 [surfaceStrong] 上（src-over），
+     * = [ACCENT_SOFT] 叠在 [surfaceStrong] 上（src-over），
      * 由 [apply] 在换主题/换卡片透明度时重算。直接拿 [ACCENT_SOFT] 当填充色
      * 画在玻璃卡上，底色就是模糊壁纸 —— 深色壁纸下这块高亮会变成黑块，
      * 与画板里的「薄荷色实心底」不一致。
@@ -279,7 +279,7 @@ object Skin {
     /**
      * 车窗打开的告警色（黄）。
      *
-     * 第180轮新增：日间是**白底**，亮黄落在上面看不见，
+     * 日间是**白底**，亮黄落在上面看不见，
      * 所以日间用压深一档的版本（见 `Palette.windowOpen`）。
      */
     var WINDOW_OPEN = 0xFFF5C542.toInt()
@@ -291,7 +291,7 @@ object Skin {
      */
     var CAR_STATE_WARN = 0xFFFF9F43.toInt()
 
-    // —— 面（第四十九轮起全部不透明纯色 + 1px 描边）——
+    // 面（全部不透明纯色 + 1px 描边）——
     /** 底栏/导航栏底色。 */
     var NAV_BG = 0xFF1C2029.toInt()
     var NAV_STROKE = 0xFF333947.toInt()
@@ -306,14 +306,14 @@ object Skin {
     /**
      * 扁平面（不透明 + 1px 描边）。
      *
-     * 第五十轮起默认底色改回 **卡片面 `--surface`**（设计板 `.card { background: var(--surface) }`），
+     * 默认底色改回 **卡片面 `--surface`** }`），
      * `strong = true` 才是 `--surfaceStrong`；**内嵌块 / chip / 图标底**要用 `--surfaceSoft`，
      * 请显式传 `Skin.surfaceSoft`（或用 [chip]）。
      */
     /**
-     * 给 View 用的**玻璃**背景（第243轮）。
+     * 给 View 用的**玻璃**背景。
      *
-     * 以前这里是 `GradientDrawable`（一块纯色 + 1px 描边）。设计稿 v3.3 的 L1/L2
+     * 以前这里是 `GradientDrawable`（一块纯色 + 1px 描边）。的 L1/L2
      * 是「模糊背景 + 半透明面 + 内高光 + 柔阴影」，纯色面在深壁纸上会变成一块灰板，
      * 与自绘卡片（[Glass.card]）明显不是一种材质。
      *

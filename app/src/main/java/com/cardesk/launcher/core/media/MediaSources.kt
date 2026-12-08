@@ -4,7 +4,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 媒体源图标的**画法**（第 125 轮）。
+ * 媒体源图标的**画法**。
  *
  * 音乐卡片上的来源行原来只有一个品牌色小圆点 —— 看得出是哪个来源，
  * 但认不出是哪个 App。这一轮给每个来源配一个真正的图标。
@@ -61,13 +61,13 @@ object MediaSources {
     /** 「通用音乐」：不锁定包、不启动 App，只跟随系统当前会话。 */
     const val GENERIC_ID = "generic"
 
-    /** QQ 音乐这个来源的 id（第126轮：QQ 广播的采纳条件要用）。 */
+    /** QQ 音乐这个来源的 id（QQ 广播的采纳条件要用）。 */
     const val QQ_ID = "qq"
 
     /** 蓝牙音乐来源 id。它是**通路**，不是某个 App —— 解析默认源时不能锁到 App 上。 */
     const val BLUETOOTH_ID = "bluetooth"
 
-    /** USB 音乐来源 id。同样只是通路（第203轮）。 */
+    /** USB 音乐来源 id。同样只是通路。 */
     const val USB_ID = "usb"
 
     /** `multimediaPackage(false)`：多媒体来源的候选包（按序取第一个已安装的）。 */
@@ -100,7 +100,7 @@ object MediaSources {
      * 顺序：**QQ 音乐车机版 → 爱趣听 → 酷我 → 酷我 clone → 网易云车机版 → 汽水音乐车机版**
      * 取第一个**装了且有启动入口**的。
      *
-     * 第127轮新增汽水音乐车机版（`com.luna.music.car`）：它也是三方在线播放器，
+     * 汽水音乐车机版（`com.luna.music.car`）：它也是三方在线播放器，
      * 和别的几个一样该能被选成「默认音乐应用」。
      *
      * 注意这与上面的来源菜单候选顺序**不同**（酷我在这里 `kwmusiccar` 在前、
@@ -130,7 +130,7 @@ object MediaSources {
     fun byId(id: String): Source? = LIST.firstOrNull { it.id == id }
 
     /**
-     * 卡片该显示哪个来源（第202轮）。
+     * 卡片该显示哪个来源。
      *
      * **实际在放的那路优先**：卡面显示的曲目来自哪路（会话的包 / QQ 广播合成的曲目），
      * 来源文案和图标就跟着哪路走；设置里的「音乐来源」**只在没有播放时**当默认。
@@ -247,7 +247,7 @@ object MediaSources {
      *
      * - 来源不认识 → null；
      * - 「通用音乐」→ null（**不锁包**，跟随系统当前会话）；
-     * - **「蓝牙音乐」/「USB 音乐」→ null**（第203轮）：它们是音频**通路**，不是 App。
+     * **「蓝牙音乐」/「USB 音乐」→ null**：它们是音频**通路**，不是 App。
      *   以前这里会落到「多媒体」的候选上，于是在装了车机自带音乐 App 的车机上，
      *   用户把默认源设成蓝牙，启动时却被锁成了那个 App —— 桥把它当成
      *   「用户显式锁定了车机自带音源」而永久让出方控，仪表切歌全失效

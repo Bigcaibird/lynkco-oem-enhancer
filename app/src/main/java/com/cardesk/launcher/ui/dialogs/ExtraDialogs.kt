@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
  * 主题色选择：预设色块 + 色相滑杆 + 预览。
  * 结果写入 `prefs.accentColor`，LauncherView 用它覆盖 Palette 的强调色。
  *
- * 第四十九轮按设计板 `s09-color` 重绘：面板 1040×**660** 摆在 (440,170)，
+ * 重绘：面板 1040×**660** 摆在 (440,170)，
  * 标题 38px bold (40,34)，8 个预设色块 150×150 圆角 28
  * （left = 60 + c*190、top = 150 + r*190，选中项 4px accent 描边），
  * 1px 分割线 (60,540) 宽 920，「自定义」标签 (60,568)，hex 输入框 (60,596) 920 宽。
@@ -47,7 +47,7 @@ class ColorPickerDialog(
     /**
      * 「恢复默认」按钮的目标色。
      *
-     * 强调色默认回到 `Skin.ACCENT`；卡片颜色（第五十八轮）传 0 = **跟随主题**。
+     * 强调色默认回到 `Skin.ACCENT`；卡片颜色传 0 = **跟随主题**。
      */
     private val defaultColor: Int = Skin.ACCENT,
 ) : DialogSheet(context, pal, 1040, 660, title, 440, 170) {
@@ -75,7 +75,7 @@ class ColorPickerDialog(
     /** 预览色块当前显示的颜色（动画中间态也是这个值）。 */
     private var swatchColor = initial
 
-    /** 8 个预设色（设计板 s09 的低饱和一档）。 */
+    /** 8 个预设色。 */
     private val presets = listOf(
         0xFF2FBFAF.toInt(), 0xFF4E7FB8.toInt(), 0xFFC9913F.toInt(), 0xFFC9585F.toInt(),
         0xFF8075B8.toInt(), 0xFF5A9968.toInt(), 0xFF9A6FA8.toInt(), 0xFF6E7885.toInt(),
@@ -88,10 +88,10 @@ class ColorPickerDialog(
     private val presetStrokeWidth = FloatArray(presets.size)
 
     init {
-        // 标题（设计板 s09：(40,34) 38px bold）
+        // 标题 38px bold）
         addTitle(title, 38f, 40, 34)
 
-        // 右上角按钮组：「恢复默认 / 取消 / 应用」（设计板 s09 没画这排，但三个功能必须保留）
+        // 右上角按钮组：「恢复默认 / 取消 / 应用」
         val actions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -134,7 +134,7 @@ class ColorPickerDialog(
         )
         placeEnd(actions, 36, 30)
 
-        // 色相滑杆 + 预览色块（设计板 s09 没画这两样，但它们是既有功能）
+        // 色相滑杆 + 预览色块
         val hueRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -175,8 +175,8 @@ class ColorPickerDialog(
         place(hueRow, 60, 96, 920, 48)
 
         // 8 个预设色块：150×150 圆角 28，left = 60 + c*190、top = 150 + r*190，选中项 4px accent 描边
-        // 第五十一轮：色值改成设计板 的 8 个预设（低饱和一档），
-        // 之前用的是自拟的高饱和版，与设计板逐格对不上。
+        // 色值改成的 8 个预设（低饱和一档），
+        // 之前用的是自拟的高饱和版，与逐格对不上。
         presets.forEachIndexed { index, color ->
             val selected = isPresetSelected(index)
             val dot = View(context).apply {
@@ -211,7 +211,7 @@ class ColorPickerDialog(
         addHairline(60, 540, 920)
         // 「自定义」标签 (60,568) 20px textFaint
         place(Ui.text(context, "自定义", 20f, pal.textFaint), 60, 568)
-        // hex 输入框 (60,596) 920 宽：设计板是 70 高（596+70 = 666，超出 660 高的面板 6px），这里收到 64 正好贴住面板底边
+        // hex 输入框 (60,596) 920 宽：是 70 高（596+70 = 666，超出 660 高的面板 6px），这里收到 64 正好贴住面板底边
         val hexInput = EditText(context).apply {
             setText(String.format("#%06X", picked and 0xFFFFFF))
             setTextColor(pal.textDim)
@@ -343,13 +343,13 @@ private fun hsvOf(color: Int): FloatArray {
 }
 
 /**
- * 在线更新：拉 R2 上的更新清单 → 有新版本就下载并安装（第六十九轮重写，第八十三轮换源）。
+ * 在线更新：拉 R2 上的更新清单 → 有新版本就下载并安装（重写，换源）。
  *
  * ## 更新源
  *
  * 原来是让用户手填一个 APK 地址（`prefs.updateUrl`）—— 填错就更新不了。
  * 接着固定检测**本项目自己的 GitHub Release**；
- * 第八十三轮改成 **Cloudflare R2 自定义域**（`file.chuxi.bid`）：
+ * 成 **Cloudflare R2 自定义域**（`file.chuxi.bid`）：
  * 拉 `cardesk/latest.json` → 读出版本和安装包地址 → 和车机上装着的版本比。
  *
  * 车机在国内访问 `api.github.com` 又慢又不稳，R2 走 Cloudflare 自己的 CDN。
@@ -372,7 +372,7 @@ class UpdateDialog(
     /** 非空 = 打开就自动下载这个版本（启动检测到新版、用户点「立即更新」时用）。 */
     private val autoDownload: R2Release? = null,
     /**
-     * 更新通道（第三百零九轮）：`stable` 正式版 / `preview` 开发版。
+     * 更新通道：`stable` 正式版 / `preview` 开发版。
      *
      * 由设置页的「更新渠道」下拉决定，存在 [com.cardesk.launcher.core.Prefs.updateChannel]；
      * 这里只读不管写 —— 弹窗里换通道会让人以为「换个源再查」，实际会丢当前检查状态。

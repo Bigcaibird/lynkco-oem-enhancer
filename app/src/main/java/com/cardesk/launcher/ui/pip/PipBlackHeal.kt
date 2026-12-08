@@ -6,9 +6,9 @@ import com.cardesk.launcher.core.PipRenderPlan
 /**
  * 画中画**黑屏自愈**的判据与分级决策 —— 纯逻辑（不碰 View，可 JVM 单测）。
  *
- * ## 为什么要有这个文件（第130轮）
+ * ## 为什么要有这个文件
  *
- * 第129轮取证时撞见「画中画黑屏」，查下来是**一整条链子断了**：
+ * 取证时撞见「画中画黑屏」，查下来是**一整条链子断了**：
  *
  * 1. **黑屏从来没被桌面发现过** —— 判黑的探针压根没在工作
  *    （见 [PipFrameProbe] 的注释：以前取不到 surface 时是**静默跳过**的，
@@ -30,7 +30,7 @@ import com.cardesk.launcher.core.PipRenderPlan
  * | 连续空帧 | 整片**没有结构**（只剩容器底色；日间白屏 / 夜间黑屏） | 辅助（BUG-20261202-02 新增） |
  * | 连续盲帧超时 | 长时间「看不见承载面」（只在盲帧确实代表「没有画面」的配置下认） | 辅助（长黑轮新增） |
  *
- * ### 为什么像素判黑不能单独用（第130轮实测）
+ * ### 为什么像素判黑不能单独用（实测）
  *
  * 原来判黑靠 `PixelCopy` 采承载面的画面。实测（模拟器 + 高德）：
  *
@@ -74,7 +74,7 @@ import com.cardesk.launcher.core.PipRenderPlan
  * - 盲帧不再清零连续黑帧（见 `PipSampleGate.nextBlackStreak`）；
  * - 本文件新增**盲帧超时判据**：连续够多帧看不见承载面 ⇒ 按「没有画面」自愈。
  *   它只在盲帧确实代表「没有画面」的配置下启用（见 [blindCanMeanLost]）——
- *   半透明窗口（视频壁纸）下盲帧是正常的（第224轮踩过），永不启用。
+ * 半透明窗口（视频壁纸）下盲帧是正常的（踩过），永不启用。
  *
  * ## 分级自愈
  *
@@ -190,7 +190,7 @@ object PipBlackHeal {
      * | 路线 | 窗口 | 有画面时采样 | 盲帧的含义 |
      * |---|---|---|---|
      * | [PipRenderPlan.Mode.LAYER] | 不透明 | 不透明像素 ≈ 100% | **承载面没有画面** ⇒ 认 |
-     * | [PipRenderPlan.Mode.LAYER] | 半透明 | 恒为 0%（第224轮的误判来源） | 说明不了 ⇒ **不认** |
+     * | [PipRenderPlan.Mode.LAYER] | 半透明 | 恒为 0%（的误判来源） | 说明不了 ⇒ **不认** |
      * | [PipRenderPlan.Mode.MIRROR] | 任意 | 不透明像素 ≈ 100%（画进窗口缓冲） | **承载面没有画面** ⇒ 认 |
      *
      * `null`（降级成静态卡片 / 还没建好）⇒ 判不准，**不认**（安全方向）。
@@ -217,7 +217,7 @@ object PipBlackHeal {
      * | [PipRenderPlan.Mode.LAYER] | 独立 SurfaceFlinger 图层（窗口挖洞） | 可能只是**采不到图层**（`0xFF000000` 黑洞） ⇒ 不认 |
      * | `null`（降级卡片 / 还没建好） | 没有承载面 | 判不准 ⇒ 不认 |
      *
-     * 第 130 轮就是被这个洞坑过一次：不透明窗口下 `PixelCopy` 拷到黑洞，
+     * 就是被这个洞坑过一次：不透明窗口下 `PixelCopy` 拷到黑洞，
      * 旧判据把**正常的高德**判成黑屏并重启了它。所以 `LAYER` 路线上，
      * 「发黑的空帧」必须继续走 [sawContent] / 已自愈过那道闸（见 [decide]）。
      *
@@ -283,7 +283,7 @@ object PipBlackHeal {
      * @return true = **不在**我们的 display 上（= 黑屏）；false = 在 / 判断不了
      */
     fun isTaskOffDisplay(ourDisplayId: Int?, taskDisplayIds: List<Int>): Boolean =
-        // 第224轮：判据下沉到 [HostTaskDisplay]（`ReadyStarter` 也要用同一份判断），
+        // 判据下沉到 [HostTaskDisplay]（`ReadyStarter` 也要用同一份判断），
         // 这里改为**委托**，保证整条链路上只有一份实现、不会分叉。
         //
         // 语义完全一致：ourDisplayId == null → UNKNOWN → false；
@@ -313,7 +313,7 @@ object PipBlackHeal {
      *      它证明的是「我们的窗口缓冲里没有应用画面」，而且不可能是「采不到」的黑洞；
      *    - **发黑的空帧**（`PipSampleGate.Frame.BLACK` + 无结构，夜间深灰底那种）⇒ 仍受
      *      [darkBlankCanMeanLost]（渲染路线）/ [sawContent] / 已自愈过 的约束 ——
-     *      `LAYER` 路线下「黑」可能只是拿不到应用图层（第 130 轮回滚的那条），
+     * `LAYER` 路线下「黑」可能只是拿不到应用图层（回滚的那条），
      *      不能拿它当「应用没画」的证据。
      *
      * ## 外部全屏覆盖层（360 环影）显示期间一律不动手
@@ -406,7 +406,7 @@ object PipBlackHeal {
         // 分两档，因为「黑」这个词有两种来源：
         //   · 非黑空帧（Frame.BLANK）：日间白底那种，绝不可能来自「采不到图层」的洞 ⇒ 免 sawContent；
         //   · 发黑的空帧（Frame.BLACK + 无结构）：夜间深灰底确实是这样，但 LAYER 路线下的
-        //     0xFF000000 黑洞也长这样（第130轮把正常高德重启过）⇒ 必须过路线/见过画面这道闸。
+        // 0xFF000000 黑洞也长这样（把正常高德重启过）⇒ 必须过路线/见过画面这道闸。
         val blankReached = blankStreakLimit > 0 && consecutiveBlank >= blankStreakLimit
         val brightBlankReached = blankStreakLimit > 0 && consecutiveBrightBlank >= blankStreakLimit
         val darkBlankAllowed = darkBlankCanMeanLost || sawContent || healStage >= STAGE_RELAUNCH

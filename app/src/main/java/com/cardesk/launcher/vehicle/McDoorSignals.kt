@@ -33,7 +33,7 @@ import com.cardesk.launcher.core.log.Logx
  * 车门模型有一个我们缺的特性：**每一扇门独立可读、独立更新**。
  * 任何一个属性变化就整包重新发布。
  * 我们之前是「四门全读到才算数」，一台车只注册了三个门位区域就整组作废。
- * 第四十五轮按把「逐门独立」的口径补上（见 [BodyState]）
+ * 按把「逐门独立」的口径补上（见 [BodyState]）
  * 这里是**多出来的一条来源**：
  *
  * - 属性 id 与完全一致，**万一这台车确实注册了 MC 事件属性，就能多读到一档**
@@ -44,7 +44,7 @@ import com.cardesk.launcher.core.log.Logx
  * 原始线索是 **CEVT 平台**的类（`vendor.cevt.hardware.automotive.vehicle.geely.V2_0`），
  * 所以早先的判断是「我们是 ECARX 平台，**大概率没有这些属性**」。
  *
- * ## 第七十二轮：这条路其实该通
+ * ## 这条路其实该通
  *
  * 车机端 `ecarx.adapterapi.jar` 里 `GeelyVehicleProperty` 明确定义了这五个属性：
  *
@@ -62,13 +62,13 @@ import com.cardesk.launcher.core.log.Logx
  * 解析不依赖 CEVT 的类（那个类我们进程里根本没有），
  * 只按 protobuf 的**公开线格式**扫出唯一一个 varint 字段（见 [ProtoLite]）。
  *
- * ## 第七十四轮：按**车机自报的类型**读，不再靠猜
+ * ## 按**车机自报的类型**读，不再靠猜
  *
  * 上一轮这里写的是「ECARX 上这五个是数值属性」——
  * **那个推断是错的**，推理链断在「缺重载 ⇒ 换类型」：
  *
  * 1. ECARX 那份 `CarPropertyManager` 没有 `getProperty(int[], Class)`（AOSP 的形状）；
- * 2. 于是第七十二轮判「这些属性在 ECARX 上必然是数值属性」；
+ * 2. 于是判「这些属性在 ECARX 上必然是数值属性」；
  * 3. 但**缺一个重载只能说明厂商不这么读**，推不出属性类型 ——
  *    类型是写在**属性 id 位域**里的（`type << 16`），跟 SDK 怎么读无关。
  *
@@ -86,7 +86,7 @@ import com.cardesk.launcher.core.log.Logx
  * 也就是说**大概率是字节**；但这是按位域推断，
  * 真正说了算的是车机登记的类型 —— 诊断日志里会带出来（见 [CarProperties.propertyConfigs]）。
  *
- * ## 第八十轮：真凶是「解析器只认一个 varint」
+ * ## 真凶是「解析器只认一个 varint」
  *
  * 上面几轮一直在查「属性通道 / 值类型」，方向对但都不是根因。
  * 真机回来的是 `byte[]` 没错，问题出在**把字节解成数值这一步**：
@@ -227,7 +227,7 @@ object McDoorSignals {
     }
 
     /**
-     * 读一个属性，返回**带证据的读取结果**（第八十轮）。
+     * 读一个属性，返回**带证据的读取结果**。
      *
      * ## 为什么不再只返回 `Long?`
      *
@@ -293,7 +293,7 @@ object McDoorSignals {
             CarSignalMath.PropReadKind.UNKNOWN -> Unit
         }
 
-        // —— ③ **多类型试读**（第七十八轮新增，保留）——
+        // ③ **多类型试读**（保留）——
         for (z in zones) {
             interpretAny(CarProperties.readAnyViaClass(propId, z))
                 ?.let { return Sample(it, null, lastHalStatus, z, "any") }
@@ -335,7 +335,7 @@ object McDoorSignals {
     /**
      * 把「类型不定」的原始值解释成数值。
      *
-     * 第七十八轮新增。
+     * 。
      *
      * | 原始类型 | 解释 |
      * | --- | --- |
@@ -367,7 +367,7 @@ object McDoorSignals {
     /**
      * 逐个探一次这组属性，把**原始值**与**命中的类型**列出来（给诊断包用）。
      *
-     * 第七十八轮新增。
+     * 。
      *
      * ## 为什么需要它
      *
@@ -393,7 +393,7 @@ object McDoorSignals {
     /**
      * 探一个属性：PA 消息字段、HAL 状态、命中的类型与值。
      *
-     * 第八十轮重写：先走与读值完全相同的 `byte[]` + `getStatus()` 路径，
+     * 重写：先走与读值完全相同的 `byte[]` + `getStatus` 路径，
      * 把 availability / format / status / data / int32Wire / halStatus 全部打出来；
      * 这条不通时再退回原来的「多类型试读 / 无类型快照」。
      */
@@ -436,7 +436,7 @@ object McDoorSignals {
             )
         }
 
-        // 第七十九轮：**带类型这条路全失败时，用「无类型快照」问真相**。
+        // **带类型这条路全失败时，用「无类型快照」问真相**。
         //
         // 车机的 `getProperty(int propId, int area)` 不做类型校验，
         // 一定能拿回值 —— 哪怕值是 `byte[]`。
@@ -465,7 +465,7 @@ object McDoorSignals {
     }
 
     /**
-     * 把一次读取的证据打全（第八十轮）。
+     * 把一次读取的证据打全。
      *
      * 为什么打这么多字段：真机上「车门读不到」只靠「raw=null」根本没法定位 ——
      * 分不清是属性通道没起来（halStatus）、车机说当前无值（availability ≠ 1）、
@@ -519,7 +519,7 @@ object McDoorSignals {
     }
 
     /**
-     * 把 PA 消息里的整数 `data` 解释成「关 / 开」（**合并口径**，第八十轮）。
+     * 把 PA 消息里的整数 `data` 解释成「关 / 开」（**合并口径**，）。
      *
      * 为什么 `0` / `1` / `2` 三个值都算数：
      * PA 消息的 `data` 不是布尔，而是**门状态枚举**：

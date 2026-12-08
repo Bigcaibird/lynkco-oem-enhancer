@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * 原生导航预留区（RRO 资源覆盖包）的安装/启用/还原。
  *
- * 第八十七轮（参考 uni-launcher `overlay/NavigationInsets.java`）：
+ * ：
  * cardesk 的 Dish 栏只有「进程内 View」一种形态，隐藏原车 Dock 后其它应用底部
  * 就是一片空白，而且自绘 Dock 也只在 HOME 里存在。要在别的应用里显示 Dock，
  * 必须让**系统自己**在底部留出 112px，然后把全局 Dock 窗口画进这条预留带：
@@ -34,14 +34,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * **RRO 只能当可选增强，绝不能成为功能前置条件。**
  *
- * 第八十七轮（2026-10-31）在模拟器（Android 10 / SDK 29 / userdebug / test-keys）
+ * （2026-10-31）在模拟器（Android 10 / SDK 29 / userdebug / test-keys）
  * 上用平台测试密钥签名的覆盖包：`adb install` 成功、`cmd overlay list` 显示 `[x]`
  * （`STATE_ENABLED`，target=android），但 `dumpsys window` 里 NavigationBar0 的
  * surface 恒为 `1920 x 56`；补上 sw600dp/sw720dp/sw900dp 四套 qualifier、
  * `adb reboot` 之后依旧 56。结论是「放在 /data 的 overlay 改不了 framework-res 的尺寸」。
  *
- * ⚠️ **第192轮订正**：上面那条结论**只对 Android 10 / test-keys 成立**。
- * 在 API 28 模拟器（AVD `cardesk28`，1920×1080 @160dpi）上实测：
+ * ⚠️ **订正**：上面那条结论**只对 Android 10 / test-keys 成立**。
+ * 在 API 28 模拟器上实测：
  *
  * - `cmd overlay list` → `[x] com.ecarx.cardesk.insets`；
  * - NavigationBar 窗口 `Requested w=1920 h=112`、`mFrame=[0,968][1920,1080]`；
@@ -57,13 +57,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 所以调用方仍必须按 [applied] 分支：false 时全局 Dock 照常工作，只是「遮住」
  * 原车 Dock 而不是「顶替」它。
  *
- * ## 第192轮：Dock 高度必须 == 预留带高度
+ * ## Dock 高度必须 == 预留带高度
  *
- * 预留带 112px，而 Dock 本体（第183轮起）只有 104 高 ——
+ * 预留带 112px，而 Dock 本体只有 104 高 ——
  * 中间 8px 就是「系统留了位、却没人画」的缝。
- * 第192轮把 Dock 改成 **112**，两者严丝合缝（见 `DockBarView.DOCK_HEIGHT`）。
+ * 把 Dock 改成 **112**，两者严丝合缝（见 `DockBarView.DOCK_HEIGHT`）。
  *
- * ## 第 159 轮补：真车上的行为线索
+ * ## 补：真车上的行为线索
  *
  * 同一个 CarDesk、同一条全局 Dock，
  * **QQ 音乐车机版不遮挡**（窗口底边停在 968 = Dock 顶边），
@@ -83,7 +83,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 全部反射 + `runCatching`：普通签名构建（无 CHANGE_OVERLAY_PACKAGES）不能崩，
  * 拿不到系统服务 / 权限时统一返回 false，由调用方降级。
  *
- * 公开签名由第八十七轮设计契约固定（`dock` 工作流已按此接线），实现内部可以调整。
+ * 公开签名由设计契约固定（`dock` 工作流已按此接线），实现内部可以调整。
  */
 object NavInsets {
 
@@ -120,7 +120,7 @@ object NavInsets {
     fun applied(context: Context): Boolean {
         // 覆盖包都不在，预留区一定不可能生效 —— `nav_insets_applied` 只表示「曾经启用成功」，
         // 包被卸载/系统回滚之后它就是过期状态。
-        // 实测（第245轮）：切换日夜会让策略重跑一遍、把那条记录重新写成 true，
+        // 实测：切换日夜会让策略重跑一遍、把那条记录重新写成 true，
         // 于是 `LauncherView.applyDockVisibility()` 误判「该让位」，整条桌面 Dock 消失。
         if (!installed(context)) {
             if (runCatching { prefs(context).getBoolean(KEY_APPLIED, false) }.getOrDefault(false)) {

@@ -18,7 +18,7 @@ data class AmbientColor(val r: Int, val g: Int, val b: Int, val brightness: Int)
 }
 
 /**
- * 频谱 → 氛围灯颜色（纯函数，第七十轮）。
+ * 频谱 → 氛围灯颜色（纯函数，）。
  *
  * 三种颜色模式：
  *
@@ -84,7 +84,7 @@ object AmbientPalette {
      * 默认色相跨度（`HUE_BAND_HIGH - HUE_BAND_LOW` = 150°）。
      *
      * 色相跨度是「五彩」的唯一入口：把它放大到 360 就是整圈彩虹，
-     * 但默认必须是 150 —— 默认观感与第八十八轮**逐位一致**。
+     * 但默认必须是 150 —— 默认观感与**逐位一致**。
      */
     const val HUE_BAND_SPAN = HUE_BAND_HIGH - HUE_BAND_LOW
 
@@ -257,7 +257,7 @@ object AmbientPalette {
             }
         }
         if (bestVal <= 0f) return normalizeHue(fallbackHue)
-        // 第八十五轮：**频谱分辨不了低频区时，别装作有信息**。
+        // **频谱分辨不了低频区时，别装作有信息**。
         //
         // 采集点数太少时（512 点 @ 44.1kHz ⇒ bin 间隔 86Hz），
         // 60~149Hz 那四段会**全部落进同一个 bin** ⇒ 四段功率永远相等 ⇒

@@ -8,7 +8,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 第三百一十五轮：**方控广播的动态注册**。
+ * **方控广播的动态注册**。
  *
  * ## 为什么清单里注册了还要再动态注册一遍
  *

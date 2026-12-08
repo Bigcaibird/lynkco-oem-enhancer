@@ -5,7 +5,7 @@ import android.content.pm.PackageManager
 import android.os.SystemClock
 
 /**
- * 高德广播数据源的**运行期计数**（第 107 轮，诊断用）。
+ * 高德广播数据源的**运行期计数**（诊断用）。
  *
  * 巡航红绿灯收不到时，先要回答三个问题：
  * 1. 高德的引导广播到底有没有来？（`sendFrames`）

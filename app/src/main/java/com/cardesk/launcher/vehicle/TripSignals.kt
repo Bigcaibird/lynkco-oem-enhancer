@@ -8,7 +8,7 @@ import com.cardesk.launcher.core.log.Logx
  *
  * ## 为什么直接读 VHAL
  *
- * 文档 `docs/ecarx-adapterapi/15-energy-trip-tpms.md` 里 `ITripData` 只有
+ * 文档 里 `ITripData` 只有
  * `getLatestDrivingInfo()` 是可用的（由 `DrivingInfoManager` 用 TS 信号拼装，
  * 语义就是「行程2」）；**行程1（总行程）没有任何 API**，只能读底层属性：
  *
@@ -70,7 +70,7 @@ object TripSignals {
     /**
      * 读行程1；三项都读不到返回 null。
      *
-     * ## 第一百零九轮：里程/时长读不到的原因
+     * ## 里程/时长读不到的原因
      *
      * 4204 的诊断包（Android 9 / MSM8996）里 `行程1 原始信号 distanceRaw=null format=-1
      * timeRaw=null`，而同一帧 `avg=10.4` 是好的 —— 说明**平均油耗这条属性是 byte[]**

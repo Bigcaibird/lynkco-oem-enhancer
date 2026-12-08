@@ -10,7 +10,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * **标准 MediaSession 通道**（第一九六轮）：未适配播放器的**通用兜底**。
+ * **标准 MediaSession 通道**：未适配播放器的**通用兜底**。
  *
  * ## 兜底的依据：Android 官方定义了两个标准入口
  *

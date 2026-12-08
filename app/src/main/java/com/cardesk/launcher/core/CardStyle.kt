@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 卡片风格（第五十八轮）：**透明度 / 颜色 / 圆角** 三件套。
+ * 卡片风格：**透明度 / 颜色 / 圆角** 三件套。
  *
  * ## 为什么放在 core
  *
@@ -14,7 +14,7 @@ package com.cardesk.launcher.core
  * 「卡片」= 桌面上的**卡片面**（`Palette.surface`）以及卡内的两层面
  * （`surfaceStrong` 选中槽 / `surfaceSoft` 内嵌块）。
  *
- * ## 第三百二十三轮：底栏（Dock）也归这个滑杆管
+ * ## 底栏（Dock）也归这个滑杆管
  *
  * 之前只有「卡面 + 卡内两层」吃透明度，Dock 栏（`Palette.dock` → `Skin.NAV_BG`，
  * 也就是底部那整条一体化控制栏和槽位条的玻璃背板）卡在主题自带的那档 alpha 上，
@@ -40,7 +40,7 @@ object CardStyle {
     const val DEFAULT_OPACITY = 100
 
     /**
-     * 透明度下限 = 0（第三百二十二轮，用户要求）：
+     * 透明度下限 = 0（用户要求）：
      * 允许拖到 0 —— 卡面完全透明，只剩 1px 描边和卡内内容，壁纸整片透出来。
      * 以前卡在 20（「再低就看不出卡片了」），但那是给默认观感兜底，
      * 不是技术限制；用户明确要能一路拖到底。
@@ -50,7 +50,7 @@ object CardStyle {
     /** 透明度上限。 */
     const val MAX_OPACITY = 100
 
-    /** 圆角默认 24（= [Shape.CARD] 的出厂值，画板 s08 的默认卡片圆角）。 */
+    /** 圆角默认 24。 */
     const val DEFAULT_RADIUS = 24
 
     /** 圆角下限（0 = 直角）。 */

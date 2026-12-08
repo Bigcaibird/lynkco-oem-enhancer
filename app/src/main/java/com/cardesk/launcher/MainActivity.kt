@@ -33,7 +33,7 @@ import com.cardesk.launcher.ui.LauncherView
  * 作为 HOME 应用被系统拉起（Manifest 里声明了 MAIN/LAUNCHER/HOME），
  * 不主动 finish，返回键交给 [LauncherView] 处理。
  *
- * ## 冷启动：先出画面，再建桌面（第九十三轮）
+ * ## 冷启动：先出画面，再建桌面
  *
  * 旧流程是 `LauncherView(this)` 直接在 `onCreate` 里同步构造 —— 车控绑定、
  * 天气/定位、媒体会话、广播注册、整棵树 build() 全压在主线程，
@@ -50,7 +50,7 @@ import com.cardesk.launcher.ui.LauncherView
  *    再启动媒体、氛围灯、任务调度与权限延迟检查；
  * 5. 最后调 `startDeferredAmapActions()` 拉起画中画承载，并向高德索要区域信息。
  *
- * ## 第191轮：把「重活」整体挪到启动页淡出之后
+ * ## 把「重活」整体挪到启动页淡出之后
  *
  * 旧顺序是 `首帧 → 重活 → 淡出启动页`，而重活里全是跨进程调用
  * （车机光感、天气联网、导航广播、媒体会话、氛围灯、AppOps 权限检查），
@@ -77,7 +77,7 @@ class MainActivity : Activity() {
     /**
      * 主线程 Handler。
      *
-     * ## 为什么不能拿视图来 post（第116轮踩过的坑）
+     * ## 为什么不能拿视图来 post（踩过的坑）
      *
      * 启动页淡出那一步以前写的是：
      *
@@ -95,7 +95,7 @@ class MainActivity : Activity() {
      * **那个 Runnable 永远不会跑**。
      *
      * 后果（用户报「导航页画中画不显示应用」）：
-     * `onDesktopReady()` 永不执行 → 第112轮把画中画承载挂在它后面 →
+     * `onDesktopReady` 永不执行 → 把画中画承载挂在它后面 →
      * 画中画永远停在占位图。而且它**一声不响**：没有异常、没有日志，
      * 只有 `StartupTrace` 里少了 `desktopReady` 一个分段。
      *
@@ -104,7 +104,7 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
-     * 「桌面完全就绪」这件事是否已经做过（第116轮）。
+     * 「桌面完全就绪」这件事是否已经做过。
      *
      * 幂等：启动页淡出的动画 end action 与「没有启动页」的兜底分支
      * 都可能走到 [onDesktopReady]，承载只该做一次。
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
     private var desktopReadyDone = false
 
     /**
-     * 「重活」是否已经做过（第191轮）。
+     * 「重活」是否已经做过。
      *
      * 幂等：启动页淡出正常路径与「没有启动页」的兜底分支都会走到
      * [startHeavyStartup]，天气 / 媒体 / 权限这些只该起一次。
@@ -120,7 +120,7 @@ class MainActivity : Activity() {
     private var heavyStartupStarted = false
 
     /**
-     * 桌面。第九十三轮改成可空：
+     * 桌面。成可空：
      * 启动页先出第一帧，[LauncherView] 是之后才构造的。
      */
     private var launcher: LauncherView? = null
@@ -151,7 +151,7 @@ class MainActivity : Activity() {
         // install 让它能把「上次冷启动」持久化，诊断包 summary.txt 里直接能看。
         StartupTrace.install(applicationContext)
         StartupTrace.mark("onCreate")
-        // 崩溃捕获（第七十九轮 P0）：**必须在日志系统之后、其它初始化之前**装上，
+        // 崩溃捕获（P0）：**必须在日志系统之后、其它初始化之前**装上，
         // 否则「一进某个页就崩」时我们自己的文件日志里一条线索都没有。
         installCrashHandler()
         Logx.i(
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
 
-        // 第227轮：窗口 format **必须在窗口创建之前**定下来。
+        // 窗口 format **必须在窗口创建之前**定下来。
         //
         // ## 为什么
         //
@@ -174,7 +174,7 @@ class MainActivity : Activity() {
         // `surfaceDestroyed` → `surfaceCreated` ⇒ 播放器被放掉再起一次
         // ⇒ 视频**从第一帧重新开始**（用户看到的是「开机后视频跳回开头」）。
         //
-        // 实测（第227轮验收）：`SurfaceView` 后端下视频壁纸**每次冷启动起播两次**，
+        // 实测：`SurfaceView` 后端下视频壁纸**每次冷启动起播两次**，
         // 两次间隔 652ms，中间系统侧有一条
         // `BufferQueueProducer: [SurfaceView - …] detachBuffer: BufferQueue has no connected producer`。
         //
@@ -190,22 +190,22 @@ class MainActivity : Activity() {
         // 只影响本进程，失败也不影响任何功能 —— 见 `core/HiddenApiCompat`。
         com.cardesk.launcher.core.HiddenApiCompat.applyOnStart(applicationContext)
 
-        // 第九十三轮：先只挂启动页。**不要**在这里构造 LauncherView ——
+        // 先只挂启动页。**不要**在这里构造 LauncherView ——
         // 那是整条启动链里最重的一步，必须等启动页画出第一帧之后再做。
         showSplash()
 
-        // 全局 Dock（第八十七轮）：服务本身很轻（只是 ensureStarted），
+        // 全局 Dock：服务本身很轻（只是 ensureStarted），
         // 不占首帧；带动作的 Intent 由 whenLauncherReady 排队到桌面就绪后执行。
         ensureGlobalDockStarted()
         handleGlobalDockIntent(intent)
     }
 
     // ------------------------------------------------------------------
-    // 冷启动分段（第九十三轮）
+    // 冷启动分段
     // ------------------------------------------------------------------
 
     /**
-     * 第227轮：**窗口创建之前**把窗口 format 定下来。
+     * **窗口创建之前**把窗口 format 定下来。
      *
      * ## 为什么必须提前
      *
@@ -267,7 +267,7 @@ class MainActivity : Activity() {
     private fun showSplash() {
         val container = FrameLayout(this)
         val splashView = LaunchSplashView(this)
-        // 第二百五十六轮：启动页有日/夜两版，根容器底色跟着走 ——
+        // 启动页有日/夜两版，根容器底色跟着走 ——
         // 淡出时如果还有一帧露出来，见到的应该是同一套配色，而不是夜里的深蓝。
         container.setBackgroundColor(LaunchSplashView.backdropColor(splashView.night))
         container.addView(
@@ -283,7 +283,7 @@ class MainActivity : Activity() {
         // 实测不抑制时「启动中」的画面底部会露出一条已经就绪的 Dock，像画错了。
         // 启动页淡完再放开（见 [fadeOutSplash]）。
         //
-        // 第三百零五轮：让位只让**内容**（预留区生效时窗口还要继续盖住原车导航栏），
+        // 让位只让**内容**（预留区生效时窗口还要继续盖住原车导航栏），
         // 所以把启动页的底色一起传下去，底部那条才会跟启动页连成一片。
         GlobalDockService.setSuppressed(true, LaunchSplashView.backdropColor(splashView.night))
         setContentView(container)
@@ -325,7 +325,7 @@ class MainActivity : Activity() {
             ),
         )
         StartupTrace.mark("launcherCreated")
-        // 第218轮：桌面建好 ⇒ 按键增强的执行端可以就绪了
+        // 桌面建好 ⇒ 按键增强的执行端可以就绪了
         setupKeyActionExecutor()
 
         view.viewTreeObserver.addOnPreDrawListener(
@@ -350,12 +350,12 @@ class MainActivity : Activity() {
 
         // 桌面首帧已经上屏 —— 通知桌面自己：画中画承载的兜底看门狗从此刻起算。
         //
-        // 第116轮：承载本来只等 `onDesktopReady()`，那条链一旦断掉就静默失效；
+        // 承载本来只等 `onDesktopReady`，那条链一旦断掉就静默失效；
         // 这里给桌面一个「我第一帧画出来了」的信号，好让它自己能兜底启动承载。
         runCatching { view.notifyFirstFrame() }
             .onFailure { Logx.w(LogTags.APP, "通知桌面首帧失败", it) }
 
-        // 第191轮：**启动页立刻淡出**，重活挪到淡出**之后**。
+        // **启动页立刻淡出**，重活挪到淡出**之后**。
         //
         // ## 为什么改这里
         //
@@ -389,7 +389,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 启动页淡出**之后**才做的重活（第191轮）。
+     * 启动页淡出**之后**才做的重活。
      *
      * 幂等：重复调用直接返回。
      */
@@ -425,7 +425,7 @@ class MainActivity : Activity() {
         runCatching { com.cardesk.launcher.core.media.MusicController.get().retain(applicationContext, "MainActivity") }
             .onFailure { Logx.w(LogTags.MEDIA, "媒体会话启动失败", it) }
 
-        // 仪表歌词投射（第一百三十三轮）：桌面起来了就把投射服务拉起来。
+        // 仪表歌词投射：桌面起来了就把投射服务拉起来。
         //
         // ## 为什么放在这里而不是「设置页勾开关时才起」
         //
@@ -440,7 +440,7 @@ class MainActivity : Activity() {
         runCatching { com.cardesk.launcher.cluster.ClusterLyricsService.apply(applicationContext) }
             .onFailure { Logx.w(LogTags.CLUSTER, "启动仪表歌词投射失败", it) }
 
-        // 第125轮：**默认媒体源** —— 桌面启动时自动锁定用户在设置里指定的来源。
+        // **默认媒体源** —— 桌面启动时自动锁定用户在设置里指定的来源。
         //
         // 默认值是「通用音乐」（不锁包、跟随系统当前会话），所以默认状态下
         // 这段**什么都不做**，原来的行为一个字节都不变；
@@ -458,7 +458,7 @@ class MainActivity : Activity() {
             }
         }.onFailure { Logx.w(LogTags.MEDIA, "默认媒体源应用失败", it) }
 
-        // 第149轮：**启动后唤起默认媒体源 App 并让它播放**（可选，默认关）。
+        // **启动后唤起默认媒体源 App 并让它播放**（可选，默认关）。
         //
         // ## 和上面那段「只锁定、不拉起」的区别
         //
@@ -479,8 +479,8 @@ class MainActivity : Activity() {
             )
         }.onFailure { Logx.w(LogTags.MEDIA, "启动后唤起媒体 App 失败", it) }
 
-        // 氛围灯（第七十轮）：绑上下文；上次是开着的就把频谱采集拉起来。
-        // 第七十一轮接上了真实通道：车机端 AdaptAPI 的
+        // 氛围灯：绑上下文；上次是开着的就把频谱采集拉起来。
+        // 接上了真实通道：车机端 AdaptAPI 的
         // `SETTING_FUNC_AMBIENCE_LIGHT_*` 一组设置类功能号
         // （颜色 / 亮度 / 互动效果=音乐律动）。
         runCatching {
@@ -530,7 +530,7 @@ class MainActivity : Activity() {
             .setDuration(SPLASH_FADE_MS)
             .withEndAction {
                 (current.parent as? ViewGroup)?.removeView(current)
-                // 第191轮：**启动页真正消失**的时刻 ——
+                // **启动页真正消失**的时刻 ——
                 // 这才是用户「能看到桌面了」的那个点。
                 //
                 // 以前只能拿 `desktopReady` 近似（它在那之前还夹着 8 秒重活），
@@ -542,7 +542,7 @@ class MainActivity : Activity() {
                 // 启动页刚被摘掉，已经脱离窗口，那个 Runnable 永远不会执行
                 // （见 [mainHandler] 的注释）。
                 mainHandler.post {
-                    // 第191轮：重活挪到这里 —— 启动页**已经淡完**，
+                    // 重活挪到这里 —— 启动页**已经淡完**，
                     // 桌面完全可见了，才开始做天气 / 媒体 / 权限这些跨进程调用。
                     //
                     // 顺序与旧版一致（服务 → 媒体/氛围灯 → 唤起高德），
@@ -557,13 +557,13 @@ class MainActivity : Activity() {
     /**
      * 桌面**完全可见**（启动页已淡出）——这时才做「会唤起高德」的动作。
      *
-     * 第112轮：画中画承载（= 启动高德 Activity）与「向高德索要区域信息」
+     * 画中画承载（= 启动高德 Activity）与「向高德索要区域信息」
      * （那个广播带 `FLAG_INCLUDE_STOPPED_PACKAGES`）以前都在桌面还没画完时做，
      * 结果开机时高德先跳出来、跟桌面首帧抢 CPU。
      * 现在统一推迟到这里。
      *
-     * 第116轮：幂等（[desktopReadyDone]）。
-     * 这条链的第112轮版本靠「启动页脱离窗口后 post」触发，
+     * 幂等（[desktopReadyDone]）。
+     * 这条链的版本靠「启动页脱离窗口后 post」触发，
      * 那个 Runnable 永远不会执行 —— 画中画因此永远停在占位图。
      * 现在既换了可靠的 post 目标，又加了幂等 + [LauncherView] 侧的兜底看门狗，
      * 三道保险，任何一道单独生效都能把承载启动起来。
@@ -614,7 +614,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------
 
     /**
-     * 装上**未捕获异常**的兜底（第七十九轮 P0）。
+     * 装上**未捕获异常**的兜底（P0）。
      *
      * ## 为什么必须有
      *
@@ -622,7 +622,7 @@ class MainActivity : Activity() {
      * 未捕获异常走系统默认流程 → FATAL 只进 logcat →
      * 我们导出的诊断包里**只有我们自己的 `Logx` 输出**，崩溃栈一条都没有。
      *
-     * 第七十八轮「氛围灯一打开就黑屏、过一会儿闪退」就是这么变成一笔糊涂账的：
+     * 「氛围灯一打开就黑屏、过一会儿闪退」就是这么变成一笔糊涂账的：
      * 诊断包里没有任何异常记录，只能靠代码审查反推。
      *
      * ## 现在
@@ -655,7 +655,7 @@ class MainActivity : Activity() {
      * 拿不到也不影响任何功能（真正弹窗的时机在设置页）。
      */
     private val recordAudioCheck = Runnable {
-        // 第191轮：AppOps 查询/写入是**跨进程调用**，真机上开机那几秒要几百毫秒到几秒。
+        // AppOps 查询/写入是**跨进程调用**，真机上开机那几秒要几百毫秒到几秒。
         // 放主线程上会卡住启动页淡出动画和桌面首帧 → 挪到后台线程。
         Thread {
             runCatching {
@@ -674,7 +674,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 恢复**上次开着的氛围灯**（第八十五轮新增）。
+     * 恢复**上次开着的氛围灯**。
      *
      * ## 为什么要有这一步
      *
@@ -700,7 +700,7 @@ class MainActivity : Activity() {
     /**
      * 申请定位权限（延后一点，别和桌面首帧抢）。
      *
-     * ## 第191轮：静默判定挪到后台线程
+     * ## 静默判定挪到后台线程
      *
      * 判定要查 PackageManagerService 和 AppOpsService（**跨进程调用**），
      * 真车开机那几秒系统自己也在忙 —— 这段在主线程上要几百毫秒到几秒。
@@ -728,7 +728,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 第219轮：**存储权限**是否已具备（应用内视频库要读共享存储）。
+     * **存储权限**是否已具备（应用内视频库要读共享存储）。
      *
      * 车机上本包是 uid 1000 系统应用 ⇒ 天然具备；
      * 普通安装（AVD / 侧载）才需要运行时申请。
@@ -737,7 +737,7 @@ class MainActivity : Activity() {
         com.cardesk.launcher.core.Permissions.hasStoragePermission(applicationContext)
 
     /**
-     * 第219轮：申请存储权限。
+     * 申请存储权限。
      *
      * 用户批准后 [onRequestPermissionsResult] 会继续把视频选择器打开。
      */
@@ -751,7 +751,7 @@ class MainActivity : Activity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        // 第219轮：存储权限批下来了 ⇒ 把**应用内视频选择器**接着打开。
+        // 存储权限批下来了 ⇒ 把**应用内视频选择器**接着打开。
         if (requestCode == com.cardesk.launcher.core.Permissions.REQUEST_STORAGE) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
@@ -806,7 +806,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 第144轮：桌面窗口**回到屏幕上**（`onStart`）。
+     * 桌面窗口**回到屏幕上**（`onStart`）。
      *
      * 为什么不能只用 `onResume`/`onPause`：桌面把画中画承载面（`ActivityView`
      * + `VirtualDisplay`）里的高德启动起来时，系统会把焦点抢走 → 桌面走
@@ -829,7 +829,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 第144轮：桌面窗口**离开屏幕**（`onStop`）——别的应用全屏盖上来了。
+     * 桌面窗口**离开屏幕**（`onStop`）——别的应用全屏盖上来了。
      *
      * 这时全局 Dock 的风量键应当直调车控（风量 +1），不打断当前应用。
      */
@@ -861,11 +861,11 @@ class MainActivity : Activity() {
             runCatching { view.syncGlobalDockPolicy() }
                 .onFailure { Logx.w(LogTags.DOCK, "同步全局 Dock 策略失败", it) }
         }
-        // 全局 Dock（第八十七轮）：桌面在前台 → 全局窗口隐身。
+        // 全局 Dock：桌面在前台 → 全局窗口隐身。
         // 用自家 Activity 的生命周期做前台判定，**不申请** REAL_GET_TASKS
         // （那要多一个系统权限，而且车机上拿不到）。
         GlobalDockService.onHomeForeground(true)
-        // 第130轮：画中画黑屏自愈只在**桌面在前台**时做 ——
+        // 画中画黑屏自愈只在**桌面在前台**时做 ——
         // 用户把应用全屏拉出去时，画中画那边的 task 确实不在我们的
         // VirtualDisplay 上了，那时候自愈会把应用抢回画中画。
         HomeForeground.isForeground = true
@@ -876,7 +876,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 第三百零五轮：把当前栈顶任务打进日志（闪屏排查用）。
+     * 把当前栈顶任务打进日志（闪屏排查用）。
      *
      * 桌面是 `uid 1000` 系统应用，`getRunningTasks` 在车机上可用；拿不到就只记一条 W，
      * 不影响任何行为。读到的形如 `21:com.autonavi.amapauto/.MainActivity`，
@@ -903,17 +903,17 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         Logx.i(LogTags.APP, "onPause")
-        // 第三百零五轮：闪屏排查 —— 记下「谁把焦点抢走了」。
+        // 闪屏排查 —— 记下「谁把焦点抢走了」。
         // 实车 m01073 的日志里，切页 / 双指横滑时会出现成对的 onPause→onResume
         // （82ms ~ 1.5s），窗口却一直亮着；光看 onPause 分不清是
-        // 画中画承载面抢焦点（第144轮已知）还是别的 App 真的盖上来了。
+        // 画中画承载面抢焦点（已知）还是别的 App 真的盖上来了。
         logTopTasks("onPause")
         // 画中画冷启动守护：如果正处于承载应用启动搬移期，立刻拦截跳到主屏的 Activity，
         // 避免高德跳板（UsbFillActivity → MainMapActivity）在主屏盖出一帧全屏黑窗。
         com.cardesk.launcher.ui.embed.HostTaskMigration.onHostActivityPaused()
         // 桌面退到后台 → 全局窗口该出来了（别的应用现在是前台）。
         GlobalDockService.onHomeForeground(false)
-        // 第130轮：桌面不在前台 → 画中画不做黑屏自愈（别把用户的应用抢回画中画）。
+        // 桌面不在前台 → 画中画不做黑屏自愈（别把用户的应用抢回画中画）。
         HomeForeground.isForeground = false
         super.onPause()
     }
@@ -934,7 +934,7 @@ class MainActivity : Activity() {
      * 那时抽屉 / 空调浮层的容器状态还没稳；排到消息队列末尾保证
      * 「桌面已经在前台且完成一帧」后再动页面，动画才不会跳。
      *
-     * 第九十三轮：桌面可能还没构造（启动页阶段），此时先排队，首帧后执行。
+     * 桌面可能还没构造（启动页阶段），此时先排队，首帧后执行。
      */
     private fun handleGlobalDockIntent(intent: Intent?) {
         val action = intent?.getStringExtra(EXTRA_ACTION)
@@ -947,7 +947,7 @@ class MainActivity : Activity() {
             // 非全屏时保持老行为（只拉前台、不动页号）。
             val isHome = intent?.categories?.contains(Intent.CATEGORY_HOME) == true
             if (isHome) {
-                // 第三百一十七轮：先过一次 Home 手势判定（双击 → 本项目最近任务）。
+                // 先过一次 Home 手势判定（双击 → 本项目最近任务）。
                 // 这条是兜底路径：车机 Input 通道拦不到 Home 时，系统每次按压都会把
                 // 桌面拉起来并给一条 CATEGORY_HOME 的 intent，就在这里数按压次数。
                 val homeAction = runCatching {
@@ -976,7 +976,7 @@ class MainActivity : Activity() {
     /**
      * 执行全局 Dock 带回的动作（intent 路径与进程内路径共用）。
      *
-     * 第三百零五轮：桌面已经在前台时，全局 Dock 走**进程内直调**（[dispatchDockAction]），
+     * 桌面已经在前台时，全局 Dock 走**进程内直调**（[dispatchDockAction]），
      * 不再 `startActivity` —— 那会让桌面白走一轮 `onPause→onResume`，
      * 实车上表现为「按一下 Dock 闪一下」。
      */
@@ -995,7 +995,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 外部 HOME 键双击（第317轮）：把动作转给桌面，打开本项目最近任务。 */
+    /** 外部 HOME 键双击：把动作转给桌面，打开本项目最近任务。 */
     private fun runExternalHomeDouble() {
         whenLauncherReady { view ->
             view.post {
@@ -1054,7 +1054,7 @@ class MainActivity : Activity() {
      * 用户拒绝后不会被反复弹走（每次 onCreate 都会弹）。
      */
     private fun checkNotificationPermission() {
-        // 第191轮：查询通知监听服务白名单是**跨进程调用**，
+        // 查询通知监听服务白名单是**跨进程调用**，
         // 真机上开机那几秒要几百毫秒 —— 放主线程上会卡住启动页淡出动画。
         // 判定放后台线程；只有「要跳系统设置页」才回主线程。
         Thread {
@@ -1116,7 +1116,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         // 返回键永远不退出桌面：先关浮层，再回首页，最后停在首页。
         // 作为 HOME 应用不调用 super.onBackPressed()，否则会把桌面自己 finish 掉。
-        // 第九十三轮：桌面可能还在构造中（启动页阶段），此时按键应当无效而不是崩。
+        // 桌面可能还在构造中（启动页阶段），此时按键应当无效而不是崩。
         launcher?.onBack()
     }
 
@@ -1143,7 +1143,7 @@ class MainActivity : Activity() {
         // 前台持有 MediaSession → 有会话就转给真实会话，没有会话就吞掉且不拉起播放器。
         // 放在按键增强之前：85 不是语音键，两边不会抢。
         if (MediaKeyRuntime.handleKeyEvent(event, MediaKeyRoute.Path.ACTIVITY)) return true
-        // 第218轮：**按键增强**（语音键单击/双击/长按、媒体键长按）。
+        // **按键增强**（语音键单击/双击/长按、媒体键长按）。
         //
         // 为什么放在 `dispatchKeyEvent` 而不是 View 的 `onKeyDown`：
         // 这里比 View 树的派发**更早**，能拿到所有按键事件（包括没有焦点的小控件）。
@@ -1161,7 +1161,7 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** 按键增强的执行端（第218轮）。桌面的 `launcher` 就绪后才建。 */
+    /** 按键增强的执行端。桌面的 `launcher` 就绪后才建。 */
     private var keyActionExecutor: com.cardesk.launcher.ui.KeyActionExecutor? = null
 
     /**
@@ -1179,7 +1179,7 @@ class MainActivity : Activity() {
             onToggle360 = { view.toggleCam360() },
         )
         keyActionExecutor = executor
-        // 第三百一十五轮：把执行端挂到全局总机上 —— 方控广播（OemKeyReceiver）
+        // 把执行端挂到全局总机上 —— 方控广播（OemKeyReceiver）
         // 在导航/音乐里也会来，那时桌面可能已不可见，靠总机把事件转过来。
         com.cardesk.launcher.ui.OemKeyRuntime.attach(applicationContext, appPrefs, executor)
         Logx.i(
@@ -1191,11 +1191,11 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 打开系统相册选壁纸（第 105 轮：自定义壁纸；第230轮补降级链）。
+     * 打开系统相册选壁纸（自定义壁纸；补降级链）。
      *
-     * ## 第230轮：车机上「没有可用的图片选择器」
+     * ## 车机上「没有可用的图片选择器」
      *
-     * 用户反馈真机上点导入只弹这一句。根因与视频壁纸第218轮一样：
+     * 用户反馈真机上点导入只弹这一句。根因与视频壁纸一样：
      * 车机没有相册 / DocumentsUI 接管 `ACTION_OPEN_DOCUMENT`，
      * 原来只发一次意图、抛异常就弹提示，用户完全没法导入。
      *
@@ -1259,7 +1259,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQ_WALLPAPER || requestCode == REQ_WALLPAPER_NIGHT) {
             val night = requestCode == REQ_WALLPAPER_NIGHT
-            // 第230轮：与视频壁纸同样的多级兜底 ——
+            // 与视频壁纸同样的多级兜底 ——
             // 车机文件管理器返回的 Intent 常常没有 `data`。
             val uri = if (resultCode == RESULT_OK) {
                 com.cardesk.launcher.core.ImagePicker.extractUri(data)
@@ -1287,7 +1287,7 @@ class MainActivity : Activity() {
         }
         if (requestCode == REQ_VIDEO_WALLPAPER || requestCode == REQ_VIDEO_WALLPAPER_NIGHT) {
             val nightVideo = requestCode == REQ_VIDEO_WALLPAPER_NIGHT
-            // 第218轮：uri **多级兜底**。
+            // uri **多级兜底**。
             //
             // 实车诊断包实测（领克 AAOS 820A）：
             //   `视频壁纸：收到选视频结果 resultCode=0 uri=null`
@@ -1322,13 +1322,13 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 打开系统相册选**视频**（第207轮：视频壁纸）。
+     * 打开系统相册选**视频**（视频壁纸）。
      *
      * 用 `ACTION_OPEN_DOCUMENT` + 视频类型（不需要存储权限），
      * 结果在 [onActivityResult] 里回到 [LauncherView.onVideoWallpaperPicked]。
      */
     fun startVideoWallpaperImport(night: Boolean = false) {
-        // 第218轮：**降级链**。
+        // **降级链**。
         //
         // 实车诊断包实测：领克车机上 `ACTION_OPEN_DOCUMENT` + 「视频通配类型」
         // **没有 app 接管** ⇒ 直接抛 `ActivityNotFoundException`
@@ -1384,13 +1384,13 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        /** 系统相册选壁纸的请求码（第 105 轮）。 */
+        /** 系统相册选壁纸的请求码。 */
         private const val REQ_WALLPAPER = 0x5101
 
-        /** 系统相册选视频壁纸的请求码（第207轮）。 */
+        /** 系统相册选视频壁纸的请求码。 */
         private const val REQ_VIDEO_WALLPAPER = 0x5102
 
-        /** 第三百一十八轮：夜间版视频的请求码。 */
+        /** 夜间版视频的请求码。 */
         private const val REQ_VIDEO_WALLPAPER_NIGHT = 0x5103
 
         /** 夜间版静态壁纸的请求码。 */
@@ -1438,7 +1438,7 @@ class MainActivity : Activity() {
         }
 
         /**
-         * 第三百零五轮：全局 Dock 的「回桌面执行动作」——**进程内直调**。
+         * 全局 Dock 的「回桌面执行动作」——**进程内直调**。
          *
          * 桌面本来就在前台时，再 `startActivity(MainActivity)` 会让系统把桌面
          * 走一轮 `onPause → onResume`（实车 m01073 日志里成对出现，每次按键一对），
@@ -1473,7 +1473,7 @@ class MainActivity : Activity() {
         }
 
         /**
-         * 全局 Dock 的「回桌面后要做什么」（第八十七轮）。
+         * 全局 Dock 的「回桌面后要做什么」。
          *
          * 全局窗口没有 `LauncherView` 的页面上下文：抽屉、分屏、空调浮层、
          * 360 环影这些都得回到桌面再执行。于是用 Intent extra 把动作带过来，
@@ -1490,7 +1490,7 @@ class MainActivity : Activity() {
         /**
          * 回桌面并打开空调浮层（契约 `climate`）。
          *
-         * 第142轮起全局 Dock 的风量键在**桌面在前台**时也走这条链路（与桌面自己的
+         * 全局 Dock 的风量键在**桌面在前台**时也走这条链路（与桌面自己的
          * Dock 语义一致）；在别的应用前台时仍然直调车控加风量，不打断当前应用。
          */
         const val ACTION_CLIMATE = "climate"

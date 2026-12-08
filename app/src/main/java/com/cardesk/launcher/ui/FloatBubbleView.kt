@@ -17,7 +17,7 @@ import com.cardesk.launcher.ui.floats.FloatWindowLayer.WindowBox
 /**
  * 悬浮窗气泡列：**被最小化的浮窗**的还原入口。
  *
- * 第六十三轮按用户要求，桌面常驻的**「音乐 ♪」「空调 ❄」两颗气泡已移除**，
+ * 按用户要求，桌面常驻的**「音乐 ♪」「空调 ❄」两颗气泡已移除**，
  * 这一列现在只承载最小化浮窗的气泡：点一下还原、长按关闭。
  *
  * （05-F4）把三方 App 用 `android.app.ActivityView` 嵌在桌面子 View 里，不需要悬浮窗权限
@@ -42,7 +42,7 @@ class FloatBubbleView(context: Context) : FrameLayout(context) {
     init {
         column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         // 气泡列摆在 **left 44 / top 440**，
-        // 单颗气泡 **76×76 圆角 26**（设计板 `.tile`），间距 22。
+        // 单颗气泡 **76×76 圆角 26**，间距 22。
         addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).also {
             it.leftMargin = BUBBLE_LEFT
             it.topMargin = BUBBLE_TOP
@@ -124,7 +124,7 @@ class FloatBubbleView(context: Context) : FrameLayout(context) {
         visibility = if (floatWindows.isEmpty()) INVISIBLE else VISIBLE
     }
 
-    /** 单颗气泡：**76×76 圆角 26 方块**（设计板 `.tile`）+ 文字字形。 */
+    /** 单颗气泡：**76×76 圆角 26 方块**+ 文字字形。 */
     private class BubbleView(context: Context) : View(context) {
         var palette: Palette = com.cardesk.launcher.core.Palettes.night
             set(value) {
@@ -151,7 +151,7 @@ class FloatBubbleView(context: Context) : FrameLayout(context) {
             val cx = w / 2f
             val cy = h / 2f
 
-            // 设计板 `.tile`：surfaceSoft 纯色面 + 1px 描边 + 圆角 26
+            // surfaceSoft 纯色面 + 1px 描边 + 圆角 26
             val inset = 1f
             fill.color = palette.surfaceSoft
             canvas.drawRoundRect(
@@ -175,19 +175,19 @@ class FloatBubbleView(context: Context) : FrameLayout(context) {
     }
 
     companion object {
-        /** 气泡左边距（设计 px）—— 设计板 是 44。 */
+        /** 气泡左边距（设计 px）—— 是 44。 */
         const val BUBBLE_LEFT = 44
 
-        /** 气泡列顶部（设计 px）—— 设计板 是 440。 */
+        /** 气泡列顶部（设计 px）—— 是 440。 */
         const val BUBBLE_TOP = 440
 
-        /** 气泡边长（设计 px）—— 设计板 `.tile` 是 76。 */
+        /** 气泡边长（设计 px）—— 是 76。 */
         const val BUBBLE_SIZE = 76
 
-        /** 气泡圆角（设计 px）—— 设计板 是 26。 */
+        /** 气泡圆角（设计 px）—— 是 26。 */
         const val BUBBLE_RADIUS = 26f
 
-        /** 气泡间距（设计 px）—— 设计板 是 22。 */
+        /** 气泡间距（设计 px）—— 是 22。 */
         const val BUBBLE_GAP = 22
 
         /** 气泡里的文字字号（设计 px）—— 原图标尺寸 30 的 0.8 倍。 */

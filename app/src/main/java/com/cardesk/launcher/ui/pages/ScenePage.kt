@@ -102,14 +102,14 @@ class ScenePage(context: Context) : View(context) {
     var onPlayPause: (() -> Unit)? = null
 
     /**
-     * 第326轮：音乐卡**单指左滑 = 下一首**。
+     * 音乐卡**单指左滑 = 下一首**。
      *
      * 口径与 Dock 媒体卡既有滑动一致（左滑下一首、右滑上一首），
      * 判定逻辑收敛在 [MusicCardSwipe] 里，本类只负责手势态与跟手位移。
      */
     var onMediaNext: (() -> Unit)? = null
 
-    /** 第326轮：音乐卡**单指右滑 = 上一首**。 */
+    /** 音乐卡**单指右滑 = 上一首**。 */
     var onMediaPrev: (() -> Unit)? = null
     var onSeatHeat: (() -> Unit)? = null
     var onSeatVent: (() -> Unit)? = null
@@ -163,7 +163,7 @@ class ScenePage(context: Context) : View(context) {
         }
 
     /**
-     * 媒体源 id（第 125 轮）—— 决定卡片上画哪个图标。
+     * 媒体源 id—— 决定卡片上画哪个图标。
      *
      * 文案（[mediaSource]）给人看，id 才是机器认的键。
      */
@@ -175,7 +175,7 @@ class ScenePage(context: Context) : View(context) {
         }
 
     /**
-     * 媒体源的**真实 App 图标**（第 125 轮）；null = 用自绘符号。
+     * 媒体源的**真实 App 图标**；null = 用自绘符号。
      *
      * 由 [com.cardesk.launcher.ui.LauncherView] 在后台线程取好后塞进来。
      */
@@ -238,9 +238,9 @@ class ScenePage(context: Context) : View(context) {
             sceneDirty = true
         }
 
-    // -------------------------------------------------- 收藏（第207轮）
+    // 收藏
     //
-    // 第207轮：**首页的音乐卡片也加上收藏按钮**（原来只有导航页组合卡有）。
+    // **首页的音乐卡片也加上收藏按钮**（原来只有导航页组合卡有）。
     // 首页音乐卡是 Canvas 自绘的，所以这里的收藏按钮也是**自绘**：
     // 心形图标（复用 [com.cardesk.launcher.ui.widget.MediaActionIcons]）+ 一个命中区。
 
@@ -282,7 +282,7 @@ class ScenePage(context: Context) : View(context) {
     var onFavoriteToggle: (() -> Unit)? = null
 
     /**
-     * 第209轮：音乐卡里**歌名/歌手实际占位的右缘**（px，卡片坐标系）。
+     * 音乐卡里**歌名/歌手实际占位的右缘**（px，卡片坐标系）。
      *
      * 收藏心形要摆在「歌名」和「播放键」中间，位置跟着它走，
      * 所以每帧画的时候记下来（给单测看）。
@@ -326,7 +326,7 @@ class ScenePage(context: Context) : View(context) {
     /** 收藏按钮的命中区 key（见 companion 里的 [FAVORITE_HIT_KEY]）。 */
 
     /**
-     * 收藏图标缓存（第207轮）。
+     * 收藏图标缓存。
      *
      * [com.cardesk.launcher.ui.widget.MediaActionIcons.heart] 每次都会 new 一个 Drawable，
      * 而音乐卡是**每帧重画**的（进度环 / 歌词都在动）——
@@ -353,7 +353,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     // ------------------------------------------------------------------
-    // 第207轮：给单测开的观察口（只读，不改行为）
+    // 给单测开的观察口（只读，不改行为）
     // ------------------------------------------------------------------
 
     /** 收藏命中区（没画出来时是 null）。 */
@@ -362,7 +362,7 @@ class ScenePage(context: Context) : View(context) {
     /** 音乐卡播放键命中区（没画出来时是 null）。 */
     fun playHitForTest(): RectF? = hits[PLAY_HIT_KEY]
 
-    /** 音乐卡里歌名/歌手实际占位的右缘（第209轮：心形摆在它和播放键中间）。 */
+    /** 音乐卡里歌名/歌手实际占位的右缘（心形摆在它和播放键中间）。 */
     fun musicTextRightForTest(): Float = musicTextRight
 
     /** 首页音乐卡歌名当前是否走马灯滚动。 */
@@ -421,12 +421,12 @@ class ScenePage(context: Context) : View(context) {
             sceneDirty = true
         }
 
-    // 第117轮：首页中央从「五行」改成「三行 / KTV 两行」两种布局（见 [lyricLayout]），
+    // 首页中央从「五行」改成「三行 / KTV 两行」两种布局（见 [lyricLayout]），
     // 所以原来「上 2 句 / 下 2 句」那两个字段连同它们的绘制一起去掉了。
     // （导航页组合卡还是 5 句，那是 `NavPage` 自己的字段，没动。）
 
     /**
-     * 胎压**数值**字号（第155轮）。
+     * 胎压**数值**字号。
      *
      * 设置页「车辆信息 → 胎压数字字号」滑杆 → `prefs.deskTpmsValueSp` → 这里
      * → [drawTireCard] 里那四个胎压数字。
@@ -434,14 +434,14 @@ class ScenePage(context: Context) : View(context) {
      * ## 之前为什么写死
      *
      * 这个字号以前在渲染里是写死的 `28f`，设置页那个滑杆只写盘没人读 ——
-     * 拖了不生效（第154轮审计标成「暂不可用」）。
+     * 拖了不生效（审计标成「暂不可用」）。
      *
      * ## 为什么单位标签不跟着缩
      *
      * 「kPa」单位是 14px 的弱文字，它是**标注**不是数据；
      * 跟着数字一起放大，数字一大单位就糊成一团。
      * 数字大了以后单位的位置仍然按「量出来的实际宽度 + 8px」算，
-     * 所以绝不会盖住数字（这是第三十七轮修过的问题，不能退回去）。
+     * 所以绝不会盖住数字（这是修过的问题，不能退回去）。
      */
     var tpmsValueSp: Int = DEFAULT_TPMS_VALUE_SP
         set(value) {
@@ -454,7 +454,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 车型编号。
      *
-     * 第三十三轮起**接到第一页底部的胎压卡**上（`drawTireCard` → `drawCarTop`），
+     * **接到第一页底部的胎压卡**上（`drawTireCard` → `drawCarTop`），
      * 按 [com.cardesk.launcher.core.CarTopGeometryFactory] 的参数画出自绘俯视车模。
      */
     /** 是否绘制卡片外阴影（原车桌面壁纸页关闭，避免底部阴影贴边产生切断感）。 */
@@ -467,10 +467,10 @@ class ScenePage(context: Context) : View(context) {
             invalidate()
         }
 
-    /** 第183轮：最近一次画出的四颗胎压中心（画布坐标）。测试/验收用来核对「与门态无关」。 */
+    /** 最近一次画出的四颗胎压中心（画布坐标）。测试/验收用来核对「与门态无关」。 */
     internal var lastTirePillCenters: List<PointF> = emptyList()
 
-    /** 第184轮：最近一次绘制车模用的图区（画布坐标），供测试把 mask 像素映射回来。 */
+    /** 最近一次绘制车模用的图区（画布坐标），供测试把 mask 像素映射回来。 */
     internal var lastCarImageRect: RectF? = null
 
     /** 临时诊断：胶囊布局用到的 r / image / ref。 */
@@ -479,7 +479,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 当前主题下的车模配色（夜 / 日两套）。
      *
-     * 第五十一轮：车模颜色原来写死成夜间的深蓝，日间白底上就是「夜里的车」；
+     * 车模颜色原来写死成夜间的深蓝，日间白底上就是「夜里的车」；
      * 现在按 [Skin.isNight] 选 [com.cardesk.launcher.core.CarColors] 里对应的一套。
      */
     private val carColors: com.cardesk.launcher.core.CarColors
@@ -490,7 +490,7 @@ class ScenePage(context: Context) : View(context) {
         }
 
     /**
-     * 写实车模（第163轮）：胎压卡 / 车况卡两个槽位共用一个状态机。
+     * 写实车模：胎压卡 / 车况卡两个槽位共用一个状态机。
      *
      * 同一台车、同一套动画，只是位图尺寸不同（72×144 / 88×176），
      * 尺寸差异由 [Car3dAssets] 的 LRU 分别缓存。
@@ -508,7 +508,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 是否显示**中央大字歌词**（当前句大号 + 上下句淡出）。
      *
-     * 默认 true —— 这是第二十四轮按用户要求加的首页视觉重心。
+     * 默认 true —— 这是按用户要求加的首页视觉重心。
      *
      * 但导航栏「槽位条」形态下，是把歌词放在**导航栏歌词槽**里的
      *
@@ -543,7 +543,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * **直接**把当前句的擦除比例落到指定值（不走指数逼近动画）。
      *
-     * 场景：播放进度被外部直接设定（跳歌 / seek），或者渲染夹具要还原设计板
+     * 场景：播放进度被外部直接设定（跳歌 / seek），或者渲染夹具要还原
      * 里「当前句已经唱到 38%」的那一帧 —— 都需要立刻落位而不是慢慢追。
      */
     fun setLyricWipeImmediate(fraction: Float) {
@@ -560,10 +560,10 @@ class ScenePage(context: Context) : View(context) {
             sceneDirty = true
         }
 
-    // 第117轮：「下 2 句」那个字段跟 [lyricPrev2] 一起删掉了（首页没有五行布局了）。
+    // 「下 2 句」那个字段跟 [lyricPrev2] 一起删掉了（首页没有五行布局了）。
 
     /**
-     * 首页中央大字歌词的**布局**（第117轮）。
+     * 首页中央大字歌词的**布局**。
      *
      * 三行（默认，上 1 / 当前 / 下 1）或 KTV 式两行（**当前句在上、下一句在下**）。
      * 清单在 [com.cardesk.launcher.core.media.LyricLayout]（纯 Kotlin，可单测）。
@@ -579,7 +579,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 歌词**整体缩放**（0.7 ~ 1.4，1 = 设计原值）。
      *
-     * 第 114 轮：字号做成了设置里可调（`Prefs.sceneLyricScalePct`）。
+     * 字号做成了设置里可调（`Prefs.sceneLyricScalePct`）。
      * 缩放同时作用于三个字号和两个行距；
      * 歌词块**始终居中**（见 [LYRIC_BLOCK_CENTER_Y]），
      * 放大时上下均匀生长，不会往一边偏。
@@ -604,7 +604,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 首页中央大字歌词的**水平偏移**（设计 px，往右为正）。
      *
-     * 第138轮：位置调整。用户在设置里拖滑杆就能把整块歌词挪到别处
+     * 位置调整。用户在设置里拖滑杆就能把整块歌词挪到别处
      * （比如壁纸上的主体偏在另一边、或者想避开底排卡片）。
      *
      * 存的是**设计坐标**（1920×1080）的像素，整层会等比缩放，
@@ -620,7 +620,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 首页中央大字歌词的**垂直偏移**（设计 px，往下为正）。
      *
-     * 第138轮：位置调整。0 = 保持设计原位（三行布局是块中心 500，
+     * 位置调整。0 = 保持设计原位（三行布局是块中心 500，
      * KTV 两行是各自定死的锚点）。
      */
     var lyricOffsetY: Float = 0f
@@ -633,7 +633,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 一次性刷入歌词窗口（**上一句 / 当前句 / 下一句**）。
      *
-     * 第117轮：首页中央改成「三行 / KTV 两行」两种布局，
+     * 首页中央改成「三行 / KTV 两行」两种布局，
      * 但**取句的口径不变**（还是「离当前句最近的三句」）——
      * 布局只决定「画哪几行、画成多大」，
      * 画不画下一句由 [lyricLayout] 决定，句子的来源仍然是同一份。
@@ -775,7 +775,7 @@ class ScenePage(context: Context) : View(context) {
      * 车窗的**本地乐观状态**（里车窗图标是「点击关窗」的入口
      * 显示的是本地取反后的值，不等车端回读。
      *
-     * 第三十六轮：车端回读（`WINDOW_POS` 属性）已经接上了，
+     * 车端回读（`WINDOW_POS` 属性）已经接上了，
      * 这个字段降级成**「读不到车端状态时的兜底」**，以及「刚下发完还没回读」时的过渡值。
      */
     var windowClosed: Boolean = true
@@ -806,7 +806,7 @@ class ScenePage(context: Context) : View(context) {
     var onToggleWindow: ((Boolean) -> Unit)? = null
 
     /**
-     * 车况卡整卡点击（第166轮 C 版）：`LauncherView` 弹「车辆状态」面板。
+     * 车况卡整卡点击（C 版）：`LauncherView` 弹「车辆状态」面板。
      */
     var onOpenVehicleStatus: (() -> Unit)? = null
 
@@ -870,7 +870,7 @@ class ScenePage(context: Context) : View(context) {
     val sourceAnchorRect: RectF? get() = hits["source"]
 
     /**
-     * 媒体卡矩形（第244轮）：首页的来源弹层按「卡片上方」定位。
+     * 媒体卡矩形：首页的来源弹层按「卡片上方」定位。
      *
      * 弹层不贴在来源图标上 —— 画板 11 的弹层是 361×625 的大列表，
      * 贴着图标会把卡片和歌词全盖住；弹在卡片**上方**才不挡住正在看的内容。
@@ -883,8 +883,8 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 底部卡片行距屏幕底的高度。
      *
-     * 第242轮按设计板 Main 实测：卡片 803..953，Dock 顶 968 ——
-     * 即「卡底 = 1080 - 127」。旧的 166 会让整行比设计稿高 39px。
+     * 按实测：卡片 803..953，Dock 顶 968 ——
+     * 即「卡底 = 1080 - 127」。旧的 166 会让整行比高 39px。
      */
     private val bottomMargin = 127f
     private val cardH = 150f
@@ -1050,7 +1050,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 行程卡（第十二轮）：2×2 紧凑版。
+     * 行程卡：2×2 紧凑版。
      *
      * | 格子 | 数据源 |
      * |---|---|
@@ -1059,7 +1059,7 @@ class ScenePage(context: Context) : View(context) {
      * | 平均油耗 | VHAL `TS_TripAverageConsumption`（读不到时回落 `ITripData`） |
      * | 总里程 | 里程表 `ISensor` / `PERF_ODOMETER` |
      *
-     * ## 里程 / 时长为什么换源（第十二轮）
+     * ## 里程 / 时长为什么换源
      *
      * 原来这两项读 VHAL `TS_TripDistance / TS_TripTime`，
      * 而真车上那两个属性**读不到**（诊断包实测：
@@ -1079,12 +1079,12 @@ class ScenePage(context: Context) : View(context) {
         val trailing = TRIP_CELL_TRAILING * padScale
         text.textAlign = Paint.Align.LEFT
         text.typeface = Typeface.DEFAULT
-        // 第189轮：标题字号 22 → 24（[TRIP_TITLE_SP]）。
+        // 标题字号 22 → 24（[TRIP_TITLE_SP]）。
         text.textSize = TRIP_TITLE_SP
         text.color = cardTextInk
         canvas.drawText("行程", leftX, rect.top + TRIP_TITLE_BASE, text)
 
-        // 第244轮（用户反馈「留白太多，时长和总里程可以往右一点」）：
+        // （用户反馈「留白太多，时长和总里程可以往右一点」）：
         // 按画板实测把两列改成 左列起点 14、右列起点 51.8% 卡宽（429 卡 ⇒ 222），
         // 行距收紧成 标签基线 51/104、数值基线 77/130（原来数值贴到卡底 143）。
         val splitX = rect.left + rect.width() * TRIP_COL_SPLIT
@@ -1094,7 +1094,7 @@ class ScenePage(context: Context) : View(context) {
         val cellW2 = (rect.right - trailing - splitX).coerceAtLeast(24f)
         val cellWS = floatArrayOf(cellW1, cellW2)
         val cellW = minOf(cellW1, cellW2)
-        // 第189轮：四个数值**一起**量，取都放得下的最大字号（见 [fitValueSize]）——
+        // 四个数值**一起**量，取都放得下的最大字号（见 [fitValueSize]）——
         // 「平均油耗 6.8 L/100km」是最长的那个，其它三格跟着降到同一档，
         // 免得同一张卡里两个格子的数字一大一小。
         val values = listOf(
@@ -1119,7 +1119,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 卡片库新增的「车门车窗」卡（第九十五轮 C2 迭代 2）：四门/车窗/后备箱/引擎盖汇总。
+     * 卡片库新增的「车门车窗」卡（C2 迭代 2）：四门/车窗/后备箱/引擎盖汇总。
      */
     private fun drawStatusBottomCard(canvas: Canvas, rect: RectF) {
         card(canvas, rect)
@@ -1131,7 +1131,7 @@ class ScenePage(context: Context) : View(context) {
         val trailing = TRIP_CELL_TRAILING * padScale
         text.textAlign = Paint.Align.LEFT
         text.typeface = Typeface.DEFAULT
-        // 第189轮：和行程卡同一档字号（两个卡在底排并排，字号不一致会很扎眼）。
+        // 和行程卡同一档字号（两个卡在底排并排，字号不一致会很扎眼）。
         text.textSize = TRIP_TITLE_SP
         text.color = cardTextInk
         canvas.drawText("车门车窗", leftX, rect.top + TRIP_TITLE_BASE, text)
@@ -1160,7 +1160,7 @@ class ScenePage(context: Context) : View(context) {
             true -> "关"
             false -> "开"
         }
-        // 第244轮（用户反馈「留白太多，时长和总里程可以往右一点」）：
+        // （用户反馈「留白太多，时长和总里程可以往右一点」）：
         // 按画板实测把两列改成 左列起点 14、右列起点 51.8% 卡宽（429 卡 ⇒ 222），
         // 行距收紧成 标签基线 51/104、数值基线 77/130（原来数值贴到卡底 143）。
         val splitX = rect.left + rect.width() * TRIP_COL_SPLIT
@@ -1170,7 +1170,7 @@ class ScenePage(context: Context) : View(context) {
         val cellW2 = (rect.right - trailing - splitX).coerceAtLeast(24f)
         val cellWS = floatArrayOf(cellW1, cellW2)
         val cellW = minOf(cellW1, cellW2)
-        // 第189轮：和行程卡一样，四个值一起量字号（这里的最长值是「部分不可读」）。
+        // 和行程卡一样，四个值一起量字号（这里的最长值是「部分不可读」）。
         val values = listOf(doorText, windowText, trunkText, hoodText)
         val narrow = cellW < 150f
         val valueSp = fitValueSize(
@@ -1218,7 +1218,7 @@ class ScenePage(context: Context) : View(context) {
      * 所以它有自己的开关（`Prefs.carStatusCardVisible`，默认 true），
      * 由宿主（`LauncherView`）从偏好同步过来。
      *
-     * ## 第111轮
+     * ##
      *
      * 以前这张卡是**无条件**画的，而设置页「桌面卡片 → 车况」的开关
      * 控制的是底部行里那张**续航卡**（id = `car`，画里程 + 油量条）——
@@ -1347,8 +1347,8 @@ class ScenePage(context: Context) : View(context) {
         hits.clear()
         drawGuide(canvas)
         drawWeather(canvas)
-        // 第九十六轮：天气下面那张「行程数据」卡挪到底部卡片行，这里不再画。
-        // 第111轮：右侧车况卡有自己的开关（`showCarStatusCard`），关掉时整张卡不画。
+        // 天气下面那张「行程数据」卡挪到底部卡片行，这里不再画。
+        // 右侧车况卡有自己的开关（`showCarStatusCard`），关掉时整张卡不画。
         drawCarStatusCard(canvas)
         drawCenterLyric(canvas)
         drawBottomCards(canvas)
@@ -1364,7 +1364,7 @@ class ScenePage(context: Context) : View(context) {
      * Dock 媒体槽 / 导航页组合卡 / 音乐页三处。这里按用户要求在首页加一处
      * 视觉重心。
      *
-     * 第117轮：从**五行**改成**两种可切布局**（[lyricLayout]）：
+     * 从**五行**改成**两种可切布局**（[lyricLayout]）：
      *
      * ```
      * 三行（默认）              KTV 式两行
@@ -1386,14 +1386,14 @@ class ScenePage(context: Context) : View(context) {
      * **为什么字号分档**：同字号会糊成一片，扫一眼看不出哪句是「正在唱」。
      * 现在「字号越大越靠近当前句 + 衬句用柔白、当前句用白绿」，
      * 两层线索叠在一起，视线自然落到当前那一句。
-     * （第117轮按用户要求**只减行数、不改字号**：三行沿用原来的 40 / 56 / 40。）
+     * （按用户要求**只减行数、不改字号**：三行沿用原来的 40 / 56 / 40。）
      *
      * **为什么当前行不一定用最大档**：KTV 两行是用户明确要求
      * 「前后句保持大小一样」的 —— 那种布局里**不靠字号区分前后句**，
      * 改靠固定白绿（当前句已唱翠绿 / 未唱纯白，衬句柔白）+ 逐字擦除。
      * 所以字号档也由布局清单给，绘制代码不假设「当前行最大」。
      *
-     * **为什么整块居中而不是写死某一行**：第 114 轮把字号做成了设置里可调，
+     * **为什么整块居中而不是写死某一行**：把字号做成了设置里可调，
      * 字号一变，整块的高度就变 —— 如果锚在「当前行基线」上，
      * 放大时整块会往上顶、缩小时会往下坠，位置跟着字号漂。
      * 所以锚点改成**块中心**（[LYRIC_BLOCK_CENTER_Y]）：
@@ -1561,7 +1561,7 @@ class ScenePage(context: Context) : View(context) {
         // 当前布局用不到的行不画（KTV 两行不用「上一句」）。
         val used = Array(rows) { contents[layout.slots[it] + 1] }
         if (used.all { it.isEmpty() }) return
-        // 第138轮：位置调整（水平 / 垂直偏移，设计 px）。
+        // 位置调整（水平 / 垂直偏移，设计 px）。
         //
         // 两种布局都要能挪：
         // - **居中块**（三行）：整块平移 —— 目标中心 + dy、居中 x + dx；
@@ -1579,7 +1579,7 @@ class ScenePage(context: Context) : View(context) {
         val moving = lyricWipeState.advance(System.currentTimeMillis())
         if (moving) postInvalidateOnAnimation()
 
-        // 字号与行距一起按设置里的缩放放大/缩小（第 114 轮）。
+        // 字号与行距一起按设置里的缩放放大/缩小。
         val k = lyricScale
         // 每行字号：按布局给的**档位**取（远 / 近 / 当前）。
         val sizes = FloatArray(rows) { lyricSizeOf(layout.sizeTiers[it]) * k }
@@ -1634,7 +1634,7 @@ class ScenePage(context: Context) : View(context) {
                 asc,
                 desc,
                 b,
-                // 第138轮：块中心按用户的垂直偏移挪（整块平移，块内相对位置不变）。
+                // 块中心按用户的垂直偏移挪（整块平移，块内相对位置不变）。
                 com.cardesk.launcher.core.media.LyricBlockLayout.shiftedCenter(LYRIC_BLOCK_CENTER_Y, dy),
                 rows,
             )
@@ -1773,20 +1773,20 @@ class ScenePage(context: Context) : View(context) {
      * `
      *
      * 图标是 PNG 资源（/ /
-     * 车道线是 84 张 `hud_lanes/landr_*.png` —— 都是**自己的美术资源**
+     * 车道线是 84 张
      * 不能复制，所以这里全部 Canvas 自绘（见 [drawGuideIcon] / [drawLaneGlyph]）。
      */
     private fun drawGuide(canvas: Canvas) {
         val guide = navGuide ?: return
-        // 第九十九轮：巡航态单独一张窄卡（当前道路 + 车道线 + 多方向红绿灯）。
+        // 巡航态单独一张窄卡（当前道路 + 车道线 + 多方向红绿灯）。
         if (guide.cruise) {
             drawCruiseGuide(canvas, guide)
             return
         }
         val x = left
-        // 第五十二轮：状态栏缩到 2/3，内容基线 110 → 73
+        // 状态栏缩到 2/3，内容基线 110 → 73
         val y = 73f
-        // 第 106 轮：底部「剩余 距离/时间 + 到达时间」字号调大，卡宽从 520 放到 620 以容纳。
+        // 底部「剩余 距离/时间 + 到达时间」字号调大，卡宽从 520 放到 620 以容纳。
         val w = 620f
         val pad = 26f
         val rowTop = y + pad
@@ -1797,10 +1797,10 @@ class ScenePage(context: Context) : View(context) {
         val hasLanes = guide.lanes.isNotEmpty()
         // 车道线行（高 70，marginTop 22）
         val lanesTop = rowTop + rowH + 22f
-        // 底部行：与车道块之间留 18px 间距（第 106 轮用户要求：剩余距离/到达时间往下一点）
+        // 底部行：与车道块之间留 18px 间距（用户要求：剩余距离/到达时间往下一点）
         val bottomTop = if (hasLanes) lanesTop + 70f + 18f else rowTop + rowH + 20f
         val bottomBaseline = bottomTop + 20f
-        // 设计板 s01：带车道线时引导卡高 **296**（底部文字基线之下留 51 的呼吸区）
+        // 带车道线时引导卡高 **296**（底部文字基线之下留 51 的呼吸区）
         val h = bottomTop - y + 42f + pad
 
         val r = RectF(x, y, x + w, y + h)
@@ -1857,7 +1857,7 @@ class ScenePage(context: Context) : View(context) {
         }
 
         // —— 行3：剩余 X 公里 · Y 分 …… 预计到达 ——
-        // 第 106 轮：这一行整体调大（弱标签 18→20、数值 21→25、到达 18→20/21→25）。
+        // 这一行整体调大（弱标签 18→20、数值 21→25、到达 18→20/21→25）。
         // 极端长文案（里程 + 小时级剩余）放不下时按比例收一点，避免和右侧 ETA 撞上。
         val dimLabel = "剩余 "
         val midLabel = " 公里 · "
@@ -1925,7 +1925,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 巡航卡（第九十九轮）。
+     * 巡航卡。
      *
      * 巡航不是导航：没有分段距离 / 剩余里程 / ETA，只需要三样东西：
      *
@@ -2061,9 +2061,9 @@ class ScenePage(context: Context) : View(context) {
      *     12 秒     ← 读秒，在圆的**下方**
      * ```
      *
-     * ## 第七十九轮重画：为什么从「横排」改成「大圆 + 下方读秒」
+     * ## 重画：为什么从「横排」改成「大圆 + 下方读秒」
      *
-     * 第七十六轮刚接上高德红绿灯时画的是**横排**：
+     * 刚接上高德红绿灯时画的是**横排**：
      * `● 14px 小圆点 + 「红灯」20px + 「12」34px 粗体 + 「秒」16px`。
      * 四个元素挤在 46 高的一条横带里 —— 读秒是大号粗体、灯态是小号常规字，
      * 两套字号并排，看着像两件不相干的东西拼在一起，而且左侧那颗小圆点
@@ -2076,8 +2076,8 @@ class ScenePage(context: Context) : View(context) {
      * ## 灯态怎么表达
      *
      * 圆的颜色**就是**灯态（红 / 黄 / 绿）。
-     * 第七十六轮原本还有一行「红灯 / 黄灯 / 绿灯」文字兜底，
-     * 第七十九轮按用户要求**只留一个圆** —— 颜色成了唯一的灯态线索。
+     * 原本还有一行「红灯 / 黄灯 / 绿灯」文字兜底，
+     * 按用户要求**只留一个圆** —— 颜色成了唯一的灯态线索。
      * `UNKNOWN`（信号在、灯态枚举没验证过）画成弱文字色，
      * 和「没有信号」（不画）区分开。
      *
@@ -2155,7 +2155,7 @@ class ScenePage(context: Context) : View(context) {
 
         // —— 读秒：在圆的**下方**，居中 ——
         //
-        // 第八十轮修了一个排版缺陷：数字原来按 `Align.CENTER` 画在圆心，
+        // 修了一个排版缺陷：数字原来按 `Align.CENTER` 画在圆心，
         // 而「秒」按 `Align.LEFT` 画在 `numLeft + numW + 4`，
         // 而 `numLeft` 又是按「整行左对齐」算的 —— 两个基准不一致，
         // 结果「秒」压在第二个数字上（模拟器截图里能直接看到）。
@@ -2334,7 +2334,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 车道线箭头（自绘，24×24 局部坐标系，描边风格）。
      *
-     * `hud_lanes/landr_*.png` 是它自己的美术资源，不能复制
+     * 全部 Canvas 自绘
      * 这里按 [LaneShape] 画等价形状，认不出来的编码回退成「直行」——
      * 与缺图时回退 的行为一致。
      */
@@ -2486,9 +2486,9 @@ class ScenePage(context: Context) : View(context) {
     // ---------------------------------------------------------------- 天气
 
     /**
-     * 右上角天气大字（第五十轮对齐设计板 s01）。
+     * 右上角天气大字。
      *
-     * 设计板版式（1920 设计坐标）：
+     * 版式（1920 设计坐标）：
      * `
      * 容器 left=1488 top=112 宽=388，右对齐（右边缘 1876 = 右列卡片同一右边界）
      * 26° ← 96px 粗体 + 38px 的「°」，同一基线
@@ -2497,14 +2497,14 @@ class ScenePage(context: Context) : View(context) {
      */
     private fun drawWeather(canvas: Canvas) {
         val end = rightEnd
-        // 第五十二轮：天气块随内容基线上移（112 → 75）
+        // 天气块随内容基线上移（112 → 75）
         val top = 75f
         // 天气温度是**整数**，没有天气数据时用车外温度兜底
         val ambient = info?.ambientTemp?.takeIf { !it.isNaN() }
         val temp = weatherTemp ?: ambient?.toInt()
         val shown = temp?.toString() ?: "--"
 
-        // 第222轮：天气块**直接压在壁纸上**（没有底板）⇒ 颜色按壁纸明暗走。
+        // 天气块**直接压在壁纸上**（没有底板）⇒ 颜色按壁纸明暗走。
         // 日间模式 + 暗色壁纸时，深色字压在深色照片上几乎看不见 —— 就是这一处。
         val ink = Skin.overlayTop
 
@@ -2572,15 +2572,15 @@ class ScenePage(context: Context) : View(context) {
 
     /** 天气图标。 */
     private fun drawWeatherIcon(canvas: Canvas, cx: Float, cy: Float, sky: String) {
-        // 第四轮起与状态栏共用 [com.cardesk.launcher.ui.WeatherGlyphs]，避免两边画法分叉。
-        // 第222轮：颜色跟天气块一起走浮层墨色（压在壁纸上的图标）。
+        // 与状态栏共用 [com.cardesk.launcher.ui.WeatherGlyphs]，避免两边画法分叉。
+        // 颜色跟天气块一起走浮层墨色（压在壁纸上的图标）。
         com.cardesk.launcher.ui.WeatherGlyphs.draw(canvas, cx, cy, sky, Skin.overlayTop.soft, 2f)
     }
 
     // ---------------------------------------------------------------- 行程卡
 
     /**
-     * 行程卡（**第三十六轮新增**，按用户要求加在天气下方）。
+     * 行程卡（，按用户要求加在天气下方）。
      *
      * 版式（设计坐标 1920×1080）：
      * `
@@ -2596,7 +2596,7 @@ class ScenePage(context: Context) : View(context) {
      * 数据来源：
      * - 总里程 → **AdaptAPI `ISensor` 的 `SENSOR_TYPE_ODOMETER`（1050368，单位 km）**，
      *   属性通道 `PERF_ODOMETER` / `ODOMETER` 退成兜底
-     *   （第七十五轮：属性通道在这台车机上从来没读到过值）；
+     * （属性通道在这台车机上从来没读到过值）；
      * - 平均油耗 → `ITripData.IAvgEnergyInfo.getAvgFuelConsumption()`
      * - 行程里程/时长 → `ITripData.IDrivingInfo.getTripDistance()` /
      *
@@ -2614,7 +2614,7 @@ class ScenePage(context: Context) : View(context) {
     ) {
         text.textAlign = Paint.Align.LEFT
         text.typeface = Typeface.DEFAULT
-        // 第189轮：标签 19 → 21（[TRIP_LABEL_SP]），数值 24 → 27（[TRIP_VALUE_SP]）。
+        // 标签 19 → 21（[TRIP_LABEL_SP]），数值 24 → 27（[TRIP_VALUE_SP]）。
         text.textSize = labelSp
         text.color = cardTextInk
         canvas.drawText(fitText(label, maxWidth), x, top + TRIP_LABEL_BASE, text)
@@ -2783,9 +2783,9 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 统一卡片底（第242轮「液态玻璃」）：模糊背景 + 半透明面 + 内高光 + 柔阴影。
+     * 统一卡片底（「液态玻璃」）：模糊背景 + 半透明面 + 内高光 + 柔阴影。
      *
-     * 所有卡片的观感都由这一处决定 —— 设计稿 L1/L2 的差别只在于 [strong]。
+     * 所有卡片的观感都由这一处决定 —— 的差别只在于 [strong]。
      */
     private fun card(canvas: Canvas, r: RectF, radius: Float = GLASS_RADIUS, strong: Boolean = false) {
         com.cardesk.launcher.core.Glass.card(
@@ -2934,7 +2934,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 底部功能卡的统一标题（设计板：21px 弱文字，距左 18 / 距上 10）。
+     * 底部功能卡的统一标题。
      */
     private fun cardTitle(
         canvas: Canvas,
@@ -3050,7 +3050,7 @@ class ScenePage(context: Context) : View(context) {
 
     /** 媒体卡：来源行在最上，然后标题、艺术家。 */
     /**
-     * 通用音乐卡（设计板 s01 左下第 2 张，338×150）。
+     * 通用音乐卡。
      *
      * 版式：
      * `
@@ -3068,7 +3068,7 @@ class ScenePage(context: Context) : View(context) {
         card(canvas, rect)
         canvas.save()
         canvas.clipRect(rect.left + 2f, rect.top + 2f, rect.right - 2f, rect.bottom - 2f)
-        // 第326轮：单指横滑切歌时内容跟手位移；卡片底与裁切区不动，
+        // 单指横滑切歌时内容跟手位移；卡片底与裁切区不动，
         // 位移量由 MusicCardSwipe.offset() 夹在 ±40 设计 px，拖不出卡片。
         if (musicSwipeOffset != 0f) canvas.translate(musicSwipeOffset, 0f)
         // 卡被压窄时（卡片库加卡 / 小档）整体按比例缩，避免控件跑出卡片。
@@ -3309,7 +3309,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 第326轮：音乐卡横滑时贴在**滑出方向那一侧**的方向提示（「下一首」/「上一首」）。
+     * 音乐卡横滑时贴在**滑出方向那一侧**的方向提示（「下一首」/「上一首」）。
      *
      * 内容跟手位移本身已经给了反馈，再加一句文字，松手前就知道会切到哪边：
      * 左滑=下一首 ⇒ 提示贴右缘；右滑=上一首 ⇒ 提示贴左缘。
@@ -3442,7 +3442,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 快捷车控卡（设计板 s01 左下第 3 张，自然宽 338×150）。
+     * 快捷车控卡。
      *
      * 支持用户通过设置页自定义 1~4 个一键车控槽位（默认：主驾加热 / 主驾通风 / 最大风挡）。
      */
@@ -3883,7 +3883,7 @@ class ScenePage(context: Context) : View(context) {
         val lx = x + 18f
         val rx = x + w - 18f
         val rows = listOf(top + 46f, top + 104f)
-        // 第155轮：数值字号跟着设置走（`prefs.deskTpmsValue_sp` → `tpmsValueSp`）。
+        // 数值字号跟着设置走（`prefs.deskTpmsValue_sp` → `tpmsValueSp`）。
         // 单位「kPa」还是 14px 的弱文字 —— 它是标注，跟着放大就糊了。
         val valueSp = tpmsValueSp.toFloat()
         text.textSize = valueSp
@@ -3892,7 +3892,7 @@ class ScenePage(context: Context) : View(context) {
             text.textAlign = Paint.Align.LEFT
             val v = fmtTire(values[TireOrder.leftIndex(i)])    // 左列：FL, RL
             canvas.drawText(v, lx, rows[i], text)
-            // 第三十七轮：标签位置按**数值实际宽度**算，不再写死 52f ——
+            // 标签位置按**数值实际宽度**算，不再写死 52f ——
             // 之前写死 52f 时，「240.0」这种 5 个字符的数字（28px 字号约 77px 宽）
             // 会把「kPa」盖掉（真机反馈：首页胎压卡左边的 kPa 被胎压数字覆盖）。
             // 现在数值与标签之间永远留 8px 间隙，位数再多也不会压住。
@@ -3924,7 +3924,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 胎压数值：读不到时显示「--」（初值），不显示 NaN。
      *
-     * 第三十七轮：**整数**显示，单位 kPa。
+     * **整数**显示，单位 kPa。
      *
      * 真机 4383 诊断包里 TPMS 报的是 `240.00,227.50,237.50,235.00` —— 这是 **kPa**
      * （2.40 bar），之前我们按 bar 标注还带一位小数，「240.0」在 28px 字号下有 5 个字符，
@@ -3941,11 +3941,11 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 胎压卡中间的**俯视车模**。
      *
-     * 第四轮重做：坐标全部来自 [com.cardesk.launcher.core.CarTopGeometryFactory]
+     * 重做：坐标全部来自 [com.cardesk.launcher.core.CarTopGeometryFactory]
      * （车型 → 轮廓站点 / 玻璃 / 轮子 / 灯组），这里只负责**画**：
      *
      * 1. **四个轮子垫底**（也是先画轮子）——只探出车身 6px
-     *    第三十三轮把轮子画在车身上层，变成贴在车身上的白方块，是「车模很丑」的主因；
+     * 把轮子画在车身上层，变成贴在车身上的白方块，是「车模很丑」的主因；
      * 2. **车身**：横向渐变（中间亮、两侧暗）+ 细描边，轮廓用均匀 Catmull-Rom
      *    三次贝塞尔（曲线真的穿过站点，不会出现胶囊形）；
      * 3. **三段玻璃**：前风挡（上沿鼓起）、车顶、后风挡（下沿鼓起），深色玻璃压深；
@@ -3954,10 +3954,10 @@ class ScenePage(context: Context) : View(context) {
      * 坐标一律在设计空间（120 × 240，车头朝上，中心线 x = 60）里算，最后整体缩放到目标框。
      */
     /**
-     * 俯视车模（第136轮起委托给 [com.cardesk.launcher.core.CarTopPainter]）。
+     * 俯视车模（委托给 [com.cardesk.launcher.core.CarTopPainter]）。
      *
      * 车模原来只住在本页（胎压卡 / 车况卡各画一次），
-     * 第136轮「车门未关」弹窗也要画同一台车模 → 提取成公共组件，
+     * 「车门未关」弹窗也要画同一台车模 → 提取成公共组件，
      * 避免两处画法各改各的、慢慢长得不一样。
      */
     private fun drawCarTop(canvas: Canvas, cx: Float, cy: Float, w: Float, h: Float) {
@@ -3991,7 +3991,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 续航卡（设计板 s01 右下，388×150）。
+     * 续航卡。
      *
      * 版式：
      * `
@@ -4073,7 +4073,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 续航数值的颜色（第136轮）。
+     * 续航数值的颜色。
      *
      * 口径见 [com.cardesk.launcher.core.RangeLevel]：
      * - `> 100 km` → 常态色；
@@ -4089,7 +4089,7 @@ class ScenePage(context: Context) : View(context) {
         }
 
     /**
-     * 续航卡底部的油量文案（第136轮）。
+     * 续航卡底部的油量文案。
      *
      * `燃料剩余 · 34.1 L · 62%`
      *
@@ -4102,7 +4102,7 @@ class ScenePage(context: Context) : View(context) {
     // ---------------------------------------------------------------- 车况卡
 
     /**
-     * 车况卡「快照版」（第167轮，按用户参考图放大为 388×450）。
+     * 车况卡「快照版」（按用户参考图放大为 388×450）。
      *
      * ```
      * 车况 · 快照                        ← 15px dim
@@ -4187,7 +4187,7 @@ class ScenePage(context: Context) : View(context) {
 
         // —— 标题 + 详情入口（整卡可点，详情只是可发现性）——
         //
-        // 第189轮：这两个字**再放大一倍**（13/12 → 26/24）。
+        // 这两个字**再放大一倍**（13/12 → 26/24）。
         // 以前 13px 的「车况」在 388 宽的卡上几乎是个角标，模拟器实拍看着像
         // 「卡片自带的一行小字」，用户直接说「太小了」。
         // 放大后标题和胎压数值（22px）同一档，状态行（26px）也比标题醒目。
@@ -4204,14 +4204,14 @@ class ScenePage(context: Context) : View(context) {
 
         val assetDir = CarModels.assetDir(carModel)
         val dir = if (Car3dSettings.enabled) assetDir else null
-        // 第179轮：改成资产驱动 —— 只声明 cardtop 的车型走俯视方案（01 已迁，03/05 资产到了自动生效）；
+        // 改成资产驱动 —— 只声明 cardtop 的车型走俯视方案（01 已迁，03/05 资产到了自动生效）；
         // 三视角齐全的老资产继续走原逻辑。布局与是否开启 3D 无关，所以用 assetDir 而不是 dir。
         val topDown = Car3dAssets.topDownOnly(context, assetDir)
         val cardView = if (topDown) Car3dAssets.VIEW_CARDTOP else Car3dSettings.cardView
 
-        // —— 车模区（第182轮竖放）：俯视资产已是竖版，图区改 246×300、**水平居中**；
+        // 车模区（竖放）：俯视资产已是竖版，图区改 246×300、**水平居中**；
         // 03/05 的旧 3/4 视角仍用 356×292 的旧区。比例一律按 model.json 的 slot 算，不硬编码。——
-        // 第244轮（用户反馈）：车模**居中**，四轮胎压贴到各自车轮旁边，
+        // （用户反馈）：车模**居中**，四轮胎压贴到各自车轮旁边，
         // 「全车已关」挪到卡片下部居中 —— 之前车模靠左、胎压挤在底部一行，
         // 看着像「左边一张图 + 底下一排数」，和画板的「整车为中心」不符。
         val boxW = if (topDown) CAR_STATUS_CAR_BOX_W else CAR_STATUS_CAR_W
@@ -4228,7 +4228,7 @@ class ScenePage(context: Context) : View(context) {
         } else {
             carArea
         }
-        // 第181轮（选型 A）：俯视车模**整体下沉 [CAR_TOP_SHIFT_Y] + 缩到 [CAR_TOP_SCALE]**，
+        // （选型 A）：俯视车模**整体下沉 [CAR_TOP_SHIFT_Y] + 缩到 [CAR_TOP_SCALE]**，
         // 让四角胎压有呼吸感；宽高比不变，中心仍是图区中心（只加垂直位移）。
         // 03/05 的旧 3/4 视角不走这段（它们没有俯视资产，保持原尺寸）。
         val imageRect = if (topDown) {
@@ -4403,7 +4403,7 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 车况卡状态文字（第174轮）：车窗也进文字，按「处数」决定展开还是合并。
+     * 车况卡状态文字：车窗也进文字，按「处数」决定展开还是合并。
      *
      * - 0 处 → 「全车已关」（暗色）；
      * - 1~2 处（车门/车窗/尾门各算一处）→ 逐个列位置，车门橙、车窗黄、尾门橙；
@@ -4428,7 +4428,7 @@ class ScenePage(context: Context) : View(context) {
         }
         val parts = CardSnapshot.statusParts(doors, windows, trunkOpen)
         text.typeface = Typeface.DEFAULT
-        // 第189轮：状态行也**放大一倍**（13 → 26）。最长的一句是
+        // 状态行也**放大一倍**（13 → 26）。最长的一句是
         // 「左前门、右后门 未关」（约 10 个汉字 ≈ 260px），卡内可用宽 388-32=356px，
         // 放得下；≥3 处未关时会合并成「车门未关」这种短句，更没问题。
         text.textSize = CAR_STATUS_STATUS_SP
@@ -4442,7 +4442,7 @@ class ScenePage(context: Context) : View(context) {
                 x += text.measureText("、")
             }
             text.color = when (part.kind) {
-                // 第180轮：告警色也跟着日夜走 —— 亮橙 / 亮黄落在白底上读不出来。
+                // 告警色也跟着日夜走 —— 亮橙 / 亮黄落在白底上读不出来。
                 CardSnapshot.StatusKind.WINDOW -> Skin.WINDOW_OPEN
                 CardSnapshot.StatusKind.DOOR -> Skin.CAR_STATE_WARN
                 CardSnapshot.StatusKind.GENERIC ->
@@ -4464,11 +4464,11 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 第183轮：四颗胎压的**中心坐标**（画布坐标）。抽成纯函数是为了让测试/验收能拿到数字，
+     * 四颗胎压的**中心坐标**（画布坐标）。抽成纯函数是为了让测试/验收能拿到数字，
      * 也保证「开门态」与「全关态」用的是同一套位置（只依赖 [ref] 关车态参考框）。
      *
      * 俯视竖放时：k=0 左上前轮、1 右上前轮、2 左下后轮、3 右下后轮；
-     * 后轮两颗在第184轮改为「卡内侧下方两角」（由 `drawTirePills` 覆盖），这里只给初值。
+     * 后轮两颗在为「卡内侧下方两角」（由 `drawTirePills` 覆盖），这里只给初值。
      */
     /** 胶囊矩形到「关车态车体像素」的最近距离（设计 px）；用来判断上移后会不会贴住车漆。 */
     private fun minDistanceToCar(mask: android.graphics.Bitmap, image: RectF, left: Float, top: Float): Float {
@@ -4522,7 +4522,7 @@ class ScenePage(context: Context) : View(context) {
             val insetY = hh + CAR_TIRE_INSET
             var x = if (k % 2 == 0) image.left + insetX else image.right - insetX
             var y = if (k < 2) image.top + insetY else image.bottom - insetY
-            // 第184轮：前轮两颗贴「关车态车体框」左右两侧、上下留 6px（此前贴的是图区边，离车体可能不足 6px）。
+            // 前轮两颗贴「关车态车体框」左右两侧、上下留 6px（此前贴的是图区边，离车体可能不足 6px）。
             if (ref != null && k < 2) {
                 x = if (k % 2 == 0) ref.left - 6f - hw else ref.right + 6f + hw
                 y = ref.top - 6f - hh
@@ -4557,7 +4557,7 @@ class ScenePage(context: Context) : View(context) {
      * 关车态（`closed`）车体实心外接框，换算成画布坐标。
      *
      * 关键：**只看 closed 一张图**，与当前门态无关 —— 这样开门时胶囊不会跟着车体框变大而外推
-     * （用户第183轮反馈「开门后胎压离车更远」就是旧逻辑按当前状态算造成的）。
+     * （用户反馈「开门后胎压离车更远」就是旧逻辑按当前状态算造成的）。
      */
     private fun closedRefBounds(context: Context, dir: String?, image: RectF): RectF? {
         if (dir == null || !Car3dSettings.enabled) return null
@@ -4573,12 +4573,12 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 胎压贴轮（第170轮）：四个小胶囊画在各自轮子旁边，不再排一排放在卡底。
+     * 胎压贴轮：四个小胶囊画在各自轮子旁边，不再排一排放在卡底。
      *
      * 锚点取 `anchors.<view>.tires.{fl,fr,rl,rr}`（兼容扁平写法 `tire_*`）；
      * 没锚点就用「图框四角偏内」兜底，不写死具体像素。异常（<2.0 / >2.8 bar）橙色。
      *
-     * ## 第180轮：胶囊底色原来写死成深色（`0xE010141B`）
+     * ## 胶囊底色原来写死成深色（`0xE010141B`）
      *
      * 那个深色是给**夜间**配的：夜里卡片本身是深色，深胶囊 + 浅字才读得出。
      * 白天卡片是白的，而字色跟着主题走（`Skin.TEXT` = 白底上的深灰）——
@@ -4589,16 +4589,16 @@ class ScenePage(context: Context) : View(context) {
      */
 
     /**
-     * 车况卡右侧状态文字（第243轮，按设计板 Main.png 车况卡）。
+     * 车况卡右侧状态文字。
      *
      * 画板里这块是车模右侧的一列：`✓ 全车已关` / 未关时逐条列位置。
      * 列宽只有 ~146px（卡 388 − 左侧车模 226 − 右内边距 16），
      * 所以按**字符折行**（中文逐字可断行），最多三行，整体在车模中线附近垂直居中。
      */
     /**
-     * 车况卡状态文字（第244轮：**卡片下部居中**）。
+     * 车况卡状态文字（**卡片下部居中**）。
      *
-     * 第174轮时它贴在车模右侧，第243轮按画板改成右半边一列；用户实测反馈
+     * 时它贴在车模右侧，按画板改成右半边一列；用户实测反馈
      * 「车模该居中、状态该在下面」，所以现在：车模占卡片中央，
      * 这行字落在卡片下部（胎压之上、卡片下内边之上）水平居中。
      *
@@ -4694,22 +4694,22 @@ class ScenePage(context: Context) : View(context) {
     }
 
     /**
-     * 车况卡胎压（第244轮：**贴到各自车轮旁边**）。
+     * 车况卡胎压（**贴到各自车轮旁边**）。
      *
      * 四个标签按车轮方位摆：左前/右前在车头两侧，左后/右后在车尾两侧；
      * 标签 12px 弱文字在上、数值 22px 粗体 + 单位 11px 在下；
      * 异常胎压只把数值染成琥珀色，不加底色块。
      */
     private fun drawTireBesideWheels(canvas: Canvas, r: RectF, car: RectF, i: VehicleInfo) {
-        // 第248轮：用户意见「四块胎压样式不统一 → 去掉位置描述、数字放大、再靠近车模」；
-        // 第249轮：「胎压字体再放大 1.5 倍」「单位也要放大，现在比例失调」；
-        // 第250轮：「车模适当放大、整体下移」—— 数字 39px 与单位 21px 并排时整组要 107px 宽，
+        // 用户意见「四块胎压样式不统一 → 去掉位置描述、数字放大、再靠近车模」；
+        // 「胎压字体再放大 1.5 倍」「单位也要放大，现在比例失调」；
+        // 「车模适当放大、整体下移」—— 数字 39px 与单位 21px 并排时整组要 107px 宽，
         // 卡宽 388 撑不下更大的车模，所以单位改成**放在数字下方**（同一列内两行）：
         // 组宽只有数字宽度（约 68px），车模就能从 150 放大到 210，也不再顶到卡边。
         val gapX = CAR_STATUS_TIRE_GAP_X
-        // 第251轮：用户澄清「前排两个胎压要往上挪一点，不是要贴到车胎上」。
+        // 用户澄清「前排两个胎压要往上挪一点，不是要贴到车胎上」。
         // 所以横向仍按 rect 边缘摆（离车体留白、左右对称），只把**前**轴比例上调：
-        //   前轴 0.18（用户第 251 轮再要求「往上挪一个身位」，从 0.35 再抬 50px）、后轴 0.69。
+        // 前轴 0.18（用户再要求「往上挪一个身位」，从 0.35 再抬 50px）、后轴 0.69。
         // 纵向比例是相对 rect 高度的，车模尺寸再变也不用重算像素。
         val frontY = car.top + car.height() * 0.18f + 14f
         val rearY = car.top + car.height() * 0.69f + 14f
@@ -4771,7 +4771,7 @@ class ScenePage(context: Context) : View(context) {
 
         val pillW = TIRE_PILL_W
         val pillH = TIRE_PILL_H
-        // 第178轮（俯视横置）：四颗胎压先按「图区四角、离车 12px」摆 ——
+        // （俯视横置）：四颗胎压先按「图区四角、离车 12px」摆 ——
         // fl 左上 / fr 右上 / rl 左下 / rr 右下，不画引线；实拍后再按车轮廓微调。
         // 可调常量：胶囊中心离图区左右/上下边的距离（实拍后按车轮廓微调这里）。
         val tireInset = CAR_TIRE_INSET
@@ -4780,19 +4780,19 @@ class ScenePage(context: Context) : View(context) {
 
         class Item(val value: String, val abnormal: Boolean, val cx: Float, val cy: Float)
 
-        // 老资产（hero/card 视角）仍用第177轮用户手调的位置（卡片相对坐标）。
+        // 老资产（hero/card 视角）仍用用户手调的位置（卡片相对坐标）。
         val legacyX = CAR_TIRE_LEGACY_X
         val legacyY = CAR_TIRE_LEGACY_Y
 
-        // 第183轮（用户反馈）：胶囊位置**只按关车态参考框**算 —— 开门时车体框会变大，
+        // （用户反馈）：胶囊位置**只按关车态参考框**算 —— 开门时车体框会变大，
         // 旧逻辑会把胶囊往外推，看起来「开门后胎压离车更远」；现在位置与门态无关。
-        // 第184轮：后轮两颗不能在车尾正下方（那里只有 380 卡高、会和状态文字打架），
+        // 后轮两颗不能在车尾正下方（那里只有 380 卡高、会和状态文字打架），
         // 改到「卡内侧下方两角」：x 贴卡边 14px；y 让底边离状态文字顶边 6px。
         val ref = if (topDown) (closedRef ?: image) else null
         debugPillGeom = "r=$r image=$image ref=$ref top=$topDown"
         val centers = tirePillCenters(r, image, ref, topDown).toMutableList()
         if (topDown) {
-            // 第185轮（用户澄清）：「胎压的位置和车轮在同一水平线」—— y 取竖版锚点 tires.*[1]，
+            // （用户澄清）：「胎压的位置和车轮在同一水平线」—— y 取竖版锚点 tires.*[1]，
             // x 仍贴卡边（锚点在左半走左列、右半走右列），保证不压车。
             val anchors = Car3dAssets.anchors(context, assetDirOrNull(), Car3dAssets.VIEW_CARDTOP)
             if (anchors != null) {
@@ -4850,7 +4850,7 @@ class ScenePage(context: Context) : View(context) {
             val color = if (it.abnormal) Skin.WARN else Skin.ACCENT
 
             fill.style = Paint.Style.FILL
-            // 底色跟着主题走（第180轮）：夜里深灰胶囊、白天浅灰胶囊，
+            // 底色跟着主题走：夜里深灰胶囊、白天浅灰胶囊，
             // 不再是写死的 `0xE010141B` —— 那个深色在白底上配深字就是「一坨黑」。
             fill.color = Skin.surfaceStrong
             canvas.drawRoundRect(left, top, right, bottom, TIRE_PILL_RADIUS, TIRE_PILL_RADIUS, fill)
@@ -4887,7 +4887,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 车窗面板的点击热区。
      *
-     * 第166轮 C 版后车况卡不再注册逐窗命中区（整卡可点开面板），
+     * C 版后车况卡不再注册逐窗命中区（整卡可点开面板），
      * 这个函数只留给「以后别的卡要用」的历史实现，**当前无调用**。
      */
     @Suppress("unused")
@@ -5103,7 +5103,7 @@ class ScenePage(context: Context) : View(context) {
     private var downY = 0f
     private var downCardId: String? = null
 
-    // ---------------------------------------------------------------- 音乐卡横滑切歌（第326轮）
+    // 音乐卡横滑切歌
     //
     // 按下时落在音乐卡上才布防；一旦判定成横滑就**接管这只手**：
     // 取消长按拖拽、取消按压反馈、禁止父容器抢触摸，松手时按方向切歌。
@@ -5127,7 +5127,7 @@ class ScenePage(context: Context) : View(context) {
     // ---------------------------------------------------------------- 壁纸横拖（已去掉）
     //
     // 原本是「场景页按住空白处横向拖动换壁纸」。
-    // **第三十二轮按用户要求去掉**：场景页不再有左右滑换背景主题的手势，
+    // **按用户要求去掉**：场景页不再有左右滑换背景主题的手势，
     // 换页改由「左右三指滑动」承担（见 `LauncherView.onInterceptTouchEvent`）。
     //
     // 壁纸本身仍然保留：
@@ -5336,7 +5336,7 @@ class ScenePage(context: Context) : View(context) {
                 dragFreeCard = false
                 dragRowAnchorY = y
                 dragDx = 0f
-                // 第326轮：按下点落在音乐卡上才布防「单指横滑切歌」。
+                // 按下点落在音乐卡上才布防「单指横滑切歌」。
                 musicSwipeArmed = hits["musicCard"]?.contains(x, y) == true
                 musicSwipeActive = false
                 musicSwipeOffset = 0f
@@ -5350,7 +5350,7 @@ class ScenePage(context: Context) : View(context) {
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                // 第326轮：音乐卡上的单指横滑，先于拖拽/点击判定；
+                // 音乐卡上的单指横滑，先于拖拽/点击判定；
                 // 一旦成立就接管这只手，避免同时触发长按拖卡、整卡点击。
                 if (musicSwipeArmed && !musicSwipeActive) {
                     val sdx = x - downX
@@ -5518,7 +5518,7 @@ class ScenePage(context: Context) : View(context) {
     /**
      * 命中测试：点在卡片或任一可点区域上就返回 true。
      *
-     * 第三十二轮去掉壁纸横拖后，空白处的按下不再需要这个判定 ——
+     * 去掉壁纸横拖后，空白处的按下不再需要这个判定 ——
      * 保留下来给后续命中区扩展用（点击分发走 [handleTap] 自己的命中表）。
      */
     private fun hitAt(x: Float, y: Float): Boolean {
@@ -5544,7 +5544,7 @@ class ScenePage(context: Context) : View(context) {
                 return
             }
         }
-        // 收藏按钮（第207轮）
+        // 收藏按钮
         hits[FAVORITE_HIT_KEY]?.let { r ->
             if (r.contains(x, y)) {
                 Logx.event(
@@ -5561,7 +5561,7 @@ class ScenePage(context: Context) : View(context) {
                 return
             }
         }
-        // 车况卡（第166轮 C 版）：整卡点击 → 打开「车辆状态」面板。
+        // 车况卡（C 版）：整卡点击 → 打开「车辆状态」面板。
         // 逐窗命中区（carWin0..3）随改版移除：车模不再兼任「车窗开关示意图」。
         hits[CAR_STATUS_CARD_HIT_KEY]?.let { r ->
             if (r.contains(x, y)) {
@@ -5776,7 +5776,7 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 当前句字号（设计 px）。
          *
-         * 第 113 轮：52 → **56**。
+         * 52 → **56**。
          * 用户说「除了当前行之外的四行要放大一点」——
          * 当前行只跟着抬一点点，真正的大头在四行衬句上。
          */
@@ -5785,10 +5785,10 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 紧挨当前句的衬句字号（设计 px）—— 上一句 / 下一句。
          *
-         * 第 113 轮：原来只有「上一句 / 下一句」两行衬句，字号 30；
+         * 原来只有「上一句 / 下一句」两行衬句，字号 30；
          * 现在衬句有四行，**近的两行给 40**（比原来大 1/3）。
          *
-         * 第 117 轮：首页中央只剩「上一句 / 下一句」两行衬句
+         * 首页中央只剩「上一句 / 下一句」两行衬句
          * （三行布局）；KTV 两行布局**两行都用这一档**
          * （用户要求「前后句保持大小一样」）。
          */
@@ -5797,7 +5797,7 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 「更远」那一档衬句的字号（设计 px）。
          *
-         * 第 117 轮：首页中央没有五行布局了，**这一档暂时没有布局在用**；
+         * 首页中央没有五行布局了，**这一档暂时没有布局在用**；
          * 留着是因为 [com.cardesk.launcher.core.media.LyricLayout] 的档位定义里
          * 仍然有「远档」，以后加更长的布局（比如回到五行）直接能用。
          */
@@ -5806,13 +5806,13 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 歌词**块中心** y（设计坐标）。
          *
-         * 第 114 轮：锚点从「当前句基线」改成**块中心** ——
+         * 锚点从「当前句基线」改成**块中心** ——
          * 字号改成可调之后，整块高度会跟着变，锚在某一行的基线上，
          * 放大时整块往上顶、缩小时往下坠，位置跟着字号漂。
          * 锚在块中心上，字号怎么调，整块都在同一个位置居中。
          *
          * **为什么是 500**：桌面中间那段空区是「天气下沿 223」到
-         * 「底部卡片区上沿 764」，中心 493；取 500 是为了跟第 106 轮
+         * 「底部卡片区上沿 764」，中心 493；取 500 是为了跟
          * 那版三行歌词（墨迹 410~590，中心正好 500）对齐 ——
          * 用户看惯了那个位置，后面几版不该让他觉得「往下沉了」。
          */
@@ -5823,7 +5823,7 @@ class ScenePage(context: Context) : View(context) {
          *
          * 当前句是焦点，跟衬句之间要留得住呼吸。
          *
-         * 第 117 轮：原来还有一档「衬句与衬句之间」的更紧行距（12px），
+         * 原来还有一档「衬句与衬句之间」的更紧行距（12px），
          * 那是给五行布局用的；现在两种布局最多只有「当前句 + 一行衬句」，
          * 全部用这一个行距，所以那一档删掉了。
          */
@@ -5832,7 +5832,7 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 歌词右边的**安全线**（设计 px）—— 底排**胎压卡片的右缘**。
          *
-         * 第119轮（用户：「下面一句的区域尾部对齐胎压卡片的右缘」）：
+         * （用户：「下面一句的区域尾部对齐胎压卡片的右缘」）：
          * 原来是 1488（行程卡 / 车况卡那一列的左沿），这次往前收到
          * **1453** —— 默认卡片布局下，底排第 4 张胎压卡的右边框所在位置。
          *
@@ -5848,7 +5848,7 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 歌词最大宽度（超出加省略号）。
          *
-         * 第三十六轮第三轮改造从 1200 收到 **960**：
+         * 造从 1200 收到 **960**：
          * 车况卡改成和行程卡同宽后，左边界落在 `1456`，
          * 歌词居中（中心 960）再宽就会伸到车况卡底下被盖住。
          * 960 / 56px ≈ 17 个汉字，超过 17 字才截断，够用。
@@ -5893,30 +5893,30 @@ class ScenePage(context: Context) : View(context) {
          */
         const val MUSIC_RING_STROKE = 2f
 
-        // ------------------------------ 音乐卡播放键 / 收藏心形（第208轮重新排版）
+        // 音乐卡播放键 / 收藏心形（重新排版）
 
         /**
          * 音乐卡**播放键**的圆半径（设计坐标）。
          *
          * 播放键的圆底、命中区都按它算；
-         * 第208轮收藏心形要贴在它**左边**，所以也用它来定位。
+         * 收藏心形要贴在它**左边**，所以也用它来定位。
          */
         const val MUSIC_PLAY_RADIUS = 28f
 
         /**
          * 音乐卡**收藏心形**的边长（设计坐标）。
          *
-         * 第207轮是 26（放在卡片右上角）；
-         * 第208轮按用户要求挪到**播放键左侧**并**放大一倍** → 52；
-         * 第209轮再往左挪 —— 摆在**歌名和播放键中间**（不再是贴着播放键）。
+         * 是 26（放在卡片右上角）；
+         * 按用户要求挪到**播放键左侧**并**放大一倍** → 52；
+         * 再往左挪 —— 摆在**歌名和播放键中间**（不再是贴着播放键）。
          */
         const val MUSIC_FAV_ICON_SIZE = 52f
 
         /**
          * 收藏心形与**播放键圆**之间的固定间隙（设计坐标）。
          *
-         * 第209轮起心形摆在歌名和播放键**中间**；为了不让长歌名把心形推向
-         * 播放键，第211轮改成**固定间隙**：心形位置只由播放圆决定，
+         * 心形摆在歌名和播放键**中间**；为了不让长歌名把心形推向
+         * 播放键，成**固定间隙**：心形位置只由播放圆决定，
          * 不再参与「文字宽度 → 心形位置」的计算，也不再有「空间不够就贴过去」的兜底。
          */
         const val MUSIC_FAV_GAP = 24f
@@ -5957,13 +5957,13 @@ class ScenePage(context: Context) : View(context) {
          */
         const val MAX_GUIDE_LANES = 8
 
-        // -------------------------------------------------- 红绿灯 chip（第七十九轮重画）
+        // 红绿灯 chip（重画）
 
         /**
          * 灯圆的直径。
          *
-         * 第七十六轮是 14px 的小圆点（跟「红灯」两个字并排），
-         * 第七十九轮按用户要求改成**一个大一点的圆**单独表示灯态。
+         * 是 14px 的小圆点（跟「红灯」两个字并排），
+         * 按用户要求改成**一个大一点的圆**单独表示灯态。
          */
         const val TRAFFIC_LAMP_D = 46f
 
@@ -5997,25 +5997,25 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 场景页卡片圆角。
          *
-         * 第四十九轮「浮屿」：卡片圆角统一 28（见 `Shape.CARD`），
+         * 「浮屿」：卡片圆角统一 28（见 `Shape.CARD`），
          * 不再是默认 34 ——
          * 新视觉是**纯扁平 + 大圆角**，34 在 1920 宽下显得偏钝。
          */
         val GLASS_RADIUS: Float get() = com.cardesk.launcher.core.Shape.CARD
 
-        // -------------------------------------------------- 车况卡（第三十六轮第三轮改造）
+        // 车况卡（造）
 
         /**
-         * 车况卡宽 —— **与行程卡同宽**（第四十九轮「浮屿」统一 388），
+         * 车况卡宽 —— **与行程卡同宽**（「浮屿」统一 388），
          * 三张卡（行程 / 车况 / 续航）在右缘形成一条对齐的竖列。
          */
         const val CAR_STATUS_CARD_W = 388f
 
-        /** 车况卡高（第167轮快照版：388×450）。 */
+        /** 车况卡高（快照版：388×450）。 */
         const val CAR_STATUS_CARD_H = 380f
 
         /**
-         * 车况卡上沿（第167轮快照版）。
+         * 车况卡上沿（快照版）。
          *
          * 设计规范给的 460 是按「底部卡行在 960」估的；实测底部卡行上沿
          * `LYRIC_BOTTOM_CARD_TOP = 764`，460+450 = 910 会**压下 146px**。
@@ -6031,7 +6031,7 @@ class ScenePage(context: Context) : View(context) {
         /** 车况卡内边距。 */
         const val CAR_STATUS_PAD = 12f
 
-        /** 车况卡里车模的显示宽（第四十九轮「浮屿」从 100 收到 88，给左右两列文字留位置）。 */
+        /** 车况卡里车模的显示宽（「浮屿」从 100 收到 88，给左右两列文字留位置）。 */
         const val CAR_STATUS_MODEL_W = 88f
 
         /** 车况卡里车模的显示高（设计空间 240 高 × 0.3667）。 */
@@ -6057,24 +6057,24 @@ class ScenePage(context: Context) : View(context) {
         const val CAR_STATUS_TRUNK_ITEM = 4
 
         /** 车窗面板的点击命中键（与 `CarStatus.WINDOW_LABELS` 同序）。 */
-        /** 车况卡整卡命中键（第166轮 C 版：点整张卡开「车辆状态」面板）。 */
+        /** 车况卡整卡命中键（C 版：点整张卡开「车辆状态」面板）。 */
         const val CAR_STATUS_CARD_HIT_KEY = "carStatusCard"
 
-        /** 音乐卡**收藏心形**的命中键（第207轮新增，第208轮挪到播放键左侧）。 */
+        /** 音乐卡**收藏心形**的命中键（挪到播放键左侧）。 */
         const val FAVORITE_HIT_KEY = "favorite"
 
         /** 音乐卡**播放键**的命中键。 */
         const val PLAY_HIT_KEY = "play"
 
-        /** 第178轮：01 的俯视横置图区 356×246，水平居中、比原 3/4 区略偏上。 */
+        /** 01 的俯视横置图区 356×246，水平居中、比原 3/4 区略偏上。 */
         const val CAR_STATUS_CAR_X = 16f
-        /** 第181轮选型 A：俯视车模整体下移量（设计 px，卡内坐标）。 */
+        /** 选型 A：俯视车模整体下移量（设计 px，卡内坐标）。 */
         const val CAR_TOP_SHIFT_Y = 6f
 
-        /** 第181轮选型 A：俯视车模相对原图区的缩放（92%，保持宽高比）。 */
+        /** 选型 A：俯视车模相对原图区的缩放（92%，保持宽高比）。 */
         const val CAR_TOP_SCALE = 0.97f
 
-        /** 第182轮：竖放车模图区（设计 px）——宽 246、高 300，水平居中。 */
+        /** 竖放车模图区（设计 px）——宽 246、高 300，水平居中。 */
         const val CAR_TOP_BOX_W = 250f
         const val CAR_TOP_BOX_H = 312f
         const val CAR_TOP_BOX_TOP = 30f
@@ -6085,23 +6085,23 @@ class ScenePage(context: Context) : View(context) {
         const val CAR_STATUS_CAR_H = 246f
 
         /**
-         * 第181轮选型 A：俯视模式下胎压胶囊**内缘离车体边界**的目标距离（设计 px）。
+         * 选型 A：俯视模式下胎压胶囊**内缘离车体边界**的目标距离（设计 px）。
          *
          * 起点仍是「图区四角 + 本值」，但若离车体不足 6px 会自动再往外让到 6px
          * （见 `drawTirePills`），所以换车型/门态也不会压到车。
          */
         const val CAR_TIRE_INSET = 14f
 
-        /** 第184轮：后轮两颗胶囊贴卡边的外边距（设计 px）。 */
+        /** 后轮两颗胶囊贴卡边的外边距（设计 px）。 */
         const val CAR_TIRE_EDGE_MARGIN = 14f
 
-        /** 第185轮：胎压胶囊与「关车态车体框」固定留缝（设计 px）。 */
+        /** 胎压胶囊与「关车态车体框」固定留缝（设计 px）。 */
         const val CAR_TIRE_GAP = 24f
 
-        /** 第184轮：后轮两颗胶囊中心 y（卡内设计 px，底边离状态文字顶边 6px）。 */
+        /** 后轮两颗胶囊中心 y（卡内设计 px，底边离状态文字顶边 6px）。 */
         const val CAR_TIRE_REAR_Y = 310f
 
-        // -------------------------------------------------- 胎压胶囊（第180轮：字号 ×2；第189轮：再放大）
+        // 胎压胶囊（字号 ×2；再放大）
         //
         // 原来胶囊是 30×23，数值 11px、单位「bar」7px —— 远看就是一排小点，
         // 真机反馈要求「放大到 2 倍」。几何跟着字号一起放大（宽高都 ×2 附近），
@@ -6111,33 +6111,33 @@ class ScenePage(context: Context) : View(context) {
         // （中心 = inset + 胶囊半径），所以放大后胶囊右边会多吃进车模一点，
         // 这是「字号 ×2」必然的代价 —— 位置参数保持不变，视觉上仍是贴角。
         //
-        // 第189轮：卡片自带文字（标题/详情/状态行）整体翻倍之后，
+        // 卡片自带文字（标题/详情/状态行）整体翻倍之后，
         // 胎压数字还是 22px 就显得**不成比例**（用户：「折中：胎压数字 22→32」）。
         // 胶囊几何跟着放大到 72×62：数值 32px、单位 20px。
         // 数字宽度要放得下：「2.4」三个字符约 54px，胶囊 72px 够。
 
-        /** 胎压胶囊宽（第189轮：52 → 72）。 */
+        /** 胎压胶囊宽（52 → 72）。 */
         const val TIRE_PILL_W = 72f
 
-        /** 胎压胶囊高（第189轮：46 → 62）。 */
+        /** 胎压胶囊高（46 → 62）。 */
         const val TIRE_PILL_H = 62f
 
-        /** 胎压胶囊圆角（第189轮：17 → 22，约为胶囊高的一半）。 */
+        /** 胎压胶囊圆角（17 → 22，约为胶囊高的一半）。 */
         const val TIRE_PILL_RADIUS = 22f
 
-        /** 胎压数值字号（第180轮 11 → 22；第189轮 22 → 32）。 */
+        /** 胎压数值字号（11 → 22；22 → 32）。 */
         const val TIRE_PILL_VALUE_SP = 32f
 
-        /** 胎压单位「bar」字号（第180轮 7 → 14；第189轮 14 → 20）。 */
+        /** 胎压单位「bar」字号（7 → 14；14 → 20）。 */
         const val TIRE_PILL_UNIT_SP = 20f
 
-        /** 数值基线（相对胶囊上沿；第189轮：24 → 31）。 */
+        /** 数值基线（相对胶囊上沿；24 → 31）。 */
         const val TIRE_PILL_VALUE_BASELINE = 31f
 
-        /** 单位基线（相对胶囊上沿；第189轮：39 → 54）。 */
+        /** 单位基线（相对胶囊上沿；39 → 54）。 */
         const val TIRE_PILL_UNIT_BASELINE = 54f
 
-        /** 老视角（hero/card）胎压胶囊位置，卡片相对坐标（fl/fr/rl/rr），沿用第177轮手调值。 */
+        /** 老视角（hero/card）胎压胶囊位置，卡片相对坐标（fl/fr/rl/rr），沿用手调值。 */
         val CAR_TIRE_LEGACY_X = floatArrayOf(0.435f, 0.156f, 0.845f, 0.541f)
         val CAR_TIRE_LEGACY_Y = floatArrayOf(0.735f, 0.371f, 0.590f, 0.193f)
 
@@ -6145,11 +6145,11 @@ class ScenePage(context: Context) : View(context) {
         const val CAR_STATUS_CAR_TOP_LEGACY = 40f
         const val CAR_STATUS_CAR_H_LEGACY = 292f
 
-        // ── 第243轮（设计板 Main.png 车况卡特写实测）──────────────
+        // ── ──────────────
         // 卡 1488..1876 / 380..760；车模 1600..1700（卡内 112..212）、440..660（卡内 64..284）；
         // 「全车已关」在卡内 x≈232；四轮胎压一行贴在卡底（标签 680、数值 700..730）。
         //
-        // 第244轮（用户反馈）：车模改**水平居中**，四轮胎压**贴到各自车轮旁边**，
+        // （用户反馈）：车模改**水平居中**，四轮胎压**贴到各自车轮旁边**，
         // 「全车已关」挪到**卡片下部居中**。CAR_STATUS_CAR_BOX_X / CAR_STATUS_TEXT_X
         // 随之作废（不再按卡左内边定位），常量保留供历史对照。
         /** 车模图区：上沿 / 宽 / 高（图按资产宽高比在框内居中；x 由卡片中心算）。 */
@@ -6168,7 +6168,7 @@ class ScenePage(context: Context) : View(context) {
         const val CAR_STATUS_BOTTOM_TEXT_FROM_BOTTOM = 22f
 
         /**
-         * 车模左右为胎压胶囊预留的沟槽宽度（第176轮）：胎压不再压车身、也不画引线，
+         * 车模左右为胎压胶囊预留的沟槽宽度：胎压不再压车身、也不画引线，
          * 胶囊放进这两条沟槽里（左侧前/后、右侧前/后），靠纵向位置与轮子对应。
          */
         const val CAR_STATUS_TIRE_GUTTER = 32f
@@ -6176,27 +6176,27 @@ class ScenePage(context: Context) : View(context) {
         /** 状态文字基线（相对卡顶，第一行）。 */
         const val CAR_STATUS_STATUS_Y = 352f
 
-        // -------------------------------------------------- 车况卡字号（第189轮：×2）
+        // 车况卡字号（×2）
         //
         // 用户反馈：「车况卡所有字体再放大一倍」。
         //
         // 这里只放大**卡片自带的三处文字**（标题 / 详情入口 / 状态行）：
-        // 胎压胶囊里的数值（22px）和单位（14px）**不动** —— 它们在第180轮
+        // 胎压胶囊里的数值（22px）和单位（14px）**不动** —— 它们在
         // 已经从 11/7 整翻过一倍，再翻一倍的话胶囊得撑到 104×92，
         // 388 宽的卡里四颗大胶囊会把车模挤没，得不偿失。
         //
         // 放大后的层级：状态行 26 = 标题 26 > 详情入口 24 > 胎压数值 22 > 单位 14。
 
-        /** 车况卡标题（「车况」）字号（第189轮：13 → 26）。 */
+        /** 车况卡标题（「车况」）字号（13 → 26）。 */
         const val CAR_STATUS_TITLE_SP = 20f
 
         /** 车况卡标题基线相对「卡顶 + [CAR_STATUS_TITLE_TOP]」的偏移（= 字号本身）。 */
         const val CAR_STATUS_TITLE_TOP = 10f
 
-        /** 车况卡「详情 ›」字号（第189轮：12 → 24，比标题小一档）。 */
+        /** 车况卡「详情 ›」字号（12 → 24，比标题小一档）。 */
         const val CAR_STATUS_LINK_SP = 16f
 
-        /** 车况卡状态行字号（第189轮：13 → 26）。 */
+        /** 车况卡状态行字号（13 → 26）。 */
         const val CAR_STATUS_STATUS_SP = 26f
 
         /** 车况卡右侧状态文字字号（画板 `✓ 全车已关` 约 20px）。 */
@@ -6205,7 +6205,7 @@ class ScenePage(context: Context) : View(context) {
         /** 底部四轮胎压的标签顺序（画板：左前/右前/左后/右后）。 */
         val CAR_TIRE_LABELS = arrayOf("左前", "右前", "左后", "右后")
 
-        // -------------------------------------------------- 底部卡片字号（第189轮）
+        // 底部卡片字号
         //
         // 用户反馈：「行程卡的字号也整体调大一点，现在太小了」。
         //
@@ -6250,7 +6250,7 @@ class ScenePage(context: Context) : View(context) {
         /** 第二行单元格顶（相对卡顶，底部留出 ~18px 余白）。 */
         const val TRIP_CELL_TOP_2 = 93f
 
-        /** 行程/车门车窗卡的列位置（第244轮按画板实测）：左列距卡左、右列起点占比。 */
+        /** 行程/车门车窗卡的列位置（按画板实测）：左列距卡左、右列起点占比。 */
         const val TRIP_COL_LEFT = 14f
         const val TRIP_COL_SPLIT = 0.518f
 
@@ -6260,7 +6260,7 @@ class ScenePage(context: Context) : View(context) {
         /**
          * 车窗打开 = 黄色（用户指定）。
          *
-         * 第180轮：颜色搬到 `Palette.windowOpen`（日夜两套），
+         * 颜色搬到 `Palette.windowOpen`（日夜两套），
          * 这里只留个说明，不再有第二个颜色来源。
          */
 
@@ -6301,13 +6301,13 @@ class ScenePage(context: Context) : View(context) {
         /** 图例里标签与状态文字的间距（所有标签都是 3 个汉字，间距可以定死）。 */
         const val CAR_STATUS_STATE_OFFSET = 50f
 
-        /** 车况图例字号（设计 px）—— 设计板 是 21px。 */
+        /** 车况图例字号（设计 px）—— 是 21px。 */
         const val CAR_STATUS_LEGEND_SIZE = 21f
 
-        /** 车况图例「标签 ↔ 状态」间距（设计 px）—— 设计板是 22px。 */
+        /** 车况图例「标签 ↔ 状态」间距（设计 px）—— 是 22px。 */
         const val CAR_STATUS_LEGEND_GAP = 22f
 
-        /** 车况图例两列离卡沿的距离（设计 px）—— 设计板是 24px。 */
+        /** 车况图例两列离卡沿的距离（设计 px）—— 是 24px。 */
         const val CAR_STATUS_LEGEND_INSET = 24f
 
         /**
@@ -6326,7 +6326,7 @@ class ScenePage(context: Context) : View(context) {
         // -------------------------------------------------- 俯视车模配色
 
         /**
-         * 车模配色（第四轮重做）。
+         * 车模配色（重做）。
          *
          * 用的是「银色车身 + 深色玻璃」
          * 车身横向渐变 `#9AB8D8 → #E6ECF4 → #9AB8D8`，玻璃 `#1A2536`，描边白 9%。
@@ -6344,13 +6344,13 @@ class ScenePage(context: Context) : View(context) {
          * | `CarColors.night.tire` | `#0F141F` | 轮胎 |
          * | `CarColors.night.headLight` | `#D9E7FF` 90% | 前灯 |
          * | `CarColors.night.tailLight` | `#FF7A7A` 90% | 尾灯 |
-         * | `CarColors.day.*` | 车漆 `#8C97B0` / 玻璃 `#C9D2E4` / 轮胎 `#2A2F3A` | **日间一套**（设计板 `s01-home-day`） |
+         * | `CarColors.day.*` | 车漆 `#8C97B0` / 玻璃 `#C9D2E4` / 轮胎 `#2A2F3A` | **日间一套** |
          */
         // 车模颜色不再写死在这里 —— 夜/日两套见 `core/CarColors.kt`
-        // （第五十一轮：日间白底上摆一辆夜里的深蓝车，是明显的日间 bug）。
+        // （日间白底上摆一辆夜里的深蓝车，是明显的日间 bug）。
 
         /**
-         * 胎压单位（第三十七轮）。
+         * 胎压单位。
          *
          * 真机 TPMS 报的是 **kPa**（诊断包：`240.00,227.50,237.50,235.00`），
          * 在 unit=0 时也返回 `kPa`。
@@ -6358,7 +6358,7 @@ class ScenePage(context: Context) : View(context) {
         const val TIRE_UNIT = "kPa"
 
         /**
-         * 胎压数值字号：默认 28、范围 10..48（第155轮）。
+         * 胎压数值字号：默认 28、范围 10..48。
          *
          * 默认值跟「实现之前渲染里写死的那个值」一致 ——
          * 接上开关不能让没动过设置的用户看到画面变化。
@@ -6368,14 +6368,14 @@ class ScenePage(context: Context) : View(context) {
         const val TPMS_VALUE_SP_MIN = 10
         const val TPMS_VALUE_SP_MAX = 48
 
-        /** 快捷入口卡左边距（设计板：图标底板从卡内 24 开始）。 */
+        /** 快捷入口卡左边距。 */
         const val QUICK_PAD = 24f
 
         /**
          * 续航卡（底部卡片行里那张，id = `car`）在固定档位下的自然宽度
          * （自适应时由 `CardLayout.widths` 吃掉行尾剩余宽度）。
          *
-         * 第111轮：原来这个常量叫 `CAR_PRESET_W`、注释还写着「车况卡」——
+         * 原来这个常量叫 `CAR_PRESET_W`、注释还写着「车况卡」——
          * 但它管的是画「续航」的那张卡（`drawRangeCard`）。
          * 名字跟着显示名一起改掉，免得下次又被当成车况卡。
          */
@@ -6385,7 +6385,7 @@ class ScenePage(context: Context) : View(context) {
         const val TRIP_BOTTOM_CARD_W = 440f
         const val STATUS_BOTTOM_CARD_W = 380f
 
-        /** 快捷入口卡宽（第五十轮对齐设计板 s01：与通用音乐 / 快捷车控同宽 338）。 */
+        /** 快捷入口卡宽。 */
         const val QUICK_CARD_W = 338f
 
         /** 媒体卡基准宽：与车门车窗（380）/ 车况卡（388）同档，小/中/大（312/380/475）紧凑均衡、无多余留白。 */
@@ -6411,7 +6411,7 @@ class ScenePage(context: Context) : View(context) {
         /** 座位位之间的间隙。 */
         const val CLIMATE_SEAT_GAP = 8f
 
-        /** 空调快捷卡宽 = padding 15*2 + 100*3 + 4*2 = 338（第四十九轮「浮屿」统一宽度）。 */
+        /** 空调快捷卡宽 = padding 15*2 + 100*3 + 4*2 = 338（「浮屿」统一宽度）。 */
         const val CLIMATE_CARD_W = 420f
 
         /** 胎压卡宽。 */
@@ -6426,10 +6426,10 @@ class ScenePage(context: Context) : View(context) {
         /** 长按拖拽排序的触发时长（系统长按默认 500ms）。 */
         const val LONG_PRESS_MS = 300L
 
-        /** 快捷入口内容组的顶部偏移（第五十轮对齐设计板：标题 27 之后，图标底板从 42 开始）。 */
+        /** 快捷入口内容组的顶部偏移。 */
         const val QUICK_CONTENT_TOP = 42f
 
-        /** 快捷入口图标底板边长（设计板 `.appicon` 68×68 圆角 18）。 */
+        /** 快捷入口图标底板边长。 */
         const val QUICK_SLOT_W = 68f
 
         /** 快捷入口图标底板之间的间隙（底板 68 + 间隙 8 = 步进 76）。 */
@@ -6441,13 +6441,13 @@ class ScenePage(context: Context) : View(context) {
         /** 媒体卡文字列顶部偏移（`gravity="center_vertical"` 居中）。 */
         const val MUSIC_CONTENT_TOP = 22f
 
-        /** 空调位内容顶部偏移（第五十轮：标题行之下，槽位高 104，内容 8~96）。 */
+        /** 空调位内容顶部偏移（标题行之下，槽位高 104，内容 8~96）。 */
         const val SEAT_CONTENT_TOP = 10f
 
         /**
          * 快捷车控 chip 里图标的顶边（距 chip 顶）。
          *
-         * 第244轮：用户反馈「快捷操作按钮大小与卡片不匹配、留白过多」——
+         * 用户反馈「快捷操作按钮大小与卡片不匹配、留白过多」——
          * 原来 chip 112×70 摆在卡顶 30、下面空 50px。现在 chip 高 100、卡内上下各留 ~26，
          * 图标与文案随之放大并整体下移，chip 与卡片的比例接近画板那种「几乎撑满」。
          */

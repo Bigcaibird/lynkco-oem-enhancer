@@ -5,7 +5,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * 壁纸亮度 → 浮层墨色（第222轮）。
+ * 壁纸亮度 → 浮层墨色。
  *
  * ## 为什么需要它
  *
@@ -19,13 +19,13 @@ import kotlin.math.pow
  * ## 这一轮怎么解
  *
  * **不加描边、不加底衬** ——
- * 第215/216轮试过那两条路，效果达标但用户反馈「改得有点丑」，第217轮已**全部回退**。
+ * 第215/216轮试过那两条路，效果达标但用户反馈「改得有点丑」，已**全部回退**。
  * 这一轮换一条路：**按壁纸实际亮度换一套浮层墨色**。
  *
  * - 壁纸暗 → 用「浅字」（夜间那套文字色）；
  * - 壁纸亮 → 用「深字」（日间那套文字色）。
  *
- * ## 第223轮：胶囊底板也跟着走
+ * ## 胶囊底板也跟着走
  *
  * 用户反馈：「状态栏白色的胶囊在黑色的壁纸上有点丑」。
  * 胶囊**有底板**，它压不压得住不是看文字对比度，而是看**底板本身**跟壁纸上合不合。
@@ -61,9 +61,9 @@ object WallpaperContrast {
      * @param faint 三级文字（弱态图标 / 远端歌词）
      * @param accent 强调色（裸着的连接图标等）
      * @param accentLight 强调色的提亮档（热点图标用它）
-     * @param surface **胶囊底板**（第223轮）：状态栏那几个圆角底板
-     * @param surfaceStrong 胶囊上的次级面（第223轮）：未选中的翻页圆点
-     * @param stroke **胶囊描边**（第223轮）
+     * @param surface **胶囊底板**：状态栏那几个圆角底板
+     * @param surfaceStrong 胶囊上的次级面：未选中的翻页圆点
+     * @param stroke **胶囊描边**
      */
     data class Ink(
         val text: Int,
@@ -71,7 +71,7 @@ object WallpaperContrast {
         val faint: Int,
         val accent: Int,
         val accentLight: Int,
-        // —— 第223轮：胶囊（状态栏那几个圆角底板）的面 ——
+        // 胶囊（状态栏那几个圆角底板）的面 ——
         // 它们必须跟着墨色**成套**切换：
         // 底板换成深色而文字还留在日间那套深字，就会出现「深底深字」。
         val surface: Int,
@@ -91,7 +91,7 @@ object WallpaperContrast {
         faint = Palettes.night.textFaint,
         accent = Palettes.night.accent,
         accentLight = Palettes.night.accentLight,
-        // 第223轮：胶囊底板 = 夜间那套（`surfaceSoft` 就是 chip / 内嵌块的面），
+        // 胶囊底板 = 夜间那套（`surfaceSoft` 就是 chip / 内嵌块的面），
         // 描边 = 夜间那套 `stroke`。跟 [Skin.CHIP_FILL] / [Skin.CHIP_STROKE] 逐字相同。
         surface = Palettes.night.surfaceSoft,
         surfaceStrong = Palettes.night.surfaceStrong,
@@ -105,7 +105,7 @@ object WallpaperContrast {
         faint = Palettes.day.textFaint,
         accent = Palettes.day.accent,
         accentLight = Palettes.day.accentLight,
-        // 第223轮：胶囊底板 = 日间那套（浅底 `#F2F5F9`），描边 = `#D5DBE5`。
+        // 胶囊底板 = 日间那套（浅底 `#F2F5F9`），描边 = `#D5DBE5`。
         surface = Palettes.day.surfaceSoft,
         surfaceStrong = Palettes.day.surfaceStrong,
         stroke = Palettes.day.stroke,
@@ -174,7 +174,7 @@ object WallpaperContrast {
     }
 
     /**
-     * 按**亮度分布**选墨色（第231轮；视频壁纸用）。
+     * 按**亮度分布**选墨色（；视频壁纸用）。
      *
      * ## 为什么视频要单独一套
      *

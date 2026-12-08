@@ -20,13 +20,13 @@ import com.cardesk.launcher.ui.anim.Motion
 import com.cardesk.launcher.ui.anim.MotionSpec
 
 /**
- * 第230轮：**应用内图片选择器**（不依赖系统相册）。
+ * **应用内图片选择器**（不依赖系统相册）。
  *
  * ## 为什么要有这个
  *
  * 用户反馈：真车上点「导入壁纸」只弹一句「没有可用的图片选择器」。
  * 车机上没有相册 / DocumentsUI 接管 `ACTION_OPEN_DOCUMENT`，
- * 和视频壁纸第218轮遇到的是同一堵墙（视频那边第219轮已用 [VideoPickerOverlay] 兜住）。
+ * 和视频壁纸遇到的是同一堵墙（视频那边已用 [VideoPickerOverlay] 兜住）。
  *
  * ⇒ 图片照同一套做：自己列 `Pictures` / `DCIM` / `Download` / `Download/CarDesk`
  * 里的图片，带缩略图让用户点。

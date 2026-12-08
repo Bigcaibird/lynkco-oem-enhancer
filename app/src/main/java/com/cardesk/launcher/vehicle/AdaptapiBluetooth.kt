@@ -229,7 +229,7 @@ object AdaptapiBluetooth {
     /**
      * 读当前连接态（**同步跨进程读取**，只放采样线程用）。
      *
-     * ## 读取路径（第三百三十五轮实测修正）
+     * ## 读取路径（实测修正）
      *
      * 实测在 5572 上打出 `BtExtensionImpl` 的方法清单，只有：
      * `getConnectedPhoneNumber()` / `getPbapExtension()` —— **没有** `isConnected()`。
@@ -256,7 +256,7 @@ object AdaptapiBluetooth {
 
         // ① PBAP 扩展（不同固件可能把「手机连没连」放在这层）。
         val pbapObj = pbapExtension()
-        // 第三百三十六轮：第一次读时把各候选方法的真实读数打出来（只打一次）。
+        // 第一次读时把各候选方法的真实读数打出来（只打一次）。
         dumpEvidenceOnce(pbapObj, extension)
         pbapObj?.let { pbap ->
             callBoolean(pbap, "isConnected")?.let {
@@ -293,7 +293,7 @@ object AdaptapiBluetooth {
             }
         }
 
-        // 第三百三十五轮：两条都不通时，把 PBAP / BT 扩展上**实际有哪些方法**打出来 ——
+        // 两条都不通时，把 PBAP / BT 扩展上**实际有哪些方法**打出来 ——
         // 厂商各固件的方法名/参数都可能不同，盲试容易全军覆没。
         dumpMethods(pbapObj ?: extension ?: return null, "pbap")
         return null
@@ -422,7 +422,7 @@ object AdaptapiBluetooth {
     private var evidenceDumped = false
 
     /**
-     * 把各候选方法的**真实读数**一次性打出来（第三百三十六轮）。
+     * 把各候选方法的**真实读数**一次性打出来。
      *
      * ## 为什么要有这个
      *

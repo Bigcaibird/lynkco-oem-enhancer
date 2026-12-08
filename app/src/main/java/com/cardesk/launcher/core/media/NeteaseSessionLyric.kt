@@ -1,11 +1,11 @@
 package com.cardesk.launcher.core.media
 
 /**
- * 网易云音乐车机版（`com.netease.cloudmusic.iot`）的**歌词协议**（第127轮）。
+ * 网易云音乐车机版（`com.netease.cloudmusic.iot`）的**歌词协议**。
  *
  * ## 背景：网易云的歌词有**两条**通道，我们以前**一条都没接**
  *
- * 第127轮在模拟器（Android 10 / arm64）上装了真的网易云车机版
+ * 在模拟器（Android 10 / arm64）上装了真的网易云车机版
  * **6.2.81（versionCode 6002081）**，`jadx` 反编译 `com/netease/cloudmusic/` 得到：
  *
  * ### ① metadata 通道（默认走这条）

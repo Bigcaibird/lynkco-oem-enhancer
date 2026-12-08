@@ -10,7 +10,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 把承载应用的 task **搬到**我们的 VirtualDisplay 上（第141轮，Android 侧）。
+ * 把承载应用的 task **搬到**我们的 VirtualDisplay 上（Android 侧）。
  *
  * ## 这件事的定位
  *
@@ -22,7 +22,7 @@ import com.cardesk.launcher.core.log.Logx
  * - 承载应用的 task **已经在**我们的虚拟屏上 → **什么都不做**；
  * - **不在** → 搬到我们的虚拟屏上。
  *
- * 为什么要补这一脚（第140轮实测取证）：
+ * 为什么要补这一脚（实测取证）：
  *
  * | 环境 | 启动后 task 落在哪 | 画中画 |
  * |---|---|---|
@@ -41,7 +41,7 @@ import com.cardesk.launcher.core.log.Logx
  * 已经在 → 直接返回，**一次 AMS 调用都不发**。
  * 车机上这就是常态 → 行为完全不变。
  *
- * 只有「不在」才搬，而「不在」在车机上恰恰就是**第139轮那个故障**
+ * 只有「不在」才搬，而「不在」在车机上恰恰就是**那个故障**
  * （画中画变成全屏）—— 搬回来正是我们想要的结果。
  *
  * ## 平台差异
@@ -59,7 +59,7 @@ object HostTaskMigration {
     /** 最多看多少个任务（`getRunningTasks` 的上限）。 */
     private const val MAX_TASKS = 80
 
-    /** 第225轮：守护窗口里最多「搬回」几次（防应用反复抢屏时无限搬）。 */
+    /** 守护窗口里最多「搬回」几次（防应用反复抢屏时无限搬）。 */
     private const val VERIFY_MAX_MOVES = 3
 
     /** 宿主 onPause 后的快速复查时间点（ms）：赶在冷启动跳板 Activity 出窗前拦截。 */
@@ -156,10 +156,10 @@ object HostTaskMigration {
      */
     fun isMigrating(pkg: String): Boolean = synchronized(inFlight) { inFlight.contains(pkg) }
 
-    // ---------------------------------------------------------------- 宽度证据（第321轮）
+    // 宽度证据
 
     /**
-     * 第321轮：给 `ActivityEmbed.hostTaskInfo` 补的**第二套证据** —— 只看宽度。
+     * 给 `ActivityEmbed.hostTaskInfo` 补的**第二套证据** —— 只看宽度。
      *
      * ## 为什么需要
      *
@@ -256,7 +256,7 @@ object HostTaskMigration {
     }
 
     /**
-     * 第 225 轮：**搬稳之后继续守一会儿**。
+     * **搬稳之后继续守一会儿**。
      *
      * 承载应用（实测是高德）进来之后自己还会再起一个活动，那个活动**不带
      * `launchDisplayId`**，AOSP 9 会把它放到默认显示器上 —— task 又跑回主屏，
@@ -277,7 +277,7 @@ object HostTaskMigration {
         reason: String,
         moves: Int = 0,
     ) {
-        // 第225轮：应用自己反复把活动拉到主屏时，别无限搬下去。
+        // 应用自己反复把活动拉到主屏时，别无限搬下去。
         if (moves > VERIFY_MAX_MOVES) {
             finish(pkg, moved = false, reason = "承载应用反复把自己的活动拉到主屏，停止搬移（$reason）")
             return
@@ -363,7 +363,7 @@ object HostTaskMigration {
          *
          * 这跟「已在我们的屏上」是**两回事**：
          * 前者 = 判据不可用（读不到隐藏字段），后者 = 确确实实在上面。
-         * 混为一谈会让排障时把「读不到」当成「正常」（第141轮踩过）。
+         * 混为一谈会让排障时把「读不到」当成「正常」（踩过）。
          */
         UNKNOWN_DISPLAY,
     }
@@ -395,7 +395,7 @@ object HostTaskMigration {
                 screenHeightDp = readConfigDp(t, "screenHeightDp"),
             )
         }
-        // 第225轮：**先找「跑到别的屏上」的那个 task**。
+        // **先找「跑到别的屏上」的那个 task**。
         //
         // 承载应用（实测高德）进来之后自己会再起一个活动、建一个**新 task**；
         // 那个 task 不带 `launchDisplayId`，会被 AMS 放到默认显示器上（全屏抢屏）。
@@ -478,7 +478,7 @@ object HostTaskMigration {
      *
      * `RunningTaskInfo.configuration` 是**公开字段**（AOSP 9 就有），
      * 它记的是**任务所在那块屏**的配置 → API 28 上判断「task 在哪块屏」
-     * 就靠它（第141轮实测：`RunningTaskInfo` 里**没有** `displayId`）。
+     * 就靠它（实测：`RunningTaskInfo` 里**没有** `displayId`）。
      */
     private fun readConfigDp(task: Any, name: String): Int? = runCatching {
         val cfg = task.javaClass.getField("configuration").get(task)
@@ -517,7 +517,7 @@ object HostTaskMigration {
      * 运行时这个 task 类**真实**的公开字段名（诊断用）。
      *
      * 为什么需要它：`RunningTaskInfo` 的字段集**按版本不同**
-     * —— AOSP 9 里**没有** `displayId`（第141轮在设备上数过字段），
+     * AOSP 9 里**没有** `displayId`（在设备上数过字段），
      * AOSP 10 才加的。想知道「这个平台上到底能读到什么」，
      * 最快的办法就是把真实字段名打出来，而不是照着某个版本的源码猜。
      */

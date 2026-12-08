@@ -19,7 +19,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 冷启动占位页（第九十三轮；第二百五十六轮按画板 `b01-boot-day` / `b02-boot-night` 重做日/夜双版）。
+ * 冷启动占位页（；按画板 `b01-boot-day` / `b02-boot-night` 重做日/夜双版）。
  *
  * ## 为什么要有
  *
@@ -32,7 +32,7 @@ import com.cardesk.launcher.core.log.Logx
  * 它不读车控、不联网、不建页面，`onDraw` 只画背景 + 圆环 + 品牌字 + 一句状态，
  * **第一帧毫秒级就能出来**。真正的桌面在它背后构建，画好后再淡出它。
  *
- * ## 第二百五十六轮：日/夜双版（画板 `b01`/`b02`）
+ * ## 日/夜双版（画板 `b01`/`b02`）
  *
  * | 元素 | 画板值（1920×1080 设计坐标，运行时按高度等比缩放） |
  * |---|---|
@@ -310,7 +310,7 @@ class LaunchSplashView(context: Context) : View(context) {
      * 进度条光带用的**强调色**。
      *
      * 注意别用圆环那套渐变 —— 画板里光带是 `var(--accent)`（日 #00A9A0 / 夜 #16C2B2），
-     * 弧才是青→蓝渐变。第 256 轮验收就是在这里取了 `ARC_TO`，日间峰值偏成 (119,205,244)。
+     * 弧才是青→蓝渐变。就是在这里取了 `ARC_TO`，日间峰值偏成 (119,205,244)。
      */
     private fun accent(): Int = if (night) NIGHT_BAR_SWEEP else DAY_BAR_SWEEP
 

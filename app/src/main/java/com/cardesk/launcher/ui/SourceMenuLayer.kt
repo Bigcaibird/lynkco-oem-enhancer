@@ -22,7 +22,7 @@ import com.cardesk.launcher.ui.anim.Motion
 import com.cardesk.launcher.ui.anim.MotionSpec
 
 /**
- * 媒体来源切换菜单（设计板 `11-media-day` / `n05-media-night`）。
+ * 媒体来源切换菜单。
  *
  * ## 版式（画板实测，1920×1080）
  *
@@ -56,7 +56,7 @@ class SourceMenuLayer(context: Context, private val pal: Palette) : FrameLayout(
     }
 
     /**
-     * 弹层定位方式（第244轮，用户反馈）。
+     * 弹层定位方式（用户反馈）。
      *
      * - [FIXED]：画板 11 的固定左上角（44,73）—— 用于没有明确载体的场合；
      * - [ABOVE]：**贴在锚点（媒体卡）上方** —— 首页音乐卡的来源弹层；
@@ -278,12 +278,12 @@ class SourceMenuLayer(context: Context, private val pal: Palette) : FrameLayout(
     }
 
     /**
-     * 摆位置（第244轮：支持三种定位）。
+     * 摆位置（支持三种定位）。
      *
      * 位置一律通过 LayoutParams 的 `leftMargin/topMargin` 落地。
      * 这里**不能**再写 `panel.x = 0f`：`View.setX` 是**绝对坐标**
      * （`translationX = x - left`），会把 leftMargin 抵消成负数 ——
-     * 第 2 轮验收实测面板贴死屏幕左缘就是这个原因。
+     * 实测面板贴死屏幕左缘就是这个原因。
      */
     private fun placePanel() {
         panel.visibility = View.VISIBLE

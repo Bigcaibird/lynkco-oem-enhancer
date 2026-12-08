@@ -138,7 +138,7 @@ class AmapDesktopGuide(context: Context, private val listener: Listener) {
     private var lightCruiseAt = 0L
 
     /**
-     * 两条信号各自的读秒显示状态机（第八十六轮）。
+     * 两条信号各自的读秒显示状态机。
      *
      * 为什么不能直接拿「原始值 − 本机经过的秒数」显示 ——
      * 高德**不是每秒都刷**这个字段（真车上帧间隔约 2 秒），
@@ -389,7 +389,7 @@ class AmapDesktopGuide(context: Context, private val listener: Listener) {
             Logx.i(LogTags.NAV_UI, "高德导航状态", "state" to state)
         }
         if (state == STATE_NAVIGATING || state == STATE_SIMULATING) {
-            // 第 100 轮：导航标志由**引导帧内容**决定（见 handleGuide），
+            // 导航标志由**引导帧内容**决定（见 handleGuide），
             // 这里只顺手向高德要一次详细数据，避免 start 早期没有帧。
             requestGuideData()
         } else if (state == STATE_IDLE_1 || state == STATE_IDLE_2 || state == STATE_IDLE_3 || state == STATE_IDLE_4) {
@@ -509,7 +509,7 @@ class AmapDesktopGuide(context: Context, private val listener: Listener) {
             }
             return
         }
-        // 第 100 轮修正：**不再用 KEY_STATE 枚举猜导航/巡航**。
+        // 修正：**不再用 KEY_STATE 枚举猜导航/巡航**。
         // 本车高德版本导航时不会发 8/10（实测全是 13–16、40、50、51…），
         // 只靠 state 会把导航帧判成巡航帧，导致「导航时过一会儿变成巡航卡」。
         // 改用引导帧内容：只有导航帧才带路线级剩余里程 / 时间（ROUTE_REMAIN_*），

@@ -12,7 +12,7 @@ import com.cardesk.launcher.core.media.MediaKeyRoute
 import com.cardesk.launcher.core.media.MediaKeyRuntime
 
 /**
- * 第三百一十五轮：**方控按键广播接收端**。
+ * **方控按键广播接收端**。
  *
  * ## 为什么必须是广播接收器
  *
@@ -43,9 +43,9 @@ import com.cardesk.launcher.core.media.MediaKeyRuntime
  * | `MEDIA_BUTTON` 的 85 播放/暂停 | 前台一律吃掉：有可控制会话才下发切换，没有会话只吞掉、不拉起播放器 |
  * | `MEDIA_BUTTON` 的 126/127 | 同上（绝对播放/暂停语义） |
  *
- * 后三条是第 332 轮的行为：以前没有会话时放行，系统会回退给「最后一个媒体键接收者」
+ * 后三条是的行为：以前没有会话时放行，系统会回退给「最后一个媒体键接收者」
  * ——音乐 App，于是没在放歌时按一下旋钮就把音乐拉起来了（BUG-20261203-02）。
- * 第218轮的实现则会把媒体键短按一起吞掉，导致方控切歌失灵，这两点都要避免。
+ * 的实现则会把媒体键短按一起吞掉，导致方控切歌失灵，这两点都要避免。
  */
 class OemKeyReceiver(
     /** true = 动态注册的实例（进程内），false = 清单里的实例。 */
@@ -84,7 +84,7 @@ class OemKeyReceiver(
     /**
      * `MEDIA_BUTTON` 里的 85 / 126 / 127（旋钮按下 / 方控播放暂停）。
      *
-     * 第 332 轮起交给 [MediaKeyRuntime]：它与 Activity、桌面的 MediaSession 共用
+     * 交给 [MediaKeyRuntime]：它与 Activity、桌面的 MediaSession 共用
      * 同一套决策与去重 —— 有可控制会话才转给真实会话，没有会话就吞掉且**不拉起播放器**。
      * 这里只负责「解析 + 是否中止广播」。
      */

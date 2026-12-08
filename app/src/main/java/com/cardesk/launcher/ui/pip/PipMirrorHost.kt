@@ -15,7 +15,7 @@ import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.core.VirtualDisplayIdResolver
 
 /**
- * 画中画的「窗口内渲染」宿主（第226轮）。
+ * 画中画的「窗口内渲染」宿主。
  *
  * ## 它解决什么问题
  *
@@ -32,9 +32,9 @@ import com.cardesk.launcher.core.VirtualDisplayIdResolver
  * - 它是普通 View → `clipToOutline` 圆角成立、跟着页面一起隐藏（无残留）；
  * - 只有画中画那块（约 1287×867）需要 GPU 合成，视频仍然是硬件图层直通。
  *
- * ## 第228轮：把这条路补完整（真车逐条实测）
+ * ## 把这条路补完整（真车逐条实测）
  *
- * 第226轮只做了「画面」这一半，**触摸**和**虚拟屏显示信息**两件事没做，
+ * 只做了「画面」这一半，**触摸**和**虚拟屏显示信息**两件事没做，
  * 于是用户在车机上看到三个现象：
  *
  * 1. **画中画触控不了** ⇒ 本类新增 [forwardTouch]：
@@ -62,7 +62,7 @@ class PipMirrorHost(private val context: Context) {
         isOpaque = false
         // 视频壁纸那层在窗口之下，画中画要压在它上面 —— TextureView 天然就在窗口里，无需 z 序调整。
         //
-        // 第228轮：触摸要转发给承载应用 ⇒ 这个 View 必须**先拿到**事件
+        // 触摸要转发给承载应用 ⇒ 这个 View 必须**先拿到**事件
         // （`setOnTouchListener` 的前提是 `isClickable`）。
         isClickable = true
     }
@@ -79,7 +79,7 @@ class PipMirrorHost(private val context: Context) {
     private var released = false
 
     /**
-     * 第228轮：输入转发器（AOSP `ActivityView` 用的同一个）。
+     * 输入转发器（AOSP `ActivityView` 用的同一个）。
      *
      * `InputManager.getInstance().createInputForwarder(displayId)` 返回的
      * `IInputForwarder` 能把触摸事件**投到指定显示屏**上 ——
@@ -116,14 +116,14 @@ class PipMirrorHost(private val context: Context) {
             }
 
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                // 第227轮：**摘掉**虚拟屏的输出 surface（别让它往已销毁的纹理上画）。
+                // **摘掉**虚拟屏的输出 surface（别让它往已销毁的纹理上画）。
                 //
                 // 下一��� `onSurfaceTextureAvailable` 会把虚拟屏**重新指到新的纹理上**
                 // （见 [ensureDisplay]）—— 这条路是「画中画 ↔ 全屏」切换的关键：
                 // 进/出全屏时承载面会被 `removeView` + `addView` 搬一次家，
                 // `TextureView` 的 `SurfaceTexture` 因此被销毁重建。
                 //
-                // 第226轮那版在这里 `setSurface(null)` 之后**再也不接回去**
+                // 那版在这里 `setSurface(null)` 之后**再也不接回去**
                 // （`ensureDisplay` 一看虚拟屏已存在就 return）⇒
                 // 切一次全屏，承载画面就变成**全黑**。
                 runCatching { virtualDisplay?.javaClass?.getMethod("setSurface", Surface::class.java)?.invoke(virtualDisplay, null) }
@@ -133,7 +133,7 @@ class PipMirrorHost(private val context: Context) {
 
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
         }
-        // 第228轮：触摸转发（见类注释的「1」）。
+        // 触摸转发（见类注释的「1」）。
         view.setOnTouchListener { _, event -> forwardTouch(event) }
     }
 
@@ -156,7 +156,7 @@ class PipMirrorHost(private val context: Context) {
     }
 
     /**
-     * 拖动调比例期间的「预览」态（第229轮）。
+     * 拖动调比例期间的「预览」态。
      *
      * 拖分隔条时承载面每帧都在变尺寸，`TextureView` 的
      * `onSurfaceTextureSizeChanged` 也会每帧回调 —— 每帧 `VirtualDisplay.resize()`
@@ -195,7 +195,7 @@ class PipMirrorHost(private val context: Context) {
             pendingH = h
             return
         }
-        // 第228轮：**尺寸没变就别再 resize**。
+        // **尺寸没变就别再 resize**。
         //
         // 拖分隔条时每帧都会走到这里（承载面尺寸变了 → `PipSurface.syncVirtualDisplay`
         // 与 `onSurfaceTextureSizeChanged` 各调一次）⇒ 同一帧里 resize 两次。
@@ -245,13 +245,13 @@ class PipMirrorHost(private val context: Context) {
         textureSurface?.let { old -> if (old !== surface) runCatching { old.release() } }
         textureSurface = surface
 
-        // —— 第227轮：虚拟屏**已经建好**的情况 ——
+        // 虚拟屏**已经建好**的情况 ——
         //
         // 「画中画 ↔ 全屏」切换时，承载面会被 `removeView` + `addView` 搬一次家，
         // `TextureView` 的 `SurfaceTexture` 因此销毁重建 ⇒ 这里会**再进来一次**。
         //
-        // 第226轮那版在这里直接 `return` ⇒ 虚拟屏一直指着**已销毁**的旧 surface
-        // ⇒ 切一次全屏，承载画面就是**全黑**（第227轮实测发现）。
+        // 那版在这里直接 `return` ⇒ 虚拟屏一直指着**已销毁**的旧 surface
+        // ⇒ 切一次全屏，承载画面就是**全黑**（实测发现）。
         //
         // 修法：把虚拟屏**重新指到新的 surface 上**（`setSurface`），
         // 并同步尺寸；**不重建虚拟屏**（重建 = 承载应用 task 被推回主屏 = 老毛病）。
@@ -313,17 +313,17 @@ class PipMirrorHost(private val context: Context) {
             "display" to id,
             "size" to "${w}x$h",
         )
-        // 第228轮：**告诉 WM 别覆盖这块虚拟屏的显示信息**（AOSP `ActivityView` 同一句）。
+        // **告诉 WM 别覆盖这块虚拟屏的显示信息**（AOSP `ActivityView` 同一句）。
         // 少了它，承载应用拿到的显示配置和虚拟屏实际尺寸对不上 ⇒ 切全屏后右侧空一块。
         dontOverrideDisplayInfo(id)
-        // 第228轮：建输入转发器，触摸才能送到承载应用（见类注释的「1」）。
+        // 建输入转发器，触摸才能送到承载应用（见类注释的「1」）。
         createInputForwarder(id)
         launch(id)
         onReady?.invoke(id)
     }
 
     /**
-     * 第228轮：`wm.dontOverrideDisplayInfo(displayId)`。
+     * `wm.dontOverrideDisplayInfo(displayId)`。
      *
      * AOSP 9 `ActivityView.initVirtualDisplay()` 里紧跟着建屏就有这一句：
      * 「别用你的规则改这块虚拟屏的显示信息，按我给的来」。
@@ -349,7 +349,7 @@ class PipMirrorHost(private val context: Context) {
     /**
      * 拿 `IWindowManager`（系统窗口服务）。
      *
-     * ## 包名这件事（第228轮真车踩到的）
+     * ## 包名这件事（真车踩到的）
      *
      * `WindowManagerGlobal` 在 **Android 9 里搬了家**：
      *
@@ -394,7 +394,7 @@ class PipMirrorHost(private val context: Context) {
     }
 
     /**
-     * 第228轮：建输入转发器（触摸送进虚拟屏）。
+     * 建输入转发器（触摸送进虚拟屏）。
      *
      * AOSP 9 `ActivityView` 的做法：`InputManager.getInstance().createInputForwarder(displayId)`。
      *
@@ -415,7 +415,7 @@ class PipMirrorHost(private val context: Context) {
     }
 
     /**
-     * 第228轮：把画中画上的触摸**转发**给承载应用。
+     * 把画中画上的触摸**转发**给承载应用。
      *
      * 坐标：虚拟屏尺寸 == `TextureView` 尺寸（建屏时按它建、变化时同步 resize），
      * 所以是 1:1；万一不同步（切全屏的那一瞬间），按比例换算，
@@ -495,7 +495,7 @@ class PipMirrorHost(private val context: Context) {
     }
 
     /**
-     * 第228轮：把画中画这块区域登记成「触摸排除区」。
+     * 把画中画这块区域登记成「触摸排除区」。
      *
      * AOSP `ActivityView.updateLocation()` 做的同一件事：
      * 告诉 WM「这块矩形里的触摸别用来切焦点」，否则点画中画会把焦点切到虚拟屏里的应用。
@@ -509,7 +509,7 @@ class PipMirrorHost(private val context: Context) {
      * **第二个是 View 的 hashCode（不是 displayId）**。
      */
     private fun updateTapExcludeRegion(force: Boolean = false) {
-        // 第228轮：**节流**。
+        // **节流**。
         //
         // 拖分隔条时每帧都会走到这里 ⇒ 每帧一次「反射 + IPC 到 WMS」。
         // 真车实测单帧要 **9~25ms** ⇒ 直接把拖动打到 10~15fps。
@@ -626,7 +626,7 @@ class PipMirrorHost(private val context: Context) {
     /**
      * 找方法（**带缓存**）。
      *
-     * ## 为什么必须缓存（第228轮：拖动卡顿的元凶之一）
+     * ## 为什么必须缓存（拖动卡顿的元凶之一）
      *
      * `Class.getDeclaredMethods()` / `Class.getMethods()` **每次调用都会新建一个
      * `Method` 数组**（JDK 不缓存这层）⇒ 一个几十上百个方法的类，
@@ -685,7 +685,7 @@ class PipMirrorHost(private val context: Context) {
     }
 
     /**
-     * 第227轮：**重新**把承载应用起在我们的虚拟屏上（尺寸变了之后用）。
+     * **重新**把承载应用起在我们的虚拟屏上（尺寸变了之后用）。
      *
      * ## 为什么需要
      *
@@ -695,7 +695,7 @@ class PipMirrorHost(private val context: Context) {
      *
      * 旧路线（`ActivityView`）靠 `ActivityEmbed.startActivity` 重新发一次启动解决。
      * 但**镜像路线**的承载面是 `TextureView`，它**没有** `startActivity` 方法 ⇒
-     * 第226轮那版走 `ActivityEmbed.startActivity` 只会打一条
+     * 那版走 `ActivityEmbed.startActivity` 只会打一条
      * 「ActivityView 启动承载应用失败」⇒ **根本没重新拉起** ⇒
      * 画中画全屏↔还原之后画面不对。
      *
@@ -718,7 +718,7 @@ class PipMirrorHost(private val context: Context) {
     /**
      * 把承载应用起在我们的虚拟屏上（`ActivityOptions.setLaunchDisplayId`）。
      *
-     * @param force 第227轮：尺寸变化后的**重新**拉起（绕过「只启一次」的闸门）。
+     * @param force 尺寸变化后的**重新**拉起（绕过「只启一次」的闸门）。
      */
     private fun launch(displayId: Int, force: Boolean = false) {
         if (launched && !force) return
@@ -756,7 +756,7 @@ class PipMirrorHost(private val context: Context) {
          *
          * 真车证据：`framework.jar` 的 dex 字符串池里只有
          * `Landroid/view/WindowManagerGlobal;`，**没有** `com/android/internal/view/…`
-         * ⇒ 写成老包名会直接 `ClassNotFoundException`（第228轮踩过）。
+         * ⇒ 写成老包名会直接 `ClassNotFoundException`（踩过）。
          */
         val WINDOW_MANAGER_GLOBAL_CLASSES = arrayOf(
             "android.view.WindowManagerGlobal",
@@ -764,7 +764,7 @@ class PipMirrorHost(private val context: Context) {
         )
 
         /**
-         * 反射方法的缓存（第228轮）。
+         * 反射方法的缓存。
          *
          * `Class.getDeclaredMethods()` **每次调用都会新建一个 `Method` 数组**
          * （JDK 不缓存这层）⇒ 拖分隔条时每帧都要扫一遍几十上百个方法，

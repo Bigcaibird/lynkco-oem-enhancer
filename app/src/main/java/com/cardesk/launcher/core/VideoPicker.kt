@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * 第218轮：**视频壁纸的文件选择**（纯逻辑，可 JVM 单测）。
+ * **视频壁纸的文件选择**（纯逻辑，可 JVM 单测）。
  *
  * ## 背景（实车诊断包实测）
  *

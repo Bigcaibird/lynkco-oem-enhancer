@@ -51,7 +51,7 @@ class MockVehicleGateway(
     /**
      * 模拟胎压（**kPa**）。
      *
-     * 第三十七轮：单位从 bar 改成 kPa —— 真车 TPMS 报的就是 kPa
+     * 单位从 bar 改成 kPa —— 真车 TPMS 报的就是 kPa
      * （诊断包：`240.00,227.50,237.50,235.00`），
      * 模拟值对齐真车，模拟器上看到的效果与真机一致。
      */
@@ -64,7 +64,7 @@ class MockVehicleGateway(
     override fun fuelPercent(): Int? = 62
 
     /**
-     * 模拟油箱容量（升）（第136轮新增）。
+     * 模拟油箱容量（升）。
      *
      * 真车实测这台车是 **55.26 L**（`analysis/findings/09-fuel-sensor-fix.md`），
      * 模拟器上按同一个数走，桌面卡片显示的「剩余油量升数」才和真车同量纲。
@@ -93,7 +93,7 @@ class MockVehicleGateway(
     /**
      * 引擎盖 / 后备箱开闭（`true` = 关）。
      *
-     * **可变**（第188轮）：调试姿态注入（`Car3dDebugPose`）要能造出
+     * **可变**：调试姿态注入（`Car3dDebugPose`）要能造出
      * 「四门 + 引擎盖 + 后备箱」这种 6 处未关的场景 ——
      * 弹窗的胶囊行在 5 处以上会换行，这是必须能在模拟器上验的版式。
      */

@@ -10,7 +10,7 @@ import com.cardesk.launcher.core.log.Logx
  *
  * ## 为什么要有这一层
  *
- * 第三十六轮核对《车辆运行数据 API 对照表》时发现：「`car_service` 属性通道」
+ * 核对《车辆运行数据 API 对照表》时发现：「`car_service` 属性通道」
  * 其实就是 AOSP 的 **`CarPropertyManager`**
  * 里面同时挂着标准属性和 ECARX 厂商扩展属性：
  *
@@ -67,7 +67,7 @@ object CarBodySignals {
     /**
      * 挂上 `CarPropertyManager` 通道（幂等）。
      *
-     * 第三十七轮起 [CarProperties.attach] 改成「B 路同步 + A 路后台」，
+     * [CarProperties.attach] 改成「B 路同步 + A 路后台」，
      * 所以这里每次都问一次通道状态，不能用本地 `attached` 标志缓存。
      *
      * @return 通道此刻是否可用
@@ -158,7 +158,7 @@ object CarBodySignals {
      * 走 `DOOR_POS` 属性，是降级链里的**第三档**
      * `BCM_DOOR_POS`（`ICarFunction`）→ **`DOOR_POS`（属性）**。
      *
-     * ## 逐门独立（第四十五轮）
+     * ## 逐门独立
      *
      * 之前是「四扇门**全都**读得到才算数」，少一个就整组作废 ——
      * 一台车只注册了三个门位区域时，连另外三扇门的正确状态一起丢掉。
@@ -241,7 +241,7 @@ object CarBodySignals {
      *
      * 先读 ECARX 厂商扩展属性 `PERF_ODOMETER`，读不到再退到 AOSP 标准 `ODOMETER`。
      *
-     * ## 第七十五轮：这条退成兜底
+     * ## 这条退成兜底
      *
      * 这条属性通道在这台车机上**从来没读到过值** —— 桌面行程卡的「总里程」一直是 `--`。
      * 现在第一顺位是 AdaptAPI `ISensor` 的 `ODOMETER`（1050368，单位确定是 km），

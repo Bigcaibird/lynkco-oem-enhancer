@@ -30,7 +30,7 @@ import com.cardesk.launcher.ui.pressFeedback
 /**
  * 计划任务列表。
  *
- * 第四十九轮按设计板 `s06-tasks` 重绘：面板 1040×700 摆在 (440,150)，
+ * 重绘：面板 1040×700 摆在 (440,150)，
  * 标题 38px bold (40,34)，「新建」是右上角 22px accent 纯文字（right=36 top=36），
  * 1px 分割线 (40,104) 宽 960，任务行 880×96 圆角 20（surfaceSoft + 1px 描边），
  * 行内 26px 粗体名称 + 19px 弱色条件 + 84×48 开关 + 26px chevron。
@@ -57,7 +57,7 @@ class TaskListDialog(
     private val rowViews = mutableListOf<View>()
 
     init {
-        // 标题（设计板 s06：(40,34) 38px bold）
+        // 标题 38px bold）
         addTitle("自动任务", 38f, 40, 34)
         // 「导入示例」+「新建」= 右上角操作
         val presets = Ui.text(context, "导入示例", 20f, pal.textDim, bold = false).apply {
@@ -89,8 +89,8 @@ class TaskListDialog(
         // 1px 分割线（stroke 色，偏移 (40,104) 宽 960）
         addHairline(40, 104, 960)
 
-        // 任务行列表：设计板把第一行放在 40（会盖住标题与分割线），
-        // 这里下移到分割线下方 32px，行距仍是设计板的 112。
+        // 任务行列表：把第一行放在 40（会盖住标题与分割线），
+        // 这里下移到分割线下方 32px，行距仍是的 112。
         val scroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             addView(listBox)
@@ -144,7 +144,7 @@ class TaskListDialog(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // 设计板 s06 任务行：surfaceSoft 底 + 1px 描边 + 圆角 20
+            // 任务行：surfaceSoft 底 + 1px 描边 + 圆角 20
             background = Ui.round(pal.surfaceSoft, 20f, 1f, Skin.NAV_STROKE)
             setPadding(24, 0, 24, 0)
             // 整行可点（点行进编辑器）—— 之前整行点下去和点普通文字没区别，
@@ -164,7 +164,7 @@ class TaskListDialog(
         )
         // 弹性空档：开关靠右
         row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        // 「删除」：设计板 s06 没画这一项，但删除功能必须保留 —— 用弱色文字放在开关左侧
+        // 「删除」：没画这一项，但删除功能必须保留 —— 用弱色文字放在开关左侧
         val remove = Ui.text(context, "删除", 19f, pal.textFaint).apply {
             gravity = Gravity.CENTER
             pressFeedback()
@@ -187,7 +187,7 @@ class TaskListDialog(
             }
         }
         row.addView(remove, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = 24 })
-        // 开关 84×48（设计板 `.switch`）
+        // 开关 84×48
         val toggle = FlatSwitch(context).apply {
             accent = pal.accent
             on = task.enabled
@@ -253,7 +253,7 @@ class TaskListDialog(
     }
 
     companion object {
-        /** 设计板 s06：任务行 880×96，行距 112。 */
+        /** 任务行 880×96，行距 112。 */
         private const val ROW_W = 880
         private const val ROW_H = 96
     }
@@ -262,7 +262,7 @@ class TaskListDialog(
 /**
  * 任务编辑。
  *
- * 第四十九轮按设计板 `s07-taskedit` 重绘：面板 1040×700 摆在 (440,150)，
+ * 重绘：面板 1040×700 摆在 (440,150)，
  * 「任务名称」标签 (40,110) + 输入框 (40,142) 960×76，
  * 「触发条件」标签 (40,248) + 分段控件 (40,280)，
  * 「执行动作」标签 (40,386) + 动作选择行 (40,418) 960×76，
@@ -286,7 +286,7 @@ class TaskEditorDialog(
     private var target = existing?.target ?: if (existing == null) "2" else ""
     private var action = existing?.action ?: ScheduledTasks.ACTION_SEAT_HEAT_DRIVER
 
-    /** 「执行动作」选择器是否展开（设计稿里动作行右端是 chevron，点开才出选项）。 */
+    /** 「执行动作」选择器是否展开。 */
     private var actionPickerOpen = false
 
     /** 输入框里的文字：APP 动作时是应用名过滤词，URL 动作时是链接本身。 */
@@ -306,7 +306,7 @@ class TaskEditorDialog(
         addTitle()
         addClose()
 
-        // 内容区：(40,110) 960×490 —— 设计稿字段按固定坐标排布，额外功能排在动作行下面。
+        // 内容区：(40,110) 960×490 —— 字段按固定坐标排布，额外功能排在动作行下面。
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(960, FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -532,7 +532,7 @@ class TaskEditorDialog(
             place(delBtn, 36, panelHeight - 32 - 63, -2, 63)
         }
 
-        // 右下角按钮组：「取消 / 保存」（设计板 s07：right=36 bottom=32）
+        // 右下角按钮组：「取消 / 保存」
         val footer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

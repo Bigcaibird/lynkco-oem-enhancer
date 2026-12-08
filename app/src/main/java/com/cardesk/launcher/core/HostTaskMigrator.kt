@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 把承载应用的 task **搬到**我们的 VirtualDisplay 上（第141轮，纯逻辑）。
+ * 把承载应用的 task **搬到**我们的 VirtualDisplay 上（纯逻辑）。
  *
  * ## 为什么需要「搬」这一步
  *
@@ -11,7 +11,7 @@ package com.cardesk.launcher.core
  * - **车机（真机 ROM）**：实测正常 —— task 直接落在我们的虚拟屏上；
  * - **AOSP 9 官方模拟器**：**落不到** —— 新建的 task 仍然被 AMS 放在
  *   **默认显示器（display 0）**上 → 承载应用**全屏抢屏**，
- *   画中画那块只剩一块黑（第140轮实测，截图里高德是全屏的）。
+ * 画中画那块只剩一块黑（实测，截图里高德是全屏的）。
  *
  * 根因（AOSP 9 源码 `ActivityStackSupervisor.findTaskLocked(r, displayId)`）：
  *
@@ -45,7 +45,7 @@ package com.cardesk.launcher.core
  * | 29+（AOSP 10） | `moveTaskToDisplay(taskId, displayId, toFront)` | 官方示例用的就是它 |
  *
  * AOSP 9 **没有** `moveTaskToDisplay`（那是 AOSP 10 才有的）——
- * 第140轮在设备 framework 里数过字符串，`moveTaskToDisplay` 命中 **0** 次。
+ * 在设备 framework 里数过字符串，`moveTaskToDisplay` 命中 **0** 次。
  *
  * 本文件只管「**搬不搬、搬哪个、用哪种搬法**」这些取舍；
  * 反射调 AMS 的活儿在 `HostTaskMigration`（Android 侧）。
@@ -112,10 +112,10 @@ object HostTaskMigrator {
     /**
      * 承载任务的 task **在不在我们的虚拟屏上**？
      *
-     * ## 为什么这条判据要写两套（第141轮实测出来的）
+     * ## 为什么这条判据要写两套（实测出来的）
      *
      * `ActivityManager.RunningTaskInfo` 的字段集**按平台不同**——
-     * 第141轮在 **API 28** 设备上把运行时真实字段打了出来：
+     * 在 **API 28** 设备上把运行时真实字段打了出来：
      *
      * ```
      * baseActivity, configuration, description, id, lastActiveTime,
@@ -124,7 +124,7 @@ object HostTaskMigrator {
      * ```
      *
      * **没有 `displayId`**！它是 AOSP 10 才加的。
-     * → API 28 上「第130轮那套 `task.displayId == 我们的 id`」的判据
+     * → API 28 上「那套 `task.displayId == 我们的 id`」的判据
      * **从来就读不到值**（恒为 null → 恒判「不知道」）。
      *
      * 所以 API 28 上改用**第二套证据**：任务的**显示配置**
@@ -183,8 +183,8 @@ object HostTaskMigrator {
      * 1. [isOnOurDisplay] —— 搬移守护（[TaskSnapshot] 那个入口，已有调用方）；
      * 2. [HostTaskDisplay.stateOf] —— 承载面重建 / 黑屏自愈用的**四态判据**。
      *
-     * 第224轮把四态判据留成了 UNKNOWN（因为 API 28 读不到 `displayId`），
-     * 第321轮补上「宽度作第二套证据」时，规则必须与搬移守护**完全一致** ——
+     * 把四态判据留成了 UNKNOWN（因为 API 28 读不到 `displayId`），
+     * 「宽度作第二套证据」时，规则必须与搬移守护**完全一致** ——
      * 否则会出现「守护说在、判据说不在」这种自相矛盾的日志。
      * ⇒ 抽成这个纯函数，两边调同一个。
      *
@@ -241,7 +241,7 @@ object HostTaskMigrator {
     const val MAX_ATTEMPTS = 8
 
     /**
-     * 第 225 轮：**搬稳之后的守护窗口**里，第 n 次复查隔多久（毫秒）。
+     * **搬稳之后的守护窗口**里，第 n 次复查隔多久（毫秒）。
      *
      * ## 为什么「搬稳了」还要继续看
      *

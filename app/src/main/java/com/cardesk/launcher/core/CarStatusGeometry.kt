@@ -5,7 +5,7 @@ package com.cardesk.launcher.core
  *
  * ## 用途
  *
- * 第三十六轮新增的「车况卡」要在**俯视车模**上标出每一个车门、车窗、后备箱、引擎盖的
+ * 的「车况卡」要在**俯视车模**上标出每一个车门、车窗、后备箱、引擎盖的
  * 开闭状态。这里只负责算「这些面板在设计空间（120 × 240）里的矩形」，
  * 画法交给 `ScenePage`。
  *
@@ -212,7 +212,7 @@ object CarStatus {
      * 生成条目列表（长度固定 10：前 5 个左列、后 5 个右列）。
      *
      * @param doors 四门是否关闭（true = 关），下标 FL / FR / RL / RR；
-     *   **逐门独立**（第四十五轮）：某一扇读不到时那一项是 null，其余照常
+     * **逐门独立**：某一扇读不到时那一项是 null，其余照常
      * @param windows 四窗是否打开（true = 开），下标 FL / FR / RL / RR；null = 读不到
      * @param hood 引擎盖是否关闭（true = 关）；null = 读不到
      * @param trunk 后备箱是否关闭（true = 关）；null = 读不到

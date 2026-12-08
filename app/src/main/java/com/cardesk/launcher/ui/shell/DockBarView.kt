@@ -38,10 +38,10 @@ import kotlin.math.abs
 /**
  * 底部一体化控制栏（铺满屏宽 × 112，贴屏幕底边）。
  *
- * ## 第三百轮重做：按 `cardesk-ui/design/redesign/Main.png` 的版式重排
+ * ## 重做：按 `cardesk-ui/design/redesign/Main.png` 的版式重排
  *
  * 旧版是「四段式」（导航键 / 媒体卡 / 空调簇 / 快捷槽），由
- * `DockLayout.sections()` 按可用宽度自动分配。设计稿是**一条定尺的仪表带**：
+ * `DockLayout.sections` 按可用宽度自动分配。是**一条定尺的仪表带**：
  * 每个元素的 x 都是画板上的实测值，元素之间靠留白分组成
  * 「导航 → 媒体 → 电源 → 主驾温区 → 风量 → 副驾温区 → A/C · AUTO → 功能键」。
  *
@@ -56,7 +56,7 @@ import kotlin.math.abs
  *
  * - 所有点击 / 长按 / 滑动回调、`hit` 的 key 名、Dock 快捷槽逻辑、按压与脉冲动画；
  * - `Prefs.dockCornerRadius`（Dock 顶部圆角设置项）：这里仍然读它，只是默认档 0
- *   正好等于设计稿的「方角通栏」；
+ * 正好等于的「方角通栏」；
  * - `DockQuickApps.SLOTS` 只渲染**配置里有的**功能键，不新增也不删除。
  *
  * ## 历史说明（保留）
@@ -78,13 +78,13 @@ class DockBarView(context: Context) : View(context) {
     /**
      * 媒体卡封面。
      *
-     * 设计稿的封面是 56×56、圆角 14 的方形（实测 x373..428 / y996..1051），
+     * 的封面是 56×56、圆角 14 的方形（实测 x373..428 / y996..1051），
      * 里面放专辑图；没有专辑图时才画默认音符占位。
      */
     private var mediaArtwork: android.graphics.Bitmap? = null
 
     /**
-     * Dock **快捷应用**槽位（第五十四轮新增）。
+     * Dock **快捷应用**槽位。
      *
      * @param pkg 包名（空串 = 该槽位没配）
      * @param label 应用名（画占位符号时取首字）
@@ -104,7 +104,7 @@ class DockBarView(context: Context) : View(context) {
     var onQuickApp: ((index: Int, pkg: String) -> Unit)? = null
 
     /**
-     * 长按某个快捷应用槽位 → 打开该槽位的配置（第五十四轮）。
+     * 长按某个快捷应用槽位 → 打开该槽位的配置。
      *
      * @param index 槽位下标
      */
@@ -128,14 +128,14 @@ class DockBarView(context: Context) : View(context) {
     var on360: (() -> Unit)? = null
 
     /**
-     * 媒体卡**封面 / 歌名区**被点（第一九七轮：拉起对应音乐 App）。
+     * 媒体卡**封面 / 歌名区**被点（拉起对应音乐 App）。
      *
      * 与 [onPlay] 互斥 —— 播放键在媒体卡**内部**，命中时优先匹配它。
-     * （第三百二十九轮去掉上下曲按钮后，卡内只剩播放键；切歌改由左右滑动承担。）
+     * （去掉上下曲按钮后，卡内只剩播放键；切歌改由左右滑动承担。）
      *
      * ## 为什么不是「进我们自己的音乐页」
      *
-     * 第一九七轮之前这里跳的是**第二页音乐卡**（`onMediaTap`）。
+     * 之前这里跳的是**第二页音乐卡**（`onMediaTap`）。
      * 用户要的是「点这块 → 打开**正在使用的那个**音乐 App」，
      * 所以语义换成了「拉起 App」，跳转自己的音乐页改由长按 / 其它入口承担。
      */
@@ -166,7 +166,7 @@ class DockBarView(context: Context) : View(context) {
     var onMediaNext: (() -> Unit)? = null
 
     /**
-     * 媒体卡**长按**：打开媒体浮窗（设计板 `s13-float` 的 460×250 小播放器）。
+     * 媒体卡**长按**：打开媒体浮窗。
      *
      * 与左右滑动切歌互斥：滑动一旦触发就取消长按。
      */
@@ -237,7 +237,7 @@ class DockBarView(context: Context) : View(context) {
     }
 
     /**
-     * 绑定 Dock 快捷应用槽位（第五十四轮）。
+     * 绑定 Dock 快捷应用槽位。
      *
      * 传进来的列表按槽位顺序，**不足 [DockQuickApps.SLOTS] 个的补空串**，
      * 免得「配了 2 个」和「配了 3 个」在渲染时算出不同的槽位位置。
@@ -292,7 +292,7 @@ class DockBarView(context: Context) : View(context) {
     /**
      * 没有专辑图时的封面底色。
      *
-     * 设计稿里封面是**青绿渐变方块 + 白色音符**（`#00A9A0 → #2FD0C4`），
+     * 里封面是**青绿渐变方块 + 白色音符**（`#00A9A0 → #2FD0C4`），
      * 正好是 `ACCENT → ACCENT_LIGHT` 两个 token，所以不再写死颜色。
      *
      * ⚠️ 不能 `by lazy` 缓存成 val：这两个 token 在**日夜切换**时会换值，
@@ -319,7 +319,7 @@ class DockBarView(context: Context) : View(context) {
     /**
      * Dock 圆角（设计 px）：构造时从 `Prefs` 读，设置页改了走 [refreshAll]。
      *
-     * 第190轮：默认值 36 → 0（用户：「dock栏圆角默认改成0px吧」）。
+     * 默认值 36 → 0（用户：「dock栏圆角默认改成0px吧」）。
      * 这个**字段初值**也要跟 `Prefs.dockCornerRadius` 的默认值一致 ——
      * 否则「还没 attach 到窗口」（比如预览渲染、单测里直接 new 出来）的那一瞬间
      * 仍然是 36px 的圆角，跟用户设置里的默认值对不上。
@@ -384,7 +384,7 @@ class DockBarView(context: Context) : View(context) {
      */
     private var layoutScale = 1f
 
-    /** 把设计稿上的 x 换算成当前宽度下的 x。 */
+    /** 把上的 x 换算成当前宽度下的 x。 */
     private fun dx(x: Float): Float = x * layoutScale
 
     // —— 按压反馈——
@@ -577,7 +577,7 @@ class DockBarView(context: Context) : View(context) {
      *
      * 圆角仍然走设置项 `dockCornerRadius`（默认 0 = 方角）：只有**上面两个角**
      * 参与圆角，下面两个是直角（贴底后若圆下角，屏幕最底部两侧会露出三角缺口，
-     * 第183轮的结论继续有效）。
+     * 的结论继续有效）。
      */
     /** Dock 在设计坐标系下的纵向起点，使玻璃背景采样与屏幕底部壁纸对齐。 */
     private fun dockGlassOffsetY(): Float = (com.cardesk.launcher.core.Design.H - height).coerceAtLeast(0f)
@@ -700,7 +700,7 @@ class DockBarView(context: Context) : View(context) {
     }
 
     /**
-     * 裸图标键的统一命中区：**不小于 56×56**（设计稿视觉 40）。
+     * 裸图标键的统一命中区：**不小于 56×56**。
      *
      * 用户明确要求「画板视觉 40~56，点击区要放大到 56，用透明命中盒」——
      * 视觉不放大，命中盒放大，手不用瞄得那么准。
@@ -717,11 +717,11 @@ class DockBarView(context: Context) : View(context) {
     /**
      * 媒体胶囊（画板 x365..735 / 高 72 / 圆角 28 / 灰白玻璃）。
      *
-     * 第三百二十九轮：按用户要求**去掉上一首 / 下一首**，右侧只留一枚**放大的**
+     * 按用户要求**去掉上一首 / 下一首**，右侧只留一枚**放大的**
      * 播放暂停键（白色实心圆 Ø64，按用户「再往左一点、再放大一点」由 Ø56 / 距右 48
      * 调到 Ø64 / 距右 58），文本区因此向右多让出约 50px。
      *
-     * 第三百三十轮：用户澄清「圆环大小不用动，只放大圆环内的图标」——圆径保持 Ø64，
+     * 用户澄清「圆环大小不用动，只放大圆环内的图标」——圆径保持 Ø64，
      * 圆内图标由占直径 40% 放大到 50%（三角高 32、竖条高 32）。
      *
      * 内部从左到右：封面 56×56（圆角 14，青绿渐变 + 音符）→ 标题 19 粗 + 副标题 14 弱
@@ -759,7 +759,7 @@ class DockBarView(context: Context) : View(context) {
             coverBitmapPaint.shader = shader
             canvas.drawRoundRect(cover, COVER_RADIUS, COVER_RADIUS, coverBitmapPaint)
         } else {
-            // 设计稿：青绿渐变底 + 白色音符（渐变端点取自 ACCENT / ACCENT_LIGHT）
+            // 青绿渐变底 + 白色音符（渐变端点取自 ACCENT / ACCENT_LIGHT）
             fill.shader = coverShader()
             canvas.drawRoundRect(cover, COVER_RADIUS, COVER_RADIUS, fill)
             fill.shader = null
@@ -851,7 +851,7 @@ class DockBarView(context: Context) : View(context) {
         withPress(canvas, "play", playCx, cy) {
             fill.color = DOCK_WHITE
             if (mediaPlaying) {
-                // 暂停：两根竖条（第三百三十轮按用户「圆环不动、只放大里面的图标」：
+                // 暂停：两根竖条（按用户「圆环不动、只放大里面的图标」：
                 // 图标占圆径 50% —— 条高 32 / 条宽 9.6 / 间距 4 / 圆角 3.4）
                 canvas.drawRoundRect(RectF(playCx - 11.6f, cy - 16f, playCx - 2f, cy + 16f), 3.4f, 3.4f, fill)
                 canvas.drawRoundRect(RectF(playCx + 2f, cy - 16f, playCx + 11.6f, cy + 16f), 3.4f, 3.4f, fill)
@@ -868,7 +868,7 @@ class DockBarView(context: Context) : View(context) {
         }
 
         // —— 播放进度：只在真的有进度时画一条 3px 的细线（画板静止态没有它）——
-        // 第三百二十九轮：右侧在播放键前收住（画满整条会从 Ø64 大圆的下缘穿过去）。
+        // 右侧在播放键前收住（画满整条会从 Ø64 大圆的下缘穿过去）。
         if (mediaProgress > 0f) {
             val trackLeft = left + COVER_PAD
             val trackRight = left + w - MEDIA_PLAY_FROM_RIGHT - PLAY_BTN / 2f - MEDIA_TEXT_END_GAP
@@ -980,7 +980,7 @@ class DockBarView(context: Context) : View(context) {
     }
 
     /**
-     * 温度调节按钮的图形（第三十七轮：由左右箭头改成 **「−」/「+」**）。
+     * 温度调节按钮的图形（由左右箭头改成 **「−」/「+」**）。
      *
      * 用户要求：Dock 空调的温度调整按钮改成 “+/-” 按钮。
      * 之前画的是一对左右尖角，在深色玻璃底上不太像「加减」，
@@ -1036,7 +1036,7 @@ class DockBarView(context: Context) : View(context) {
     }
 
     /**
-     * 风量键图标：**圆罩 + 三片扇叶 + 轮毂**（第246轮按用户「中间那个空调图标
+     * 风量键图标：**圆罩 + 三片扇叶 + 轮毂**（按用户「中间那个空调图标
      * 不明所以」重画）。
      *
      * 旧版画的是三根带卷钩的横线（airflow），56 的键上读不出「风量」，
@@ -1047,8 +1047,8 @@ class DockBarView(context: Context) : View(context) {
      * 颜色只有两种：开风（或 AUTO）= 强调色，关 = 弱字色 —— 与旧版语义一致。
      */
     private fun fanGlyph(canvas: Canvas, cx: Float, cy: Float, color: Int, level: Int, auto: Boolean) {
-        // 图标 = 设计板 Dock 里那枚「风」：三条横线，上条右端往上卷、下条左端往下卷。
-        // 第 246 轮先试过「圆罩 + 四片楔形扇叶」，56px 上读成十字/警示牌，用户否掉了；
+        // 图标 = 里那枚「风」：三条横线，上条右端往上卷、下条左端往下卷。
+        // 先试过「圆罩 + 四片楔形扇叶」，56px 上读成十字/警示牌，用户否掉了；
         // 改回画板原样的「风」，档位单独用下面一排点表示 —— 图标负责「是什么」，
         // 点负责「几档风」，两者不抢。
         stroke.color = color
@@ -1422,7 +1422,7 @@ class DockBarView(context: Context) : View(context) {
         "tempP+" -> "副驾温度加"
         "quick0" -> "快捷应用 1"
         "quick1" -> "快捷应用 2"
-        // 第九十六轮槽位从 3 减到 2：quick2 不再存在。
+        // 槽位从 3 减到 2：quick2 不再存在。
         else -> key
     }
 
@@ -1454,7 +1454,7 @@ class DockBarView(context: Context) : View(context) {
             "home" -> onHomeLongPress?.invoke()
             "split" -> onSplitLongPress?.invoke()
             "media" -> onMediaLongPress?.invoke()
-            // 快捷应用槽位（第五十四轮）：长按 = 配置这一格
+            // 快捷应用槽位：长按 = 配置这一格
             "quick0", "quick1" -> {
                 val index = key.removePrefix("quick").toIntOrNull() ?: 0
                 Logx.event(
@@ -1602,12 +1602,12 @@ class DockBarView(context: Context) : View(context) {
         val y = event.y
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // 第331轮：新事件流开始前先清掉可能残留的上一轮手势状态，防止异常丢 UP/CANCEL 后卡死。
+                // 新事件流开始前先清掉可能残留的上一轮手势状态，防止异常丢 UP/CANCEL 后卡死。
                 endPress()
                 cancelPendingLongPress()
                 resetSwipe()
                 longPressFired = false
-                // 第五十六轮：Dock 落在**系统导航栏的触摸区**上（系统 Dock 画在更下层）。
+                // Dock 落在**系统导航栏的触摸区**上（系统 Dock 画在更下层）。
                 // 按下就先把事件流锁在这一层，别让根视图的边缘手势把它抢走 ——
                 // 抢走的话，一次点击会被当成「从边缘滑入」，把系统自带 Dock 唤出来。
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -1618,8 +1618,8 @@ class DockBarView(context: Context) : View(context) {
                 }
                 if (key == null) return true
                 startPress(key)
-                // 第326轮：滑动切歌的布防范围从「整卡」扩到**整块音乐控件**——
-                // 从播放键的圆形命中区上起手也能滑（第三百二十九轮去掉上下曲键后只剩它），
+                // 滑动切歌的布防范围从「整卡」扩到**整块音乐控件**——
+                // 从播放键的圆形命中区上起手也能滑（去掉上下曲键后只剩它），
                 // 点击仍然照旧（松手时位移小于阈值就走 UP 里的点击分支）。
                 if (key == "media" || key == "play") {
                     swipeTracking = true
@@ -1632,12 +1632,12 @@ class DockBarView(context: Context) : View(context) {
                 }
                 // 长按调度。
                 //
-                // 第197轮修掉一个**既有 bug**：媒体卡（`key == "media"`）被上面的
+                // 修掉一个**既有 bug**：媒体卡（`key == "media"`）被上面的
                 // `if` 先匹配走了，这里的 `else if` 里那句 `key == "media"` 是**死代码**
                 // —— 媒体卡的长按（开媒体浮窗）**从来没生效过**。
                 //
                 // 以前无所谓：点媒体卡是「进我们自己的音乐页」，长按失效只是少个浮窗；
-                // 第197轮点击改成「拉起音乐 App」之后，长按就成了**唯一的替代入口**
+                // 点击改成「拉起音乐 App」之后，长按就成了**唯一的替代入口**
                 // （想看自己桌面的音乐卡，只能长按），不能是坏的。
                 if (key == "home" || key == "split" || key == "media" || key.startsWith("quick")) {
                     scheduleLongPress(key)
@@ -1695,7 +1695,7 @@ class DockBarView(context: Context) : View(context) {
                         return true
                     }
                     if (abs(dx) < SWIPE_TRIGGER_PX && abs(dy) < SWIPE_TRIGGER_PX) {
-                        // 点在播放键上 → 播放/暂停；点在封面 / 歌名区 → 拉起对应音乐 App（第一九七轮）
+                        // 点在播放键上 → 播放/暂停；点在封面 / 歌名区 → 拉起对应音乐 App
                         //
                         // `longPressFired` 判据：长按媒体卡会开媒体浮窗，
                         // 抬手时**不能再**当成点击去拉起 App —— 否则「长按」会同时做两件事。
@@ -1717,7 +1717,7 @@ class DockBarView(context: Context) : View(context) {
                                 "label" to keyLabel("media"),
                                 "title" to mediaTitle,
                             )
-                            // 第一九七轮：这里**不再**跳我们自己的音乐页，
+                            // 这里**不再**跳我们自己的音乐页，
                             // 改成「拉起当前正在使用的音乐 App」。
                             // 播放键在上面先判过了，走到这里的只可能是封面 / 歌名区。
                             onMediaOpenApp?.invoke()
@@ -1794,7 +1794,7 @@ class DockBarView(context: Context) : View(context) {
                             )
                             onTemp?.invoke(4, 1)
                         }
-                        // 快捷应用（第五十四轮；第九十六轮起 2 个）：槽位下标在 key 里（quick0 / quick1）
+                        // 快捷应用（；2 个）：槽位下标在 key 里（quick0 / quick1）
                         "quick0", "quick1" -> {
                             val index = key.removePrefix("quick").toIntOrNull() ?: 0
                             val pkg = quickApps.getOrNull(index)?.pkg.orEmpty()
@@ -1866,13 +1866,13 @@ class DockBarView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // 第九十四轮：Dock 铺满屏宽。
+        // Dock 铺满屏宽。
         //
         // 以前这里把宽度钉死 1864，而宿主给的是 1872（桌面）/1920（全局 Dock），
         // 于是 Dock 玻璃条两侧永远空一条缝 —— 在其它应用里尤其明显：
         // 左边 24 + 右边 32 露出底层不透明条，看起来像「Dock 没铺满」。
         // 现在按父布局给的实际宽度测量，只保留 112 的固定设计高
-        // （第192轮：104 → 112，和系统导航预留带一样高）。
+        // （104 → 112，和系统导航预留带一样高）。
         val w = when (View.MeasureSpec.getMode(widthMeasureSpec)) {
             View.MeasureSpec.EXACTLY,
             View.MeasureSpec.AT_MOST,
@@ -1887,7 +1887,7 @@ class DockBarView(context: Context) : View(context) {
         /**
          * Dock 的**设计高**（px）。
          *
-         * 第192轮：104 → 112。
+         * 104 → 112。
          *
          * 为什么必须是 112：全局 Dock 走的是「系统导航预留带」这条路
          * （`NavInsets` 的 RRO 覆盖包把 framework-res 的 `navigation_bar_height*`
@@ -1899,14 +1899,14 @@ class DockBarView(context: Context) : View(context) {
         const val DOCK_HEIGHT = 112
 
         // ================================================================
-        // 第三百轮：设计坐标常量（全部来自 Main.png 的 1:1 实测）
+        // 设计坐标常量（全部来自 Main.png 的 1:1 实测）
         //
         // 一切 x 都是**画板绝对值**，绘制时经 [dx] 按实际宽度换算；
         // 尺寸（宽 / 高 / 字号）不换算 —— 1872 宽时元素还是那么大，
         // 只是留白等比收一点。
         // ================================================================
 
-        /** 设计稿宽度（布局缩放的分母）。 */
+        /** 宽度（布局缩放的分母）。 */
         const val DESIGN_W = 1920f
 
         /** 首页键：左边距 28、72×72、圆角 20。 */
@@ -1917,7 +1917,7 @@ class DockBarView(context: Context) : View(context) {
         /**
          * 网格 / 分屏 / 360 三枚图标键的中心 x。
          *
-         * 第三百二十轮：三枚键从「32 左右的裸字形」改成 72×72 的键面（与首页块同尺寸），
+         * 三枚键从「32 左右的裸字形」改成 72×72 的键面（与首页块同尺寸），
          * 中心随之间距 84 排开（148 / 232 / 316）。
          */
         const val NAV_GRID_CX = 146f
@@ -1944,7 +1944,7 @@ class DockBarView(context: Context) : View(context) {
         /**
          * 播放暂停键圆心距**胶囊右边缘**的距离。
          *
-         * 第三百二十九轮去掉上下曲后，右侧只剩这一枚键：圆心距右边缘 58、
+         * 去掉上下曲后，右侧只剩这一枚键：圆心距右边缘 58、
          * 圆半径 32 ⇒ 圆的右缘距胶囊右边缘 26（按用户「再往左一点」从 48 左移 10，
          * 右侧留白比封面的 8 宽，避免大圆贴边显得「顶出去」）。
          */
@@ -1956,9 +1956,9 @@ class DockBarView(context: Context) : View(context) {
         /**
          * 播放键白色实心圆直径。
          *
-         * 原画板 40；第三百二十九轮先放大到 56，再按用户「再放大一点」放大到 64
+         * 原画板 40；先放大到 56，再按用户「再放大一点」放大到 64
          * （72 高的胶囊上下各留 4，视觉上顶到胶囊内缘，是整条 Dock 里最大的一枚键）。
-         * 第三百三十轮用户澄清「圆环大小不用动，只放大圆环内的图标」⇒ 本值保持 64，
+         * 用户澄清「圆环大小不用动，只放大圆环内的图标」⇒ 本值保持 64，
          * 只把圆内图标放大到占直径 50%（见 drawMediaCard 里的三角/竖条坐标）。
          * 触控命中区按 `maxOf(PLAY_BTN, HIT_MIN)` 取，保证圆面全可点。
          */
@@ -1998,7 +1998,7 @@ class DockBarView(context: Context) : View(context) {
         /**
          * 右侧 5 枚功能键：首格中心 1608、步距 64、56×56、圆角 18。
          *
-         * 第246轮按用户「右侧图标有点小，不方便操作」放大：
+         * 按用户「右侧图标有点小，不方便操作」放大：
          * 46×46 / 步距 57 → 56×56 / 步距 64，右缘仍落在 1892（= W - 28），
          * 与 A/C·AUTO 组（右到 1547）之间留 33。
          */
@@ -2017,7 +2017,7 @@ class DockBarView(context: Context) : View(context) {
         /**
          * 强调色块上的前景色（封面里的音符）。
          *
-         * 出处：设计稿 `Main.png` / `n01-home-night.png` 里封面都是「青绿渐变 + **纯白**音符」，
+         * 出处：里封面都是「青绿渐变 + **纯白**音符」，
          * 两套主题都不翻 —— 它压在 accent 上，不属于主题 token 体系。
          */
         const val ON_ACCENT = 0xFFFFFFFF.toInt()
@@ -2025,11 +2025,11 @@ class DockBarView(context: Context) : View(context) {
         /**
          * home 键房子图标的**半宽**（像素）。
          *
-         * 第七十七轮把原来的「圆环 + 圆点」（外径 28）换成房子，
+         * 把原来的「圆环 + 圆点」（外径 28）换成房子，
          * 半宽取 13 ⇒ 宽高都是 26，视觉重量与原来基本一致。
          *
-         * 第192轮：13 → 15（跟 Dock 高 104 → 112 同一比例放大）。
-         * 第三百轮：72 的方块里房子保持 15（宽高 30），
+         * 13 → 15（跟 Dock 高 104 → 112 同一比例放大）。
+         * 72 的方块里房子保持 15（宽高 30），
          * 比旧版 64 方块里的 15 更「松」，与画板一致。
          */
         const val HOME_ICON_UNIT = 15f
@@ -2064,7 +2064,7 @@ class DockBarView(context: Context) : View(context) {
         /** 进度 = min(1, |dx| / 24)。 */
         const val SWIPE_PROGRESS_FULL = 24f
 
-        /** 媒体卡文本区宽度（第三百轮：新胶囊里文本区约 190，取 180 与实测接近）。 */
+        /** 媒体卡文本区宽度（新胶囊里文本区约 190，取 180 与实测接近）。 */
         const val SWIPE_TEXT_AREA = 180f
 
         /** 活着的 DockBarView 实例（桌面里一份、全局 Dock 窗口里一份）。 */
@@ -2152,7 +2152,7 @@ class DockBarView(context: Context) : View(context) {
         /**
          * 卡片风格（透明度）变了之后**只重绘、不动几何**。
          *
-         * 第三百二十三轮：卡片透明度也管底栏背板（`Skin.NAV_BG` = `Palette.dock`），
+         * 卡片透明度也管底栏背板（`Skin.NAV_BG` = `Palette.dock`），
          * 所以滑杆一动，桌面这条 Dock 和全局 Dock 悬浮窗里那条都要立刻重画 ——
          * 光靠宿主 `invalidate()` 刷不到子 View 的显示列表，必须逐个点。
          */

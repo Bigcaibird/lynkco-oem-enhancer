@@ -72,14 +72,14 @@ class HvacPanelView(context: Context, private val pal: Palette) : FrameLayout(co
     private val handler = Handler(Looper.getMainLooper())
 
     init {
-        // 第五十一轮：遮罩跟随主题（夜 0xA808090C / 日 0x61181A20），不再写死 60% 黑。
+        // 遮罩跟随主题（夜 0xA808090C / 日 0x61181A20），不再写死 60% 黑。
         setBackgroundColor(Skin.SCRIM)
         isClickable = true
         setOnClickListener { dismiss() }
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // 第四十九轮「浮屿」：纯扁平面 + 1px 描边。
+            // 「浮屿」：纯扁平面 + 1px 描边。
             background = Ui.round(pal.surface, com.cardesk.launcher.core.Shape.CARD, 1f, pal.stroke)
             setPadding(40, 28, 40, 24)
             isClickable = true

@@ -18,14 +18,14 @@ import com.cardesk.launcher.core.log.Logx
  *   │ getHoodSts / getTrSts
  *   │ 归一化：0 = 关、1 = 开（interpretDoorSignal）
  *   │ 关联 signal id：29207 / 29211 / 29206 / 29210 / 29222 / 29268
- *   ├─ 源2 VehicleAPI → getBcm() → getDoorAndWindowState() → IDoorAndWindow（第六十六轮新增）
+ * ├─ 源2 VehicleAPI → getBcm → getDoorAndWindowState → IDoorAndWindow
  *   │ isDoorOpened(int)：1..4 = 前左 / 前右 / 后左 / 后右
  *   ├─ 源3 adaptapi 的 BCM_DOOR_POS
  *   │ funId = 553779968；zone **按名解析**（DOOR_ROW_1/2_LEFT/RIGHT），兜底 {1, 4, 16, 64}
  *   │ getFunctionValue + interpretClosed（含百分比阈值）
  *   ├─ 源4 官方的 CarPropertyManager
  *   │ propertyId = 373295872（DOOR_POS）
- *   └─ 源5 MC / Geely 事件属性（第四十五轮新增，另一个 App 的做法）
+ * └─ 源5 MC / Geely 事件属性（另一个 App 的做法）
  *            560993300 / 301 / 302 / 303 / 304
  *                ↓
  *           allClosed: bool
@@ -37,17 +37,17 @@ import com.cardesk.launcher.core.log.Logx
  *
  * 与**逐档一致**：**源1 → 源2 → 源3 → 源4 → 源5**，第一个拿到非空值的就说了算。
  *
- * （第四十三轮之前我们的顺序是反的：adaptapi 优先、car_signal 兜底。
+ * （之前我们的顺序是反的：adaptapi 优先、car_signal 兜底。
  * 把 car_signal 放在第一档，因为它给的是车端**最直接**的开闭语义 —— `0`/`1`
  * 没有百分比、没有区域翻译。
  *
- * 第六十六轮把 `IDoorAndWindow` 插在第二档：它给的是**车机原生的布尔**，
+ * 把 `IDoorAndWindow` 插在第二档：它给的是**车机原生的布尔**，
  * 语义最干净；而当时的 `BCM_DOOR_POS` 在这台车上四个 zone 全部返回 `-1`
  * （jar 里的提示串：`is not supported for getFunctionValue ..., returns -1`）。
  *
- * ## 逐门独立（第四十五轮）
+ * ## 逐门独立
  *
- * 第四十四轮只把「全关」的聚合做成了逐项可读，**明细**还是「四门整体来自某一个来源」。
+ * 只把「全关」的聚合做成了逐项可读，**明细**还是「四门整体来自某一个来源」。
  *
  * 另一个的做法是**每一扇门独立维护**
  * 五个属性各自更新，谁变了就整包重新发布。
@@ -91,7 +91,7 @@ object BodyState {
     const val SOURCE_CAR_SIGNAL = "car_signal"
 
     /**
-     * 源2 的名字（诊断用）：车机原生的 `IDoorAndWindow`（第六十六轮新增）。
+     * 源2 的名字（诊断用）：车机原生的 `IDoorAndWindow`。
      *
      * `VehicleAPI` → `getBcm()` → `getDoorAndWindowState()` → `IDoorAndWindow`，
      * 给的是**四门开闭 / 上锁**与**四窗开闭**（布尔）。
@@ -217,7 +217,7 @@ object BodyState {
         val items = if (signalsReady) EcarxSignals.bodyItems() else emptyList()
         val allClosedFromSignal = aggregateAllClosed(items)
 
-        // —— 源2：IDoorAndWindow（车机原生 BCM 布尔，第六十六轮新增）——
+        // 源2：IDoorAndWindow（车机原生 BCM 布尔，）——
         if (context != null) OemDoorWindowSignals.attach(context)
         val oem = OemDoorWindowSignals.doorsClosed()
         val allClosedFromOem = aggregateAllClosed(oem ?: emptyList())
@@ -229,7 +229,7 @@ object BodyState {
         val prop = CarBodySignals.readDoorsViaProperty()
         val hoodTrunk = CarBodySignals.readHoodTrunkViaProperty()
 
-        // —— 源5：MC / Geely 事件属性（第四十五轮新增）——
+        // 源5：MC / Geely 事件属性——
         val mc = McDoorSignals.read()
 
         // —— 明细：逐门跨来源合并（源1 → 源2 → 源3 → 源4 → 源5）——
@@ -264,7 +264,7 @@ object BodyState {
             ?: aggregateAllClosed(listOfNotNull(mc?.trunk))
 
         // 明细里只要有一扇明确是「开」，整体就不能算全关
-        // （机盖 / 后备箱同样算 —— 第六十六轮起把这条规则从「四门」推广到「全部开口」）
+        // （机盖 / 后备箱同样算 —— 把这条规则从「四门」推广到「全部开口」）
         val anyOpen = doors?.any { it == false } == true ||
             hood == false || trunk == false
         val allClosed = when {
@@ -324,7 +324,7 @@ object BodyState {
     }
 
     /**
-     * 源1 的四门明细：**逐扇**取（第四十五轮起不再要求四扇全读到）。
+     * 源1 的四门明细：**逐扇**取（不再要求四扇全读到）。
      */
     private fun doorItemsFromSignal(items: List<Boolean?>): List<Boolean?>? {
         if (items.size < DOOR_COUNT) return null

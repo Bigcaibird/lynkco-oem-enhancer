@@ -49,7 +49,7 @@ class AlbumArtView(context: Context) : View(context) {
         }
 
     /**
-     * 「没有封面时的占位底色」（第四十九轮「浮屿」：不透明的弱一档面）。
+     * 「没有封面时的占位底色」（「浮屿」：不透明的弱一档面）。
      */
     var placeholderColor: Int = Skin.surfaceSoft
         set(value) {

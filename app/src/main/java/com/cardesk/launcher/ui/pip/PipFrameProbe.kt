@@ -14,7 +14,7 @@ import com.cardesk.launcher.ui.embed.ActivityEmbed
 /**
  * 画中画**画面探针**：采一帧下来，判断承载面是不是「黑屏」。
  *
- * ## 它是什么（第67轮加的，第130轮重做）
+ * ## 它是什么（加的，重做）
  *
  * 用户报的现象：画中画**黑屏**，要「全屏一次再还原画中画」才看得到。
  * 全屏 → 还原那条路上我们会给承载应用**重新下发一次启动**，
@@ -24,7 +24,7 @@ import com.cardesk.launcher.ui.embed.ActivityEmbed
  *
  * 探针的用途就是**发现这件事**。
  *
- * ## 第130轮实测：**窗口采样根本看不见 ActivityView 的画面**
+ * ## 实测：**窗口采样根本看不见 ActivityView 的画面**
  *
  * 实测（模拟器 + 高德，屏幕上明明在渲染地图）：
  *
@@ -41,7 +41,7 @@ import com.cardesk.launcher.ui.embed.ActivityEmbed
  * 于是「应用画面是黑的」和「我们看不见应用画面」在数据上**完全一样**。
  * 当成判据 = **把正常的高德判成黑屏**（实测确实误判并重启了高德）。
  *
- * ## 所以判黑不能靠像素（第130轮换了权威判据）
+ * ## 所以判黑不能靠像素（换了权威判据）
  *
  * 权威判据是 **task 的 displayId**：
  * 承载应用的 Activity 还挂在我们的 VirtualDisplay 上吗？
@@ -68,7 +68,7 @@ import com.cardesk.launcher.ui.embed.ActivityEmbed
  *    **永远有亮像素 → 永远判不出黑**。
  * 3. 采样矩形还要**往里缩**（见 [SAMPLE_INSET_RATIO]），
  *    避开我们**自己**叠在承载面上的控件：
- *    - 左侧 36×110 的「分屏/全屏」玻璃按钮（第129轮改成悬浮叠在画面上的）；
+ * 左侧 36×110 的「分屏/全屏」玻璃按钮（成悬浮叠在画面上的）；
  *    - 顶部那三个换位圆点。
  *
  * ## 怎么算黑
@@ -90,7 +90,7 @@ import com.cardesk.launcher.ui.embed.ActivityEmbed
  * `PixelCopy.request` 是回调式的，所以这里的状态都是**上一次采样的结果**，
  * 调用方（看门狗）只要读属性即可，不用管异步。
  *
- * ## 第130轮修的五处
+ * ## 修的五处
  *
  * 1. **回调不来 → pending 永久卡死** → 探针彻底死掉 → 诊断时完全看不出探针没在工作。
  *    现在给 pending 加了**超时复位**（见 [SAMPLE_TIMEOUT_MS]）。
@@ -103,7 +103,7 @@ import com.cardesk.launcher.ui.embed.ActivityEmbed
  * 5. **判黑只看「有没有亮像素」** → 我们自己叠在画面上的控件会洗掉黑屏。
  *    现在改用「亮像素**占比**」（见 [BRIGHT_RATIO_MIN]）。
  *
- * ## 第224轮：`sawContent` 还不够，补 **alpha 闸门**
+ * ## `sawContent` 还不够，补 **alpha 闸门**
  *
  * 用户报「导入视频壁纸后，画中画的高德跑回首页」。实车日志里：
  *
@@ -116,7 +116,7 @@ import com.cardesk.launcher.ui.embed.ActivityEmbed
  * 1. 视频壁纸把 cardesk 窗口切成 `PixelFormat.TRANSLUCENT`
  *    （`LauncherView.applyVideoWindowFormat()`）；
  * 2. 承载面位置重新变成透明的洞 → 采样恒 0；
- * 3. 第130轮的 [sawContent] 是**粘性**的（见过一次画面就一直为 true），
+ * 3. 的 [sawContent] 是**粘性**的（见过一次画面就一直为 true），
  *    它只能挡住「一开始就看不见」，挡不住「先看得见、后来变半透明」；
  * 4. 连续 3 帧 → 重建承载面 → 重启高德 → 落回首页。
  *
@@ -171,7 +171,7 @@ class PipFrameProbe(private val view: View) {
         private set
 
     /**
-     * 最近一帧是不是**采样不可用**（看不见承载面）—— 第224轮新增。
+     * 最近一帧是不是**采样不可用**（看不见承载面）—— 。
      *
      * 「采样不可用」≠「黑」：半透明窗口（视频壁纸）下窗口缓冲在承载面位置
      * 是一片透明的洞，像素数据与纯黑完全一样，但应用画面其实好好的。
@@ -238,7 +238,7 @@ class PipFrameProbe(private val view: View) {
         private set
 
     /**
-     * 连续**采不到画面**的次数（第130轮新增）。
+     * 连续**采不到画面**的次数。
      *
      * 「采不到画面」和「画面全黑」对用户来说是同一个现象：
      * 画中画里什么都没有。以前只有「采到黑帧」这一条判据，
@@ -278,7 +278,7 @@ class PipFrameProbe(private val view: View) {
      */
     fun request() {
         if (pending) {
-            // —— 第130轮：**超时复位** ——
+            // **超时复位** ——
             //
             // `PixelCopy.request` 的回调可能永远不来（surface 失效 /
             // 某些设备实现不回调），那 pending 就永远为 true →
@@ -295,7 +295,7 @@ class PipFrameProbe(private val view: View) {
                 "waitedMs" to (System.currentTimeMillis() - pendingAt),
             )
         }
-        // —— 第130轮：**优先从窗口采** ——
+        // **优先从窗口采** ——
         //
         // 直接采 ActivityView 内部 SurfaceView 的 surface，在很多环境上会返回
         // ERROR_SOURCE_NO_DATA（实测模拟器上 result=3）—— **一帧都采不到**。
@@ -305,7 +305,7 @@ class PipFrameProbe(private val view: View) {
         // 采样矩形（窗口坐标系）：**限定在承载面那块**，再往里缩避开我们自己的控件。
         val rect = if (window != null) hostRect() else null
         if (window == null && surface == null) {
-            // —— 第130轮：**不再安静跳过** ——
+            // **不再安静跳过** ——
             //
             // 「取不到 surface」本身就是一种黑屏（承载面没内容），
             // 以前这里直接 return，一个字都不留 → 排障时完全看不出探针没在工作。
@@ -390,7 +390,7 @@ class PipFrameProbe(private val view: View) {
         black = null
         consecutiveBlack = 0
         sawContent = false
-        // 第224轮：换承载应用 / 换壁纸后，看不见的状态不能带过来。
+        // 换承载应用 / 换壁纸后，看不见的状态不能带过来。
         blind = false
         consecutiveBlind = 0
         // BUG-20261202-02：空帧状态同理 —— 换了应用不能带着上一块的空帧计数。
@@ -431,7 +431,7 @@ class PipFrameProbe(private val view: View) {
     /**
      * 承载面在**窗口**里的采样矩形（已内缩）。
      *
-     * ## 为什么要限定范围（第130轮）
+     * ## 为什么要限定范围
      *
      * 从窗口采如果不带 `srcRect`，采到的是**整个桌面**：
      * 状态栏、Dock、音乐卡、我们自己的玻璃按钮…… **永远有亮像素** →
@@ -495,7 +495,7 @@ class PipFrameProbe(private val view: View) {
         val avgLuma = (sumLuma / pixels.size).toInt()
         val brightRatio = bright.toDouble() / pixels.size
 
-        // —— 第224轮：**alpha 闸门** ——
+        // **alpha 闸门** ——
         //
         // 只算 RGB 亮度是不够的：`ActivityView` 内部的 `SurfaceView` 画在独立图层上，
         // 窗口缓冲在承载面位置是**透明的洞**（alpha=0、RGB=0）——
@@ -706,7 +706,7 @@ class PipFrameProbe(private val view: View) {
         /**
          * 亮像素**占比**低于这个值就判黑（0.02 = 2%）。
          *
-         * ## 为什么要有这条（第130轮）
+         * ## 为什么要有这条
          *
          * 承载面黑屏时，画面里可能**一点亮的东西都没有**，
          * 但也可能是「整体很暗 + 零星亮点」（例如应用刚起来时的深色启动页）。
@@ -717,7 +717,7 @@ class PipFrameProbe(private val view: View) {
          * 它们会让黑屏**永远判不出来**。这条就是兜底。
          *
          * 阈值定 2%：采样图 64×36 = 2304 像素 → 约 46 个像素。
-         * 深色地图的路网/文字缩放后远多于这个数（实测见第130轮报告），
+         * 深色地图的路网/文字缩放后远多于这个数（实测见报告），
          * 所以夜里导航**不会误判**。
          */
         const val BRIGHT_RATIO_MIN = 0.02
@@ -725,10 +725,10 @@ class PipFrameProbe(private val view: View) {
         /**
          * 采样矩形**内缩**比例（0.15 = 四边各缩 15%）。
          *
-         * ## 为什么必须缩（第130轮）
+         * ## 为什么必须缩
          *
          * 画中画承载面上叠着**我们自己的**控件：
-         * - 左侧 36×110 的「分屏/全屏」玻璃按钮（第129轮改成悬浮在画面上）；
+         * 左侧 36×110 的「分屏/全屏」玻璃按钮（成悬浮在画面上）；
          * - 顶部三个换位圆点。
          *
          * 它们是**亮的**。不缩进去的话，黑屏会被这几个亮控件洗成「有画面」→
@@ -774,7 +774,7 @@ class PipFrameProbe(private val view: View) {
         const val BLIND_STREAK_LIMIT = 10
 
         /**
-         * alpha 闸门：不透明像素的 alpha 下限（第224轮，实现见 [PipSampleGate]）。
+         * alpha 闸门：不透明像素的 alpha 下限（实现见 [PipSampleGate]）。
          *
          * 抽到 core 是为了能在 JVM 单测里逐条钉死「看不见 ≠ 黑」这条契约。
          */

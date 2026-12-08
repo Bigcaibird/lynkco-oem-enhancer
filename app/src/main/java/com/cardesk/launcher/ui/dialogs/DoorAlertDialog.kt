@@ -30,7 +30,7 @@ import com.cardesk.launcher.core.car3d.CarPose
 import com.cardesk.launcher.core.car3d.Car3dDebugPose
 
 /**
- * 「有车门未关」弹窗（第136轮新增）。
+ * 「有车门未关」弹窗。
  *
  * ## 什么时候弹
  *
@@ -92,7 +92,7 @@ import com.cardesk.launcher.core.car3d.Car3dDebugPose
  * `✕` 和「我知道了」都是 `onClose?.invoke()`（和改前的 `addClose` 完全一致），
  * 「撤窗 + 本轮不再打扰」的逻辑在 `LauncherView`，不经过本类。
  *
- * @param carModel 车型（`Prefs.carModel`）。第 253 轮起用于**实车俯视车模**
+ * @param carModel 车型（`Prefs.carModel`）。用于**实车俯视车模**
  *   （`Car3dPainter` + `VIEW_CARDTOP`），资产缺失时回退 2D 自绘。
  */
 class DoorAlertDialog(
@@ -112,7 +112,7 @@ class DoorAlertDialog(
     /**
      * 未关部件的胶囊行。
      *
-     * 仍用 [WrapRow]（第188轮的老问题：横向 LinearLayout 放不下时会把胶囊压扁，
+     * 仍用 [WrapRow]（的老问题：横向 LinearLayout 放不下时会把胶囊压扁，
      * 文字折行后竖着叠在一起）。画板规格下最多 6 个胶囊
      * （四门 + 引擎盖 + 后备箱），单个 88 + 间距 12 ⇒ 588 < 列宽 797，
      * **永远是一行**，所以行高直接给 [CHIP_H]，不需要再按行数重排。
@@ -203,7 +203,7 @@ class DoorAlertDialog(
         car.applyPose(doorsClosed, windowsOpen, hoodClosed, trunkClosed)
         car.invalidate()
 
-        // 标题跟着未关处数走（第188轮）：之前标题是构造时算死的，
+        // 标题跟着未关处数走：之前标题是构造时算死的，
         // 「开着的东西」变了之后标题会说过期数字（「6 处未关」而实际只剩一处）。
         titleView.text = DoorAlert.title(openItems.size)
 
@@ -262,8 +262,8 @@ class DoorAlertDialog(
         /**
          * 面板尺寸与位置。
          *
-         * 第 254 轮按用户反馈**整体放大**：画板是 881×489，换 3D 车模后车只占中间一小块。
-         * 第 255 轮用户连着提了四轮：先说「大一点」，再说「宽一点」，再说「太长、车靠底」，
+         * 按用户反馈**整体放大**：画板是 881×489，换 3D 车模后车只占中间一小块。
+         * 用户连着提了四轮：先说「大一点」，再说「宽一点」，再说「太长、车靠底」，
          * 最后明确「要**差不多正方形**的弹窗」，900×840 之后又嫌太大 ——
          * 现在定稿 760×720（近正方形、屏幕正中），车模槽位 320×390。
          */
@@ -393,7 +393,7 @@ private class CloseGlyphView(context: Context, private val pal: Palette) : View(
 private class DoorCarView(context: Context, private val pal: Palette) : View(context) {
 
     /**
-     * 实车俯视车模（第 253 轮）。
+     * 实车俯视车模。
      *
      * 原来这里是**自绘的 2D 圆角车身 + 四个轮胎**：与首页车况卡、车辆详情页用的
      * `Car3dPainter` 完全不是一套东西，同一台车在两个地方长得不一样。
@@ -576,12 +576,12 @@ private class DoorCarView(context: Context, private val pal: Palette) : View(con
 }
 
 /**
- * 「车辆状态」面板（第166轮 C 版车况卡点开）。
+ * 「车辆状态」面板（C 版车况卡点开）。
  *
  * 版式复用 [DoorAlertDialog]（同一套「浮屿」面板 + 车模），
  * 但内容换成**10 项逐项状态全列表**（原来平铺在车况卡上的两列文字都搬到这里）。
  *
- * ## 第189轮：版式重排
+ * ## 版式重排
  *
  * ```
  * 有车门未关 / 车辆状态                       ← 标题
@@ -593,7 +593,7 @@ private class DoorCarView(context: Context, private val pal: Palette) : View(con
  * │              [后备箱 开]                 │   ← 底部单独一行
  * │ 引擎盖无数据通道 · 开着的车门/车窗在图上高亮 │   ← 说明
  * └──────────────────────────────────────────┘
- *                                    [关闭]   ← 只有右上角一个（第189轮删掉了底部那个）
+ * [关闭] ← 只有右上角一个（删掉了底部那个）
  * ```
  *
  * 以前是两行横排（上排 4 门 + 尾门、下排 4 窗），门和窗隔着 400px、
@@ -638,7 +638,7 @@ class VehicleStatusDialog(
 
         place(car, CAR_LEFT, CAR_TOP, CAR_W, CAR_H)
         place(hint, 40, HINT_TOP, PANEL_W - 80, 32)
-        // 第189轮：底部那个「关闭」主按钮**删掉了** ——
+        // 底部那个「关闭」主按钮**删掉了** ——
         // 右上角本来就有一个「关闭」胶囊，同一个面板里摆两个「关闭」纯属重复
         // （用户原话：「车况卡详情页有两个关闭，去掉一个」）。
         // 保留右上角那个：它是全局统一的关闭入口（其它弹窗都有）。
@@ -655,7 +655,7 @@ class VehicleStatusDialog(
         trunkClosed: Boolean?,
         carModel: String,
     ) {
-        // 标题跟着门态走（第188轮）：门全关时面板还写着「有车门未关」是错的。
+        // 标题跟着门态走：门全关时面板还写着「有车门未关」是错的。
         titleView.text =
             if (hasOpenEffective(doorsClosed, hoodClosed, trunkClosed)) "有车门未关" else "车辆状态"
 
@@ -676,7 +676,7 @@ class VehicleStatusDialog(
         const val PANEL_TOP = 70
 
         /**
-         * 车模槽（第189轮：712×470）。
+         * 车模槽（712×470）。
          *
          * 槽里现在是「左列标签 / 车模 / 右列标签 + 底部一行后备箱」，
          * 所以比原来（712×440）高一点：左右两列各 4 个胶囊（40 高）要放得下。
@@ -686,14 +686,14 @@ class VehicleStatusDialog(
         const val CAR_LEFT = 24
 
         /**
-         * 车模槽上沿（第189轮：106 → 118）。
+         * 车模槽上沿（106 → 118）。
          *
          * 右上角「关闭」胶囊占 36..102，槽顶让到 118，两者不叠。
          */
         const val CAR_TOP = 118
 
         /**
-         * 车辆状态面板高度（第189轮：720 → 660）。
+         * 车辆状态面板高度（720 → 660）。
          *
          * 删掉底部那个重复的「关闭」按钮后，底部不再需要 66px 的按钮位，
          * 面板跟着收上来（下面只剩一行说明文字）。
@@ -722,14 +722,14 @@ class VehicleStatusDialog(
 }
 
 /**
- * 车辆状态大图 + 逐项标注（第169轮）。
+ * 车辆状态大图 + 逐项标注。
  *
  * 在竖版俯视大图两侧画门/窗的标签：左列全是**车的左边**、右列全是**车的右边**，
  * 开着的项高亮（车门橙、**车窗黄**），关着的项暗色。
  * 后备箱单独放在车模**下面**一行。
  * 引擎盖没有数据通道，图上不标（由底部小字说明）。
  *
- * 第179轮起按资产选视角：纯俯视资产（只声明 `cardtop`）走俯视，
+ * 按资产选视角：纯俯视资产（只声明 `cardtop`）走俯视，
  * 三视角齐全的老资产走 `hero`。
  */
 private class AnnotatedCarView(context: Context, private val pal: Palette) : View(context) {
@@ -751,7 +751,7 @@ private class AnnotatedCarView(context: Context, private val pal: Palette) : Vie
     ) {
         items = com.cardesk.launcher.core.CarStatus.items(doorsClosed, windowsOpen, hoodClosed, trunkClosed)
         dir = CarModels.assetDir(carModel)
-        // 第179轮：资产驱动 —— 纯俯视资产（只声明 cardtop）的车型弹窗也走俯视；
+        // 资产驱动 —— 纯俯视资产（只声明 cardtop）的车型弹窗也走俯视；
         // 三视角齐全的老资产继续用 hero。
         cardtop = Car3dAssets.topDownOnly(context, dir)
         if (Car3dSettings.enabled) {
@@ -775,7 +775,7 @@ private class AnnotatedCarView(context: Context, private val pal: Palette) : Vie
         val usedView = Car3dAssets.usedView(context, d, view)
         val slot = Car3dAssets.slotOf(context, d, usedView)
 
-        // 第189轮：版式改成「左列 ‖ 车模 ‖ 右列」，底部再单独一行放后备箱。
+        // 版式改成「左列 ‖ 车模 ‖ 右列」，底部再单独一行放后备箱。
         //
         // 原来是两行横排（上排 4 门 + 尾门、下排 4 窗），两个毛病：
         // 1. 门和窗被拆到上下两条带里，隔着 400px，看不出哪个对应哪个部位；
@@ -850,14 +850,14 @@ private class AnnotatedCarView(context: Context, private val pal: Palette) : Vie
     /**
      * 画一行标签：整体水平居中，超出宽度时从左边距开始排。
      *
-     * ## 第180轮：字号 12 → 22（快 2 倍）
+     * ## 字号 12 → 22（快 2 倍）
      *
      * 原来 12px 的标签放在 760 宽的面板里几乎看不清（预览图上一排小点点）。
      * 放大后一行五个「左前门 开」在 760px 面板里**排不开**，
      * 所以这里加了**等比缩字号**兜底：装不下就一档一档往下缩，
      * 缩到 [LABEL_SP_MIN] 为止 —— 宁可字小一点，也不让标签溢出面板。
      *
-     * 第189轮：横排现在只用来放**底部那一行后备箱**，
+     * 横排现在只用来放**底部那一行后备箱**，
      * 左右两列的门/窗改用 [drawColumn]（竖排）。
      *
      * 胶囊底色也跟着主题走（原来写死深色 + 主题字色 = 白底上的「一坨黑」）。
@@ -896,7 +896,7 @@ private class AnnotatedCarView(context: Context, private val pal: Palette) : Vie
     }
 
     /**
-     * 画一个状态胶囊（第189轮：从 [drawRow] 里拆出来，横排/竖排共用）。
+     * 画一个状态胶囊（从 [drawRow] 里拆出来，横排/竖排共用）。
      *
      * 配色：开着 = 橙（门/尾门）或黄（车窗），关着 = 暗色（弱化，不抢注意力）。
      */
@@ -918,7 +918,7 @@ private class AnnotatedCarView(context: Context, private val pal: Palette) : Vie
         }
 
         box.style = Paint.Style.FILL
-        // 第180轮：底色跟随主题（夜里深灰、白天浅灰），不再写死深色。
+        // 底色跟随主题（夜里深灰、白天浅灰），不再写死深色。
         box.color = pal.surfaceStrong
         canvas.drawRoundRect(left, top, right, top + PILL_H, PILL_RADIUS, PILL_RADIUS, box)
         box.style = Paint.Style.STROKE
@@ -950,7 +950,7 @@ private class AnnotatedCarView(context: Context, private val pal: Palette) : Vie
         const val PILL_RADIUS = 20f
 
         /**
-         * 标签字号（第180轮：12 → 22）。
+         * 标签字号（12 → 22）。
          */
         const val LABEL_SP = 22f
 
@@ -962,7 +962,7 @@ private class AnnotatedCarView(context: Context, private val pal: Palette) : Vie
         const val PILL_PAD_X = 12f
         const val ROW_GAP = 10f
 
-        // ------------------------------------------------ 第189轮：左列 / 右列 / 底行
+        // 左列 / 右列 / 底行
 
         /**
          * 左右标签列的宽度（设计 px）。

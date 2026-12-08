@@ -17,9 +17,9 @@ import com.cardesk.launcher.ui.anim.Motion
 import com.cardesk.launcher.ui.pressFeedback
 
 /**
- * Dock **快捷应用**配置面板（第五十四轮新增）。
+ * Dock **快捷应用**配置面板。
  *
- * Dock 第五十四轮起最右边多了一段**快捷应用槽位**（默认 [DockQuickApps.SLOTS] 个），
+ * Dock 最右边多了一段**快捷应用槽位**（默认 [DockQuickApps.SLOTS] 个），
  * 槽位内容由用户自己配。两个入口：
  * 1. 设置页「Dock 快捷应用」条目 → 本面板（三个槽位一起管）；
  * 2. 直接**长按 Dock 上的某个槽位** → 本面板（定位到那一格）。

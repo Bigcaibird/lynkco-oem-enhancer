@@ -78,7 +78,7 @@ import com.cardesk.launcher.ui.widget.OverlayBackdrop
  * 可能返回多个 launcher activity（不同 activity 名）；画板每格是一个**应用**，
  * 所以 [reload] 末尾再按包名做一次最终去重，保证不会出现两个「CarDesk 车控桌面」。
  *
- * ## 第152轮保留的行为
+ * ## 保留的行为
  *
  * 长按图标弹应用菜单（重命名 / 应用信息 / 禁用·启用 / 卸载），去掉「⋮」与拖放排序；
  * 点按启动、全屏/小窗两态、[onClose]/[onOpenApp] 回调都没有改。
@@ -97,7 +97,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
     /**
      * 当前显示顺序（包名）。
      *
-     * 第152轮**去掉拖放排序**后，它不再被任何地方改写 ——
+     * **去掉拖放排序**后，它不再被任何地方改写 ——
      * 只用来记一下本次加载了多少个应用（排障日志）。
      */
     private var currentPackages: List<String> = emptyList()
@@ -134,7 +134,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
 
     init {
         val scrim = OverlayBackdrop(context).apply {
-            // 第五十轮：设计板 `s03-apps` 是**整页**（`.bgwash` + 卡片 + Dock），
+            // 是**整页**（`.bgwash` + 卡片 + Dock），
             // **没有 scrim**，所以背景板只要 `.bgwash`（不透明，桌面不再透出）。
             palette = this@DrawerPage.pal
             withScrim = false
@@ -220,7 +220,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
             isVerticalScrollBarEnabled = false
         }
         grid = GridLayout(context).apply { columnCount = 6 }
-        // 第152轮：**去掉拖放排序**。
+        // **去掉拖放排序**。
         //
         // 以前 grid 上挂了 `setOnDragListener` + 格子长按 `startDragAndDrop`，
         // 长按一个应用能拖着换位置（顺序写进 `launcher_app_order`）。
@@ -234,7 +234,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
         val foot = Ui.text(context, "点按图标启动，长按图标打开菜单", 14f, Skin.TEXT_DIM)
         panel.addView(foot, abs(PANEL_PAD, FOOT_TOP, PANEL_W - PANEL_PAD * 2, 20))
 
-        // 第191轮：**构造时不再 `reload()`**。
+        // **构造时不再 `reload`**。
         //
         // `reload()` 要做两件重活：
         // 1. `queryIntentActivities` —— 跨进程问 PackageManager 要**全部**可启动应用；
@@ -575,7 +575,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
             // （测试靠 APP_CELL_MARK 找「长按弹菜单」的宿主）。
             val cell = FrameLayout(context).apply {
                 // 画板 03：格子**比面板暗一档**（实测格 228~234、面板 236~246），
-                // 即「面板玻璃上叠 7% 墨」。第 3 轮复核曾把这里改成纯白，
+                // 即「面板玻璃上叠 7% 墨」。复核曾把这里改成纯白，
                 // 结果方向反了（255 vs 228，Δ25）—— 这里按画板回退成叠加墨色。
                 background = Ui.round(tint(Skin.TEXT, 0x12), Shape.CARD)
             }
@@ -597,7 +597,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
                         toast("应用已禁用，可在菜单里启用")
                     }
                 }
-                // 第152轮：长按 = 弹出应用菜单（原来是拖动排序）。
+                // 长按 = 弹出应用菜单（原来是拖动排序）。
                 setOnLongClickListener {
                     showItemMenu(info, display)
                     true
@@ -660,7 +660,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
         }
     }
 
-    /** 显示名：有别名用别名，否则用系统应用名（第九十五轮 C5）。 */
+    /** 显示名：有别名用别名，否则用系统应用名（C5）。 */
     private fun displayLabel(info: ResolveInfo, pm: PackageManager): String {
         val pkg = info.activityInfo.packageName
         if (com.cardesk.launcher.FusedHost.isFusedRuntime(context) && pkg == context.packageName) {
@@ -704,7 +704,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
         }
     }
 
-    // ---------------------------------------------------------- 应用菜单（第九十五轮 C5）
+    // 应用菜单（C5）
 
     private var itemMenu: View? = null
     private var renameDialog: View? = null
@@ -713,7 +713,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
     /**
      * 应用菜单：重命名 / 应用信息 / 禁用·启用 / 卸载。
      *
-     * 第152轮起，入口是**长按图标**（原来是一个独立的「⋮」按钮）。
+     * 入口是**长按图标**（原来是一个独立的「⋮」按钮）。
      */
     private fun showItemMenu(info: ResolveInfo, display: String) {
         if (itemMenu != null) return
@@ -751,7 +751,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
             dismissItemMenu()
             openAppInfo(pkg)
         }
-        // 第九十四轮：禁用 / 启用。禁用后应用仍在抽屉里，只是置灰。
+        // 禁用 / 启用。禁用后应用仍在抽屉里，只是置灰。
         when {
             pkg == context.packageName -> card.addView(
                 Ui.text(context, "桌面本身不能禁用", 18f, pal.textFaint),
@@ -798,7 +798,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
     /**
      * 关掉抽屉里**最上面**那层浮层。
      *
-     * 第152轮真机发现的 bug：应用菜单（长按弹出的那层）打开时按返回键，
+     * 真机发现的 bug：应用菜单（长按弹出的那层）打开时按返回键，
      * 整个抽屉会被关掉，而**菜单本身留在了抽屉页里**——
      * 抽屉页是 LauncherView 长期持有的**同一个实例**，
      * 关闭抽屉只是把它从窗口摘掉，实例里的浮层原封不动。
@@ -924,7 +924,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
         card.addView(
             Ui.text(
                 context,
-                // 第152轮：菜单入口从「⋮ 按钮」改成了「长按图标」，这句提示也跟着改。
+                // 菜单入口从「⋮ 按钮」改成了「长按图标」，这句提示也跟着改。
                 "禁用后「$display」会停止运行、图标变灰；随时可以长按它的图标重新启用。",
                 18f,
                 pal.textDim,
@@ -1079,7 +1079,7 @@ class DrawerPage(context: Context, private val pal: Palette) : FrameLayout(conte
         /**
          * 应用格子（图标列）的标记。
          *
-         * 第152轮起，菜单入口是**长按这个格子**弹出来的（原来是一个独立的「⋮」按钮），
+         * 菜单入口是**长按这个格子**弹出来的（原来是一个独立的「⋮」按钮），
          * 所以测试需要能从视图树里精确找到某个应用的那个格子。
          */
         val APP_CELL_MARK = Any()

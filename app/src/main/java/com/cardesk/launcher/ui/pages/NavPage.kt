@@ -50,7 +50,7 @@ import com.cardesk.launcher.ui.widget.MediaActionIcons
  *  │ │ （四轮胎压值 / 俯视车身图 / 来源行 / 封面+歌名 / 三行歌词 / 进度 / 控制键）
  *  │ └── card_map2 → 副画 双画：第二路画中画（MainActivity:1453 的第二个）
  *  ├── View navSplit 36×110 玻璃按钮，start|center，chevron 图标
- *  │        （第129轮：**挂在画中画承载面 mapCard 里**，叠在画面左边缘，
+ * │ （**挂在画中画承载面 mapCard 里**，叠在画面左边缘，
  *  │          不再独占导航页左侧那条 44px 留白）
  *  └── 画中画分隔条 pipDivider 12×144 玻璃 chip
  *        （单击 = 主画全屏；长按 = 左右拖动调整分屏比例）
@@ -87,7 +87,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
      * → 封面被罩成一层**很淡的灰调影子**：认得出是那张封面，但卡片整体还是亮的，
      * 和日间其它卡**风格统一**。
      *
-     * ## 为什么日间要砍到两档（第153轮）
+     * ## 为什么日间要砍到两档
      *
      * 原来的日间路线是三档（最弱 `#8B92A0`，L=0.2859）
      * → 下限 **0.9743** → 整张封面被冲成一片均匀的白
@@ -197,12 +197,12 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             if (field == v) return
             field = v
             if (::sourceText.isInitialized) sourceText.text = v
-            // 第138轮：文案还决定自绘符号的**品牌色**，图标要跟着换色。
+            // 文案还决定自绘符号的**品牌色**，图标要跟着换色。
             if (::sourceIconView.isInitialized) sourceIconView.sourceLabel = v
         }
 
     /**
-     * 音乐来源 **id**（第138轮）。
+     * 音乐来源 **id**。
      *
      * 来源行要显示**对应 App 的图标**（真图标优先，取不到用自绘符号），
      * 而图标种类由 **id** 决定（`MediaSources.iconKind`）——
@@ -216,7 +216,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         }
 
     /**
-     * 音乐来源的**真实 App 图标**（第138轮）；null = 取不到 → 画自绘符号。
+     * 音乐来源的**真实 App 图标**；null = 取不到 → 画自绘符号。
      *
      * 与首页音乐卡**共用同一份缓存**（`MediaSourceIcons.cached`），
      * 两页不会出现「一个是 App 图标、另一个是小圆点」的同屏不一致。
@@ -274,10 +274,10 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         }
 
     /**
-     * 「歌曲图片当卡片背景」开关（**第148轮**）。
+     * 「歌曲图片当卡片背景」开关。
      *
-     * - true：整张卡的卡面是模糊后的封面（第146轮上线的效果）；
-     * - false：卡面退回纯色卡面 + 描边（等于第146轮之前的 `Skin.flat`）。
+     * true：整张卡的卡面是模糊后的封面（上线的效果）；
+     * false：卡面退回纯色卡面 + 描边（等于之前的 `Skin.flat`）。
      *
      * ## 切换入口
      *
@@ -287,7 +287,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
      * 关掉时封面图**本身不动**（还是原来那张封面）——
      * 变的是**整张卡**：卡面从「模糊封面」退回「纯色卡面」。
      *
-     * 状态落在 `Prefs.navCoverBackdropEnabled`，默认 **true**（保持第146轮现状）。
+     * 状态落在 `Prefs.navCoverBackdropEnabled`，默认 **true**（保持现状）。
      */
     var coverBackdropEnabled: Boolean = prefs.navCoverBackdropEnabled
         set(v) {
@@ -345,7 +345,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 组合卡当前**实际用的卡面色**（含 alpha 段）。
      *
-     * 第153轮：夜间是深色氛围底（日间默认的纯白压不住浅色字 → 换成 `#1F232D`），
+     * 夜间是深色氛围底（日间默认的纯白压不住浅色字 → 换成 `#1F232D`），
      * 所以这个值**不一定等于** `Skin.surface`（那是全局卡片色）。
      * 供单测 / 排障读取。
      */
@@ -354,7 +354,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 组合卡当前**实际用的文字色**（歌名那一档）。
      *
-     * 第153轮：夜间是浅色字，日间是深色字（白底深字）—— 跟着主题走。
+     * 夜间是浅色字，日间是深色字（白底深字）—— 跟着主题走。
      * 供单测 / 排障读取。
      */
     val cardTextColor: Int
@@ -363,7 +363,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 组合卡当前**实际用的次要文字色**（歌手那一档）。
      *
-     * 第153轮：夜间浅色、日间深色 —— 跟着主题走。
+     * 夜间浅色、日间深色 —— 跟着主题走。
      * 供单测 / 排障读取。
      */
     val cardArtistColor: Int
@@ -384,7 +384,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 背景层本体（供单测 / 排障读取：亮度允许区间、模糊图尺寸）。
      *
-     * 第153轮日间模式的修复就是靠它验证的 ——
+     * 日间模式的修复就是靠它验证的 ——
      * 夜间区间是「上限」（封面被压暗），日间是「下限」且下限只有 0.4340
      * （封面被罩成淡灰影子，而不是像旧路线那样冲成纯白）。
      */
@@ -394,10 +394,10 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 车型编号（= `tpms_car_model`）。
      *
-     * 第三十二轮起**第二页组合卡不再有胎压卡**（用户要求：只留播放器、占满那半屏），
+     * **第二页组合卡不再有胎压卡**（用户要求：只留播放器、占满那半屏），
      * 原来跟着胎压卡一起画的车模（`NavPage.CarTopView`）也一并删掉了。
      * 胎压与车况仍在**第一页底部的胎压卡**里（`ScenePage.drawTireCard`），
-     * **第三十三轮起「车模编号」设置接到第一页胎压卡的自绘图模上**
+     * **「车模编号」设置接到第一页胎压卡的自绘图模上**
      * （`ScenePage.drawCarTop` → `CarTopGeometryFactory`）。
      */
     var carModel: String = com.cardesk.launcher.core.CarModels.MODEL_03
@@ -406,7 +406,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
      * 歌词窗口（上 [lyricPast] 句 + 当前句 + 下 [lyricFuture] 句）。
      *
      *  expandedLyricWindow
-     * 第三十三轮按用户要求固定 5 句（{2, 2}）。
+     * 按用户要求固定 5 句（{2, 2}）。
      *
      * [lyricPrev] / [lyricCurrent] / [lyricNext] 仍保留：**它们是窗口里离当前句最近的 3 句**，
      * 供旧调用方（预览渲染、场景页同步）继续使用。
@@ -451,7 +451,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 下两句歌词（当前句往后数第二句）。
      *
-     * 第五十轮：导航页组合卡的歌词区按设计板 s02 改成 **当句 / 下1 / 下2** 三行，
+     * 导航页组合卡的歌词区按改成 **当句 / 下1 / 下2** 三行，
      * 所以需要单独一个「下2」的属性（原来只有上 / 当 / 下三句）。
      */
     var lyricNext2: String = ""
@@ -493,7 +493,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
      * 当前句居中、最亮；上方两句更淡，下方两句次淡
      *
      *
-     * 第三十九轮（4385）：五句**统一**用自绘的 `WipeLyricTextView`，
+     * （4385）：五句**统一**用自绘的 `WipeLyricTextView`，
      * 这样每一句都能走**跑马灯**（超宽时整句滚动，而不是被截断）。
      */
     private fun refreshLyricWindow() {
@@ -560,7 +560,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             }
         }
 
-    // ------------------------------------------- 收藏 / 播放模式（第一九五轮）
+    // 收藏 / 播放模式
 
     /**
      * 当前播放器的**包名**。
@@ -577,7 +577,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         }
 
     /**
-     * 当前会话的**运行时探测**结果（第一九六轮）。
+     * 当前会话的**运行时探测**结果。
      *
      * 能力表里没有的包（没逆向过的音乐 App）靠它决定亮不亮按钮 ——
      * 会话发了**心形评分** → 亮收藏；会话**暴露了**播放模式 → 亮播放模式。
@@ -635,12 +635,12 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 来源行的锚点视图（来源菜单据此定位）。
      *
-     * 第三十二轮起第三页（播放器页）已去掉，来源菜单统一锚在**第二页组合卡**的来源行上。
+     * 第三页（播放器页）已去掉，来源菜单统一锚在**第二页组合卡**的来源行上。
      */
     val sourceAnchor: View? get() = sourceRowView
 
     /**
-     * 音乐卡（右槽）矩形，页面坐标（第244轮）。
+     * 音乐卡（右槽）矩形，页面坐标。
      *
      * 导航页的来源弹层要**盖在音乐卡上**：卡片本身 900×780 的量级，
      * 弹层 361×625 居中放进去正好把卡片当底板，不会伸到地图上。
@@ -681,7 +681,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     var onSource: (() -> Unit)? = null
 
     /**
-     * 封面背景开关被切换（**第148轮**）。
+     * 封面背景开关被切换。
      *
      * 参数 = 切换**之后**的状态（true = 现在用封面当背景）。
      *
@@ -766,7 +766,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             field = next
             // 排障场景：「分隔条拖不动 / 比例跳变」——拖动过程用 DEBUG，不落盘。
             //
-            // 第228轮：**节流**。拖动时每帧都会走这里 ⇒ 每帧一条 logcat
+            // **节流**。拖动时每帧都会走这里 ⇒ 每帧一条 logcat
             // ⇒ 车机上（logcat 本身很吵）这条日志本身就是拖动卡顿的一部分。
             // 关键信息（起始 / 结束）在 [PipDividerView] 与
             // 「画中画分隔条比例落盘」里都有，这里只留个稀疏的采样。
@@ -778,10 +778,10 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             applyRatio()
         }
 
-    /** 本次拖动收到了多少个比例步进（第229轮，量拖动是否被主线程堵住）。 */
+    /** 本次拖动收到了多少个比例步进（量拖动是否被主线程堵住）。 */
     private var dragSteps = 0
 
-    /** 上一次记「分屏比例变化」的时刻（节流用，第228轮）。 */
+    /** 上一次记「分屏比例变化」的时刻（节流用，）。 */
     private var lastRatioLogAt = 0L
 
     /** 画中画全屏态：隐藏分隔条并停用拖动。 */
@@ -865,7 +865,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
 
     private lateinit var navGap: View
     private lateinit var sourceText: TextView
-    /** 来源行的**图标**（第138轮）：真 App 图标优先，取不到用自绘符号。 */
+    /** 来源行的**图标**：真 App 图标优先，取不到用自绘符号。 */
     private lateinit var sourceIconView: com.cardesk.launcher.ui.widget.MediaSourceIconView
     private lateinit var musicStateText: TextView
     private lateinit var titleText: TextView
@@ -892,25 +892,25 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /** 空槽位文案（文案本身来自 PipSurface 的占位，见 [syncEmptySlot]）。 */
     private lateinit var emptyLabel: TextView
 
-    /** 收藏按钮（第一九五轮；不支持的播放器会隐藏它）。 */
-    /** 音乐卡控制键那一行（第229轮：窄卡时要收紧间距）。 */
+    /** 收藏按钮（；不支持的播放器会隐藏它）。 */
+    /** 音乐卡控制键那一行（窄卡时要收紧间距）。 */
     private var combinedControls: LinearLayout? = null
     private var prevButton: TextView? = null
     private var nextButton: TextView? = null
 
     private var favoriteBtn: ImageView? = null
 
-    /** 播放模式按钮（第一九五轮；不支持的播放器会隐藏它）。 */
+    /** 播放模式按钮（；不支持的播放器会隐藏它）。 */
     private var playModeBtn: ImageView? = null
 
-    // 第207轮：给单测开的观察口（只读，不改行为）。
+    // 给单测开的观察口（只读，不改行为）。
     //
     // 为什么要开这个口：「两个按钮一样大」这件事**光看常量不够** ——
     // 常量对了但 padding 写错，图标照样不一样大。
     // 所以单测要能拿到**真实控件**去量。
     fun favoriteBtnForTest(): ImageView? = favoriteBtn
 
-    /** 第207轮：给单测开的观察口（见 [favoriteBtnForTest]）。 */
+    /** 给单测开的观察口（见 [favoriteBtnForTest]）。 */
     fun playModeBtnForTest(): ImageView? = playModeBtn
 
     /** 给单测开的观察口：组合卡歌名（固定宽度跑马灯）。 */
@@ -943,7 +943,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * **画中画承载面**（地图卡）—— 只读，供排障 / 单测读取。
      *
-     * 第129轮起「画中画全屏按钮」（`navSplit`）挂在这个容器里 ——
+     * 「画中画全屏按钮」（`navSplit`）挂在这个容器里 ——
      * 悬浮叠在画中画画面左边缘（规则见 [NavSplitPlacement]），
      * 不再独占导航页左侧那条 44px 留白。
      */
@@ -959,19 +959,19 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     private val rightSlot = FrameLayout(context)
 
     /**
-     * 右槽**组合卡**（第四十九轮「浮屿」重排）。
+     * 右槽**组合卡**（「浮屿」重排）。
      *
      * 第四十三～四十八轮它是 `LinearLayout(VERTICAL)` + 内嵌一张「音乐卡」；
-     * 第四十九轮按设计板 `s02-nav` 改成**整卡扁平容器 + 绝对定位子元素**，
-     * 版式与设计板一一对应（见 [buildCombinedCard] 的坐标表）。
+     * 改成**整卡扁平容器 + 绝对定位子元素**，
+     * 版式与一一对应（见 [buildCombinedCard] 的坐标表）。
      */
     private val combinedCard = FrameLayout(context)
 
     /**
      * 右槽**组合卡自己**的顶部内边距（设计 px）。
      *
-     * 第四十三轮（沉浸式）曾让卡片自己让开状态栏（40px）；
-     * 第四十四轮导航页整体改回「紧凑」下移（见 [NAV_CONTENT_TOP_TIGHT]），
+     * （沉浸式）曾让卡片自己让开状态栏（40px）；
+     * 导航页整体改回「紧凑」下移（见 [NAV_CONTENT_TOP_TIGHT]），
      * 卡片回到 `paddingTop = 8`。
      */
     private var cardTopInset: Int = CARD_TOP_INSET
@@ -997,7 +997,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         setBackgroundColor(0x00000000)
         pipSecondary.role = "副画"
         buildCombinedCard()
-        // 第229轮：这张卡在单画模式下宽度会跟着分隔条变 ——
+        // 这张卡在单画模式下宽度会跟着分隔条变 ——
         // 注册在 init 里（而不是 buildCombinedCard），避免原地换肤时重复叠加监听器。
         combinedCard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             applyCombinedWidth(combinedCard.width)
@@ -1082,7 +1082,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     /**
      * 画中画内容区的上下留白（设计坐标 px）。
      *
-     * ## 底部为什么是 0（第159轮实测订正）
+     * ## 底部为什么是 0（实测订正）
      *
      * 底部 Dock 栏（铺满屏宽×112，贴底）确实浮在页面之上，
      * 但**导航页整块内容已经被压到 Dock 顶边之上了**：
@@ -1091,10 +1091,10 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
      * 于是画中画卡底边 = **940**，在 Dock 顶边 968 上方 28px。
      *
      * 所以这里**不需要**再留白 —— 留了反而会让承载内容不铺满卡片、
-     * 底部空出一条带子（第159轮那次误改就是这个效果，已撤）。
+     * 底部空出一条带子（那次误改就是这个效果，已撤）。
      *
      * 全屏态（[fullscreen] = true）置 0：画中画全屏就该铺满自己的帧。
-     * 第201轮起全屏帧的高度只到 Dock 顶边（968），所以内容正好铺到 Dock 上方，
+     * 全屏帧的高度只到 Dock 顶边（968），所以内容正好铺到 Dock 上方，
      * 不会再被底栏压住 112px。
      */
     fun applyPipContentInset(fullscreen: Boolean) {
@@ -1160,7 +1160,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
                 View.LAYOUT_DIRECTION_LTR
             }
             // 子项各自 LTR：卡片内部内容不跟着镜像（MainActivity:1081-1083）
-            // 第129轮：方向来自 NavSplitPlacement —— 承载面必须 LTR，
+            // 方向来自 NavSplitPlacement —— 承载面必须 LTR，
             // 否则按钮（Gravity.START）会跑到画中画的右边，跟画面错位。
             mapCard.layoutDirection = NavSplitPlacement.PIP_CARD_LAYOUT_DIRECTION
             rightSlot.layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -1229,7 +1229,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         pipDots = buildPipDots()
         mapCard.addView(pipDots, dotsParams())
 
-        // 第148轮：把「封面作背景」的开关状态同步进背景层 + 封面图。
+        // 把「封面作背景」的开关状态同步进背景层 + 封面图。
         //
         // 必须在 build() 里显式做一次 —— 属性初始化不走 setter（见 [syncCoverBackdropState]
         // 的说明），不补这一下，用户上次关掉的背景在冷启动时会自己回来。
@@ -1305,7 +1305,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     // ------------------------------------------------------------- 组合卡
 
     /**
-     * 卡片风格改了（第五十八轮）：刷新组合卡的背景。
+     * 卡片风格改了：刷新组合卡的背景。
      *
      * 组合卡的背景是**构建时**设上去的（不是每帧画），
      * 所以透明度 / 颜色 / 圆角改了之后要单独刷一次。
@@ -1326,7 +1326,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     }
 
     /**
-     * 切换「歌曲图片当卡片背景」（**第148轮**）。
+     * 切换「歌曲图片当卡片背景」。
      *
      * ## 落盘 + 刷新的顺序
      *
@@ -1358,13 +1358,13 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     private fun buildCombinedCard() {
         // —— 卡片本体：专辑封面做底（模糊 + 压暗遮罩），没封面时回退成纯扁平面 ——
         //
-        // 第四十九轮「浮屿」这层是「纯扁平面 + 1px 描边」（零投影零玻璃）；
+        // 「浮屿」这层是「纯扁平面 + 1px 描边」（零投影零玻璃）；
         // 现在底层换成封面，所以这一行交给 `CoverBackdropDrawable`：
         // 有封面 → 模糊封面 + 遮罩；没封面 → 卡面色 + 1px 描边（和原来完全一样）。
         combinedCard.background = coverBackdrop
         combinedCard.setPadding(0, 0, 0, 0)
 
-        // **绝对定位**版式（坐标相对卡片左上角），第240轮按画板 02-nav 全量重标：
+        // **绝对定位**版式（坐标相对卡片左上角），按画板 02-nav 全量重标：
         //
         // 来源行 left 27 top 26  16px 文本 + 24×24 来源图标 + 下拉箭头
         // 封面   left 27 top 70  140×140 圆角 28（无封面时叠一层描边音符）
@@ -1385,7 +1385,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
-        // 第138轮：原来这里是一个 10px 的品牌色小圆点 ——
+        // 原来这里是一个 10px 的品牌色小圆点 ——
         // 「看得出是哪家，但认不出是哪个 App」。
         // 现在换成与首页音乐卡同一套的来源图标（真 App 图标优先，取不到用自绘符号）。
         //
@@ -1432,7 +1432,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         val art = com.cardesk.launcher.ui.widget.AlbumArtView(context).apply {
             cornerRadius = COMBINED_ART_RADIUS
             placeholderColor = cardPal.withAlpha(cardPal.text, 0x14)
-            // 第148轮：**点封面图 = 切换「歌曲图片当卡片背景」**。
+            // **点封面图 = 切换「歌曲图片当卡片背景」**。
             //
             // 这是用户拿到这个功能的主入口 —— 音乐卡上就这一张图，
             // 点它就能开关，比去设置页里找开关顺手得多。
@@ -1573,7 +1573,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
                 rightMargin = COMBINED_CHEVRON_GAP
             },
         )
-        // 第240轮：播放键从「文字符号 ▶ / ❚❚」改成**自绘控件** ——
+        // 播放键从「文字符号 ▶ / ❚❚」改成**自绘控件** ——
         // 画板要求的是「实心圆 + 描边三角形」，文字符号的三角形是实心的、也没有圆底。
         val playBtn = NavPlayButtonView(context, cardPal).apply {
             isClickable = true
@@ -1613,7 +1613,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         // —— 播放态：播放键自己画（三角 / 双竖条）——
         playBtn.setPlaying(playing)
 
-        // —— 收藏 / 播放模式（第一九五轮）——
+        // 收藏 / 播放模式——
         //
         // 放在控制键行的**左右两侧**：控制键是**居中**的（248px 宽），
         // 卡片宽约 520 → 左右各空出约 130px，正好放下这两个按钮。
@@ -1621,7 +1621,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         // **不支持的播放器直接隐藏**（[applyActionVisibility]）——
         // 亮一个「点了没反应」的按钮比没有更糟。
         //
-        // 第 195 轮把文字符号换成了**矢量图标**（[MediaActionIcons]）：
+        // 把文字符号换成了**矢量图标**（[MediaActionIcons]）：
         // 收藏用心形，播放模式用 repeat / repeat_one / shuffle 标准符号。
         // 收藏 / 播放模式与 76 高的播放圆**垂直居中对齐**（外框 56 高 → 上下各让 10）。
         val actionTop = COMBINED_CONTROLS_TOP + (COMBINED_CONTROLS_H - ACTION_ICON_FRAME_H) / 2
@@ -1629,11 +1629,11 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             scaleType = ImageView.ScaleType.FIT_CENTER
             // 内容区 40×40（外框 48×56 留出左右 4 / 上下 8）
             //
-            // 第 196 轮**放大**：原来是 28×28（padding 10/14），
+            // **放大**：原来是 28×28（padding 10/14），
             // 实体心形在车机屏上偏小、看着不够醒目 → 内容区放到 40×40。
             // 外框尺寸不变（48×56）→ 点击热区不变，版式也不动。
             //
-            // 第 207 轮：改成与播放模式按钮**共用** [ACTION_ICON_CONTENT] 等常量，
+            // 改成与播放模式按钮**共用** [ACTION_ICON_CONTENT] 等常量，
             // 两个按钮永远一样大。
             setPadding(4, 8, 4, 8)
             isClickable = true
@@ -1657,7 +1657,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
 
         val modeBtn = ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            // 第207轮**放大**：原来内容区只有 28×28（padding 12/14），
+            // **放大**：原来内容区只有 28×28（padding 12/14），
             // 和旁边已经放到 40×40 的收藏按钮**不一样大** —— 同一个控制键行里
             // 两个图标大小不齐，看着就像「收藏是重点、播放模式是凑数的」。
             // 现在与收藏按钮共用 [ACTION_ICON_CONTENT]（40×40，外框 48×56）。
@@ -1806,7 +1806,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     private var combinedTier = -1
 
     /**
-     * 单画模式下，音乐卡按**卡片实际宽度**重排（第229轮）。
+     * 单画模式下，音乐卡按**卡片实际宽度**重排。
      *
      * 三档：
      *
@@ -1898,7 +1898,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     }
 
     /**
-     * 收藏 / 播放模式这两个按钮**显不显示**（第一九五轮 → 第一九六轮）。
+     * 收藏 / 播放模式这两个按钮**显不显示**（→ ）。
      *
      * 判据是 [MediaActions.capsOf]：
      *
@@ -1910,7 +1910,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     private fun applyActionVisibility() {
         val pkg = musicPackage
         val caps = MediaActions.capsOf(pkg, actionProbe)
-        // 第229轮：卡片窄的时候这两个按钮会和居中的控制键叠在一起，先让位。
+        // 卡片窄的时候这两个按钮会和居中的控制键叠在一起，先让位。
         val roomy = combinedTier <= 0
         val favVis = if (roomy && caps.favorite) View.VISIBLE else View.GONE
         val modeVis = if (roomy && caps.playMode) View.VISIBLE else View.GONE
@@ -1919,7 +1919,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     }
 
     /**
-     * 收藏态 → 收藏按钮长什么样（第一九五轮）。
+     * 收藏态 → 收藏按钮长什么样。
      *
      * 三态分别长这样：
      *
@@ -1929,7 +1929,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
      * | 未收藏 | **空心**心形，常规弱色 |
      * | 不知道 | **空心**心形，**更弱**的色（别让用户以为「确定没收藏」） |
      *
-     * 第 195 轮把 `♡` / `♥` 文字符号换成了矢量心形（[MediaActionIcons]）——
+     * 把 `♡` / `♥` 文字符号换成了矢量心形（[MediaActionIcons]）——
      * 车机字体里的 `♡` 上下不对称，看着像画歪的对勾。
      */
     private fun applyFavoriteState() {
@@ -1945,7 +1945,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     }
 
     /**
-     * 播放模式 → 按钮上画哪个符号（第一九五轮）。
+     * 播放模式 → 按钮上画哪个符号。
      *
      * 显示的是**当前**模式；点一下会切到**下一个**
      * （顺序 → 单曲 → 随机 → 顺序，见 [MediaActions.nextPlayMode]）。
@@ -1980,7 +1980,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         }
 
     /**
-     * 与 [abs] 相同，但补一个**右边距**（第229轮）。
+     * 与 [abs] 相同，但补一个**右边距**。
      *
      * 音乐卡里的整行元素原来都是「左 24 + 宽度 MATCH_PARENT」——
      * 右边贴到卡片边缘，卡片一窄进度条就顶到边框上（用户报的「进度条贴边」）。
@@ -2022,14 +2022,14 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             }
             // 长按拖比例：实时刷新
             onRatioChanged = { ratio ->
-                // 第229轮：拖动期间**不 resize 虚拟屏** —— 卡宽每帧都在变，
+                // 拖动期间**不 resize 虚拟屏** —— 卡宽每帧都在变，
                 // 每帧 resize 一次会让承载应用每帧重排版重画（实测拖动 10fps）。
                 // 这里只是把两路承载面切到「预览」态，松手时再一次性 resize。
                 pip.beginDragPreview()
                 pipSecondary.beginDragPreview()
                 dragSteps++
                 pipRatio = ratio
-                // 第228轮：**不再逐帧记一条** —— 分隔条自己已经记了
+                // **不再逐帧记一条** —— 分隔条自己已经记了
                 // 「画中画分隔条拖动比例」（含 from/to/dx），这里再记一条是重复；
                 // 而拖动时每帧多一条 logcat，在车机上就是拖动卡顿的一部分。
                 this@NavPage.onRatioChanged?.invoke(ratio)
@@ -2083,7 +2083,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
             Ui.text(context, "›", 26f, Skin.TEXT).apply { gravity = Gravity.CENTER },
             LayoutParams(24, 24, Gravity.CENTER),
         )
-        // 第129轮：**挂进画中画承载面**，叠在画面左边缘。
+        // **挂进画中画承载面**，叠在画面左边缘。
         //
         // 以前它 addView 到导航页本体（NavigationPage 根 FrameLayout）的
         // START 位置 —— 也就是**独占了 navRow 左边那 44px 留白**
@@ -2099,7 +2099,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
     }
 
     /**
-     * 玻璃条在画中画承载面里的定位参数（第129轮）。
+     * 玻璃条在画中画承载面里的定位参数。
      *
      * 宽 / 高 / gravity 全部取自 [NavSplitPlacement] —— 全屏态
      * （`LauncherView.enterPipFullscreen`）也从同一个对象取，
@@ -2135,7 +2135,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         if (!::navSplit.isInitialized) return
         if (navSplit.parent === mapCard) return
         (navSplit.parent as? android.view.ViewGroup)?.removeView(navSplit)
-        // 第129轮：放回**画中画承载面**（不是导航页本体）。
+        // 放回**画中画承载面**（不是导航页本体）。
         mapCard.addView(navSplit, navSplitParams())
         mapCard.bringChildToFront(navSplit)
     }
@@ -2208,7 +2208,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         // 分隔条卡在「地图卡 ↔ 组合卡」那条缝上：
         // 不换位时地图卡在左 → 缝在地图卡右边；换位后地图卡在右 → 缝在左边。
         //
-        // 第228轮（真车实测修的坐标错位）：
+        // （真车实测修的坐标错位）：
         // `mapCard.left/right` 是**相对 navRow** 的坐标，而 `pipDivider` 是
         // **NavPage 的直接子 View** —— 两套坐标系差了一个 `NAV_SIDE_MARGIN`（44px）。
         // 以前直接拿 `mapCard.right` 当屏幕坐标 ⇒ 分隔条被画在 x=1315，
@@ -2284,7 +2284,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         /**
          * 收藏 / 播放模式两个按钮的**图标内容区边长**（设计 px）。
          *
-         * 第207轮：播放模式按钮原来只有 28×28，收藏按钮已经是 40×40 ——
+         * 播放模式按钮原来只有 28×28，收藏按钮已经是 40×40 ——
          * 同一个控制键行里两个图标大小不齐。现在**两者共用这一个常量**，
          * 保证「一样大」这件事不会再被单独改歪（有单测盯着）。
          */
@@ -2314,22 +2314,22 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
          */
         const val CARD_ACCENT_DAY = 0xFF064D45.toInt()
 
-        // —— 第四十九轮「浮屿」：导航页版面对齐设计板 s02-nav ——
+        // 「浮屿」：导航页版面对齐——
 
         /**
          * 导航行左右留白（设计 px）。
          *
          * **画板 02-nav 实测**（PIL 逐像素扫 `02-nav-day.png`，row 400）：
-         * 左卡左缘 **x40**、右卡右缘 **x1880** —— 左右留白都是 40，不是第四十九轮记的 44。
+         * 左卡左缘 **x40**、右卡右缘 **x1880** —— 左右留白都是 40，不是记的 44。
          * 容器宽度 = 1920 − 40 × 2 = **1840**。
          *
-         * 为什么不沿用 44：画板是唯一事实源，44 那版是照旧设计稿抄的，
+         * 为什么不沿用 44：画板是唯一事实源，44 那版是照旧抄的，
          * 实机截图里卡片整体比画板**窄了 8px、右缘早了 4px**，卡缝也对不上。
          */
         const val NAV_SIDE_MARGIN = 32
 
         /**
-         * 「画中画分屏比例变化」这条逐帧日志的最小间隔（毫秒，第228轮）。
+         * 「画中画分屏比例变化」这条逐帧日志的最小间隔（毫秒，）。
          *
          * 拖分隔条时每帧都会写一条 logcat —— 车机上的 logcat 本身很吵，
          * 这条日志就是拖动卡顿的一部分。起始 / 结束的关键信息另有落盘日志，
@@ -2341,14 +2341,14 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
          * 地图卡 ↔ 组合卡之间的缝（设计 px）。
          *
          * **画板实测**：左卡右缘 x1255、右卡左缘 x1296 → 缝 **40**。
-         * 原值 20 是旧设计稿的缝，实机上两张卡贴得太近，右卡的玻璃底透出左卡的画面。
+         * 原值 20 是旧的缝，实机上两张卡贴得太近，右卡的玻璃底透出左卡的画面。
          */
         const val NAV_COLUMN_GAP = 38
 
         /** 双画卡缝（REQ-20261204-02：由 38px 收窄为 14px，把空间让给双画画面）。 */
         const val NAV_COLUMN_GAP_DUAL = 14
 
-        /** 音乐卡宽度 ≥ 这个值用设计板版式（第229轮）。 */
+        /** 音乐卡宽度 ≥ 这个值用版式。 */
         const val COMBINED_NARROW_W = 460
 
         /** 音乐卡宽度 ≥ 这个值收紧版式（封面缩到 100、收起左右两个图标按钮）；更窄则隐去封面。 */
@@ -2357,9 +2357,9 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         /**
          * 导航页内容顶部（状态栏显示时，设计 px）。
          *
-         * 第四十九轮按设计板 `s02-nav`：两张卡顶边都在 **110**（状态栏那一行之下留 20）。
+         * 两张卡顶边都在 **110**（状态栏那一行之下留 20）。
          *
-         * 第五十二轮：状态栏整体缩到 2/3（行高 64 → 43），内容起点随之上移
+         * 状态栏整体缩到 2/3（行高 64 → 43），内容起点随之上移
          * **110 → 73**（= 110 × 2/3），底边仍贴 Dock 上沿 940，卡片相应长高。
          *
          * **本轮（对齐画板 02-nav）**：画板实测两张卡的顶边在 **y67**
@@ -2403,7 +2403,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         const val COMBINED_SOURCE_TOP = 26
 
         /**
-         * 来源行**图标**的边长（设计 px，第138轮）。
+         * 来源行**图标**的边长（设计 px，）。
          *
          * 原来这里是一个 10px 的品牌色小圆点；换成真 App 图标后要画得清楚一点，
          * 取 **24**（与这一行 16px 的来源文案同一量级，不喧宾夺主）。
@@ -2588,15 +2588,15 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
          * （封面 / 歌名）会被状态栏的时钟和信号图标**压住**。
          *
          *  **默认 true**（导航页默认隐藏状态栏）
-         * 我们第三十七轮按用户要求把默认值改成 false（两页都显示状态栏），
+         * 我们按用户要求把默认值改成 false（两页都显示状态栏），
          * 所以默认走的是 **110** 这条分支。
          *
          * ---
          *
-         * **第四十三轮整条「整页下移」被推翻**（用户要求「做成沉浸式的不要割裂」）：
+         * **整条「整页下移」被推翻**（用户要求「做成沉浸式的不要割裂」）：
          * 那轮把导航页顶到屏幕顶、状态栏当透明浮层压在内容上。
          *
-         * **第四十四轮按用户要求「内容不要顶到屏幕顶」改回「紧凑」形态**：
+         * **按用户要求「内容不要顶到屏幕顶」改回「紧凑」形态**：
          * 导航页整体下移到**状态栏那一行的底部**（见 [NAV_CONTENT_TOP_TIGHT]），
          * 状态栏正好贴着内容的上沿 —— 既不顶到屏幕顶，也没有一条空白带。
          */
@@ -2613,7 +2613,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         /**
          * 导航页内容顶部留白 —— **状态栏显示**时（设计 px）。
          *
-         * 第四十四轮（用户选定的「紧凑」形态）：内容从**状态栏那一行的底部**开始，
+         * （用户选定的「紧凑」形态）：内容从**状态栏那一行的底部**开始，
          * 状态栏紧贴内容上沿，中间没有空白带。
          *
          * 数值 = `ShellStatusBar.ROW_TOP + ShellStatusBar.ROW_H`
@@ -2624,14 +2624,14 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
          * 按 110 下移就会在状态栏与内容之间多出一条 20px 的空带 —— 那正是
          * 用户说的「割裂」。所以这里取**行底 90**，贴着走。
          *
-         * 第五十二轮状态栏缩到 2/3，行底跟着变成 **60**（17 + 43）。
+         * 状态栏缩到 2/3，行底跟着变成 **60**（17 + 43）。
          */
         const val NAV_CONTENT_TOP_TIGHT = 60
 
         /**
          * 右槽**组合卡自己**的顶部内边距（设计 px）。
          *
-         * 第四十四轮起回到 `paddingTop = 8`
+         * 回到 `paddingTop = 8`
          * 导航页整体已经让开状态栏那一行了，卡片自己不用再额外避让。
          */
         const val CARD_TOP_INSET = 8
@@ -2654,7 +2654,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
         /**
          * 画中画内容区底部留白（设计 px）。
          *
-         * ## 保持 0 —— 底部**本来就不需要**留白（第159轮实测订正）
+         * ## 保持 0 —— 底部**本来就不需要**留白（实测订正）
          *
          * 底部 Dock 栏（铺满屏宽×112、贴底）确实浮在页面之上，
          * 乍看会以为画中画内容会被压住。但**导航页整块内容已经被压到 Dock 顶边之上了**：
@@ -2666,7 +2666,7 @@ class NavPage(context: Context, private var pal: Palette) : FrameLayout(context)
          * 于是画中画卡（地图卡）的底边 = 968 − 28 = **940**，
          * 正好停在 Dock 顶边 968 **上方 28px** —— 内容**从来没有被挡过**。
          *
-         * ## 第159轮那次「修复」为什么被撤掉
+         * ## 那次「修复」为什么被撤掉
          *
          * 当时误以为内容底边是 1052、会被压 84px，于是把这里改成 112。
          * 实际效果是**反向破坏**：承载内容不再铺满画中画卡，

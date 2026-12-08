@@ -76,7 +76,7 @@ class Prefs(context: Context) {
      *
      * 持久化键是 `design_wallpaper_index`。
      *
-     * 第五十七轮：默认那张（0）是**「紫晖雪山」**——风景类，不是纯色；
+     * 默认那张（0）是**「紫晖雪山」**——风景类，不是纯色；
      * 目录在 [Wallpapers]，设置页「壁纸」页可以挑。
      */
     var wallpaper: Int
@@ -94,7 +94,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("design_wallpaper_default_daynight", v).apply()
 
     /**
-     * 是否使用**自定义壁纸**（第 105 轮：用户导入的照片）。
+     * 是否使用**自定义壁纸**（用户导入的照片）。
      *
      * 持久化键 `design_wallpaper_custom`。为 true 时 [wallpaper] 仍保留，
      * 删掉自定义壁纸 / 拖动切换预设时直接回退到它。
@@ -103,10 +103,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("design_wallpaper_custom", false)
         set(v) = sp.edit().putBoolean("design_wallpaper_custom", v).apply()
 
-    // ---------------------------------------------------------- 壁纸轮播（第207轮）
+    // 壁纸轮播
 
     /**
-     * 是否开启**静态壁纸轮播**（第207轮）。
+     * 是否开启**静态壁纸轮播**。
      *
      * 开启后桌面每隔 [wallpaperCarouselIntervalSec] 秒自动切到下一张静态壁纸，
      * 轮播的是 [Wallpapers] 里那 9 张预设壁纸。
@@ -118,7 +118,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("design_wallpaper_carousel", v).apply()
 
     /**
-     * 壁纸轮播的**间隔秒数**（第207轮）。
+     * 壁纸轮播的**间隔秒数**。
      *
      * 可选值见 [WallpaperCarousel.INTERVAL_SECONDS]（15 / 30 / 60 / 300）。
      * 落盘的值不在候选里时按「最接近的那个」归一（用户改过 ROM 偏好也不会跑飞）。
@@ -132,7 +132,7 @@ class Prefs(context: Context) {
             .apply()
 
     /**
-     * 是否使用**导入的视频壁纸**（第207轮）。
+     * 是否使用**导入的视频壁纸**。
      *
      * 持久化键 `design_video_wallpaper`。
      */
@@ -150,18 +150,18 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("design_video_wallpaper_enabled", v).apply()
 
     /**
-     * 视频壁纸的**合成后端**（第214轮加入；**第227轮默认值改回 `SurfaceView`**）。
+     * 视频壁纸的**合成后端**（加入；**默认值改回 `SurfaceView`**）。
      *
      * - [VideoWallpaper.BACKEND_SURFACE_VIEW]（默认）：`SurfaceView` 独立层 + **半透明窗口**，**HWC 直通**（省电、不掉帧）
      * - [VideoWallpaper.BACKEND_TEXTURE_VIEW]：`TextureView`，**帧画进窗口 buffer 本身**
      *
-     * ## 第227轮为什么把默认值**改回** `SurfaceView`
+     * ## 为什么把默认值**改回** `SurfaceView`
      *
-     * 第225轮为了保画中画圆角，把默认值翻成了 `TextureView` ——
+     * 为了保画中画圆角，把默认值翻成了 `TextureView` ——
      * 代价是每帧都要走一次纹理上传、没有 HWC 直通，**车机上掉帧严重**
      * （这正是用户报的「现在的默认方案掉帧很严重」）。
      *
-     * 第226轮把「半透明窗口 ⇒ 画中画圆角失效 / 切页残留黑卡」这个病根解掉了：
+     * 把「半透明窗口 ⇒ 画中画圆角失效 / 切页残留黑卡」这个病根解掉了：
      * 窗口透明时画中画改走「自建虚拟屏 + `TextureView` 镜像」
      * （见 `core/PipRenderPlan.kt`），承载画面回到**窗口自己的缓冲**里画，
      * 于是它又变回普通 View —— 圆角、随页隐藏、裁剪全部按 View 规则成立。
@@ -171,7 +171,7 @@ class Prefs(context: Context) {
      *
      * ## ⚠️ 默认值必须与 `tools/notes-rNNN.md` 写的口径一致
      *
-     * 第226轮的更新说明写的是「后端**保持 `0`（`SurfaceView`）**即可」，
+     * 的更新说明写的是「后端**保持 `0`（`SurfaceView`）**即可」，
      * 而代码默认值还是 `1` —— 于是**默认配置下走的一直是掉帧那条路**，
      * 用户报的问题并没有被修（`sp.getInt` 不会把默认值写回文件，
      * 从没手动设过这项的用户拿到的就是默认值）。
@@ -194,7 +194,7 @@ class Prefs(context: Context) {
     /**
      * 自定义更新地址。
      *
-     * 第六十九轮起**不再使用**：更新源固定为 GitHub Releases
+     * **不再使用**：更新源固定为 GitHub Releases
      * （`github.com/Bigcaibird/cardesk`），检测由用户手动触发。
      * 键保留是为了老设备上的偏好数据不报错，将来要恢复「自定义源」直接能用。
      */
@@ -225,7 +225,7 @@ class Prefs(context: Context) {
      * 就会被 [com.cardesk.launcher.core.CardLayout.widths] 当成行内卡参与分宽，
      * 把底部那一行挤变形。
      *
-     * ## 第111轮
+     * ##
      *
      * 以前设置页「桌面卡片」里的「车况」开关控制的是**续航卡**
      * （底部行 id = `car` 那张，画的是里程 + 油量条），
@@ -287,7 +287,7 @@ class Prefs(context: Context) {
     /**
      * 第二页（导航页）音乐卡的「**歌曲图片当卡片背景**」开关。
      *
-     * 持久化键 `nav_cover_backdrop_enabled`，默认 **true**（保持第146轮上线的现状：
+     * 持久化键 `nav_cover_backdrop_enabled`，默认 **true**（保持上线的现状：
      * 音乐卡的整张卡面就是模糊后的封面）。
      *
      * ## 为什么要有这个开关
@@ -309,7 +309,7 @@ class Prefs(context: Context) {
         get() = intValue("accent_color", 0)
         set(value) = setIntValue("accent_color", value)
 
-    // ------------------------------------------------------------------ 氛围灯（第七十轮）
+    // 氛围灯
 
     /**
      * 氛围灯总开关。
@@ -448,7 +448,7 @@ class Prefs(context: Context) {
     /**
      * 色相跨度（度，150..360）。
      *
-     * 150° = 原窄带（青→蓝→紫→品红，第八十八轮的默认观感）；
+     * 150° = 原窄带（青→蓝→紫→品红，的默认观感）；
      * 360° = 整圈彩虹。**默认 150**，所以不选彩虹预设时行为逐位不变。
      */
     var ambientHueSpanDeg: Int
@@ -569,7 +569,7 @@ class Prefs(context: Context) {
         get() = intValue("ambient_band_ref_tau_ms", 2000).coerceIn(1000, 5000)
         set(value) = setIntValue("ambient_band_ref_tau_ms", value.coerceIn(1000, 5000))
 
-    // ------------------------------------------------------------------ 卡片风格（第五十八轮）
+    // 卡片风格
 
     /**
      * 桌面卡片透明度（0..100，默认 100 = 保持主题默认玻璃不透明度；0 = 卡面全透明，只留描边）。
@@ -646,7 +646,7 @@ class Prefs(context: Context) {
     // ------------------------------------------------------------------ 原车 Dock / 状态栏
 
     /**
-     * 「Dock 生效应用」：**第189轮起已废弃**（读写都不再发生）。
+     * 「Dock 生效应用」：**已废弃**（读写都不再发生）。
      *
      * 「隐藏原车 Dock」改成**全局生效**（`immersive.navigation=*`，所有 App 都去掉系统 Dock），
      * 不再按名单挑应用，设置页里的选择器也整行删掉了。
@@ -743,7 +743,7 @@ class Prefs(context: Context) {
         )
 
     /**
-     * Dock **快捷应用**的槽位配置（第五十四轮）：逗号分隔的包名，按槽位顺序。
+     * Dock **快捷应用**的槽位配置：逗号分隔的包名，按槽位顺序。
      *
      * 存取与规整在 [DockQuickApps] 里，这里只做「读出来 / 写进去」的转发。
      */
@@ -775,7 +775,7 @@ class Prefs(context: Context) {
         set(value) = setStringValue(DockOrder.KEY, DockOrder.toCsv(value))
 
     /**
-     * 应用重命名别名（第九十五轮 C5，`launcher_app_alias`）。
+     * 应用重命名别名（C5，`launcher_app_alias`）。
      *
      * 存成一行一个 `包名=别名`，别名做 URL 编码（允许中文/空格/等号）。
      * 抽屉里显示时优先用别名；别名为空表示恢复系统名称。
@@ -814,7 +814,7 @@ class Prefs(context: Context) {
     }
 
     /**
-     * 最近任务里「锁定」的包（第九十五轮 C3，`recent_locked`）。
+     * 最近任务里「锁定」的包（C3，`recent_locked`）。
      * 清空最近任务时保留这些包的任务；逗号分隔（包名不含逗号）。
      */
     var recentLocked: Set<String>
@@ -846,7 +846,7 @@ class Prefs(context: Context) {
         set(value) = setStringValue("update_channel", value)
 
     /**
-     * 启动更新检测里用户点过「稍后」的版本号（第九十八轮，`update_skipped_code`）。
+     * 启动更新检测里用户点过「稍后」的版本号（`update_skipped_code`）。
      *
      * 同一个版本不再重复弹窗；发新版（versionCode 变了）会重新询问。
      */
@@ -855,7 +855,7 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putLong("update_skipped_code", value).apply()
 
     /**
-     * 云端应用库已安装过的条目（第九十八轮，`cloud_installed_apks`）。
+     * 云端应用库已安装过的条目（`cloud_installed_apks`）。
      *
      * key = 条目的 sha256（清单没给就用文件名）；只用于列表上打「已安装」标记。
      */
@@ -892,7 +892,7 @@ class Prefs(context: Context) {
         set(value) = setStringValue("design_music_source_v1", value)
 
     /**
-     * **默认媒体源** id（`default_music_source_v1`，第 125 轮）。
+     * **默认媒体源** id（`default_music_source_v1`，）。
      *
      * ## 和 [musicSource] 的区别
      *
@@ -997,7 +997,7 @@ class Prefs(context: Context) {
     /**
      * 首页中央大字歌词的**整体缩放**（`scene_lyric_scale_pct`，默认 100，范围 70..140）。
      *
-     * 第 114 轮：五行大字歌词的字号做成了可调。
+     * 五行大字歌词的字号做成了可调。
      * 存的是**百分比**（整数），不是浮点 —— 避免不同机型上浮点精度带来的
      * 「同一台车重启后字号变了一点」；用的时候再除成缩放系数。
      *
@@ -1020,7 +1020,7 @@ class Prefs(context: Context) {
     /**
      * 首页中央大字歌词的**布局**（`scene_lyric_layout`，默认 `three`）。
      *
-     * 第 117 轮：两种布局可选 ——
+     * 两种布局可选 ——
      * `three` = 三行（上一句 / 当前句 / 下一句）、
      * `ktv` = KTV 式两行（上一句在上、当前句在下）。
      *
@@ -1035,7 +1035,7 @@ class Prefs(context: Context) {
     /**
      * 首页中央大字歌词的**水平偏移**（`scene_lyric_offset_x`，默认 0，范围 -300..300）。
      *
-     * 第138轮：位置调整。存的是**设计坐标**里的像素（1920×1080 的那套），
+     * 位置调整。存的是**设计坐标**里的像素（1920×1080 的那套），
      * 不是实际屏幕像素 —— 整层内容会按 [com.cardesk.launcher.core.Design.scaleFor]
      * 等比缩放，所以不同分辨率上车机上的实际位移是一样的比例。
      *
@@ -1048,7 +1048,7 @@ class Prefs(context: Context) {
     /**
      * 首页中央大字歌词的**垂直偏移**（`scene_lyric_offset_y`，默认 0，范围 -300..300）。
      *
-     * 第138轮：位置调整。往下为正。0 = 不偏移（保持设计原位）。
+     * 位置调整。往下为正。0 = 不偏移（保持设计原位）。
      */
     var sceneLyricOffsetY: Int
         get() = intValue("scene_lyric_offset_y", 0).coerceIn(-300, 300)
@@ -1064,7 +1064,7 @@ class Prefs(context: Context) {
     /**
      * 胎压数值字号（`desk_tpms_value_sp`，默认 28，范围 10..48）。
      *
-     * 第155轮：接到第一页胎压卡的渲染上了（[com.cardesk.launcher.ui.pages.ScenePage.drawTireCard]）。
+     * 接到第一页胎压卡的渲染上了（[com.cardesk.launcher.ui.pages.ScenePage.drawTireCard]）。
      *
      * ## 为什么默认值从 20 改成 28
      *
@@ -1079,10 +1079,10 @@ class Prefs(context: Context) {
     /**
      * Dock 栏圆角（`dock_corner_radius`，设计 px，**默认 0**，范围 0..52）。
      *
-     * 第183轮：用户要「Dock 的圆角做成可调整的」，所以把原来写死在
+     * 用户要「Dock 的圆角做成可调整的」，所以把原来写死在
      * [com.cardesk.launcher.ui.shell.DockBarView] 里的 36f 提到设置里。
      *
-     * 第190轮：**默认值 36 → 0**（用户：「dock栏圆角默认改成0px吧」）。
+     * **默认值 36 → 0**（用户：「dock栏圆角默认改成0px吧」）。
      * 圆角是「浮屿」语言的一部分，但 Dock 本身已经是一块贴底的不透明平面，
      * 上面两个角留白反而像「没贴到边」；改成直角后 Dock 就是一条干净的横条。
      *
@@ -1150,7 +1150,7 @@ class Prefs(context: Context) {
     /**
      * Overlay 模块宽度百分比（`desk_overlay_w`，默认 100，范围 **10..100**）。
      *
-     * 第149轮：下限从 30 放宽到 10（用户要求）。这里和
+     * 下限从 30 放宽到 10（用户要求）。这里和
      * `ClusterPanelGeometry.MIN_WIDTH_RATIO` 是**同一个下限的两个副本** ——
      * 一处在存储层（一进 prefs 就夹），一处在几何层（算面板宽度时夹）。
      * 两边都要改，否则会出现「设置里拖到 10%，实际还是 20%」的错位。
@@ -1211,7 +1211,7 @@ class Prefs(context: Context) {
     /**
      * 仪表歌词是否加**对比描边**（`desk_cluster_halo`，默认开）。
      *
-     * ## 为什么默认开（第一百四十二轮）
+     * ## 为什么默认开
      *
      * 承载面是高德地图 —— 底色不是纯色，浅的（米白底 + 绿地 + 深色 POI 标签）
      * 深的（深蓝黑底 + 青蓝路网 + 亮色路名）都有，而且**每一块都不一样**。
@@ -1266,7 +1266,7 @@ class Prefs(context: Context) {
      * 标签 ↔ 键的映射见 `com.cardesk.launcher.cluster.ClusterLyricStyles`
      * （老机器上可能存着中文标签，读取方要能认 —— 见那里的说明）。
      *
-     * ## 为什么默认是「纯文字」而不是「胶囊」（第一百四十三轮）
+     * ## 为什么默认是「纯文字」而不是「胶囊」
      *
      * 「胶囊」样式自带一档淡底板（滑杆在 0% 时也有 40%），
      * 否则默认配置下它和「纯文字」画出来一模一样、切样式等于没切。
@@ -1424,11 +1424,11 @@ class Prefs(context: Context) {
     // ------------------------------------------------------------------ 启动 / Dock / 导航栏
 
     /**
-     * **开机自动拉起桌面**（第155轮：接上实现）。
+     * **开机自动拉起桌面**（接上实现）。
      *
      * ## 之前为什么是「假的」
      *
-     * 这个开关从设下那天起就只写盘、没人读 —— 第154轮审计把它标成了「暂不可用」。
+     * 这个开关从设下那天起就只写盘、没人读 —— 审计把它标成了「暂不可用」。
      * 可它其实**有一个现成的落点**：[com.cardesk.launcher.BootReceiver] 开机时
      * 本来就会显式拉一次桌面 Activity（「部分车机不主动 re-launch HOME」的兜底）。
      * 也就是说：**功能一直存在，只是没有开关管它**。
@@ -1449,7 +1449,7 @@ class Prefs(context: Context) {
      *
      * 打开时会**关掉增强导航栏**——就是这么做互斥的。
      *
-     * 第五十六轮：这条**只管原车 Dock**（走 `policy_control` 的 `immersive.navigation`），
+     * 这条**只管原车 Dock**（走 `policy_control` 的 `immersive.navigation`），
      * **不再控制桌面自己的 Dock 视图** ——
      * 之前我们把两者混在一起，导致设置里勾「隐藏原车 Dock」，
      * 结果消失的是**桌面自己的** Dock（用户反馈：「隐藏系统 Dock 栏功能实现错误」）。
@@ -1463,7 +1463,7 @@ class Prefs(context: Context) {
         }
 
     /**
-     * 隐藏**桌面自己的** Dock 栏（第五十六轮新增）。
+     * 隐藏**桌面自己的** Dock 栏。
      *
      * 与 [hideDock] 分开：
      * - [hideDock] = 隐藏**原车/系统**的 Dock 栏（`policy_control`）；
@@ -1476,7 +1476,7 @@ class Prefs(context: Context) {
         set(v) = setFlag("home_dock_hidden", v)
 
     /**
-     * 沉浸系统导航栏（第五十六轮新增，**默认开**）。
+     * 沉浸系统导航栏（**默认开**）。
      *
      * 写 `policy_control` 的 `immersive.navigation=<桌面自己的包名>`：
      * 把系统自带 Dock 从窗口布局里摘掉 —— 它**不再接收底部触摸**，
@@ -1499,7 +1499,7 @@ class Prefs(context: Context) {
      *
      * 键名 `dockbar_hide_nav_status`。
      *
-     * 第三十七轮：**默认改成关闭（false）**。
+     * **默认改成关闭（false）**。
      *
      * 默认值是 true，而它的效果是「**只在导航页（第二页）**隐藏自绘状态栏」
      * （对标 App 里是 `i3 == 1 && isHideStatusBar()` 这种写法）。
@@ -1509,7 +1509,7 @@ class Prefs(context: Context) {
      * 所以它一直是「默认 true」在生效；现在把默认值翻成 false，
      * 两页都显示状态栏。「键名 + 生效页」语义保持不变。
      *
-     * 第135轮订正：属性名与键名去掉了对标 App 的名字。
+     * 订正：属性名与键名去掉了对标 App 的名字。
      * 这个键**只读不写**（全仓没有任何写入点），改名不改变行为。
      */
     var hideNavStatus: Boolean
@@ -1524,7 +1524,7 @@ class Prefs(context: Context) {
     /**
      * 桌面悬浮气泡列是否显示。
      *
-     * 第六十三轮起，桌面常驻的「音乐 / 空调」两颗气泡已移除，
+     * 桌面常驻的「音乐 / 空调」两颗气泡已移除，
      * 这一列只剩**被最小化的浮窗**的气泡（点一下还原、长按关闭）；
      * 本开关控制的就是这一列。
      */
@@ -1543,7 +1543,7 @@ class Prefs(context: Context) {
             setFlag("dockbar_lower_dock", v)
             if (v) {
                 setFlag("navbar_enhanced_enabled", false)
-                // 第八十七轮：全局 Dock 与下移 Dock 互斥（见 globalDockEnabled）。
+                // 全局 Dock 与下移 Dock 互斥（见 globalDockEnabled）。
                 setFlag(KEY_GLOBAL_DOCK, false)
             }
         }
@@ -1560,14 +1560,14 @@ class Prefs(context: Context) {
             if (v) {
                 setFlag("dockbar_hide_dock", false)
                 setFlag("dockbar_lower_dock", false)
-                // 第八十七轮：全局 Dock 也是「另一种底栏形态」，同样互斥。
+                // 全局 Dock 也是「另一种底栏形态」，同样互斥。
                 // 两套形态同时开会让人在桌面里看到 A、在别的应用里看到 B。
                 setFlag(KEY_GLOBAL_DOCK, false)
             }
         }
 
     /**
-     * 全局 Dock（第八十七轮）。
+     * 全局 Dock。
      *
      * 打开后 Dock 变成**常驻其它应用底部**的全局窗口（见
      * `core/dock/GlobalDockService`），顶替原车导航栏；桌面自己仍然画自己的
@@ -1583,7 +1583,7 @@ class Prefs(context: Context) {
      * 互斥写法照搬 [hideDock]：**本项打开时关掉对方**；反向互斥写在
      * [enhancedNav] / [lowerDock] 的 setter 里（它们打开时关本项）。
      *
-     * ## 第九十四轮：默认开
+     * ## 默认开
      *
      * 用户要求「默认全局隐藏系统自带的 Dock 栏，用桌面 Dock 栏」：
      * 原车导航栏在其它应用里不再显示，统一由 CarDesk 的全局 Dock 窗口顶替。
@@ -1620,7 +1620,7 @@ class Prefs(context: Context) {
         set(v) = setFlag("adb_boot_auto", v)
 
     /**
-     * 开机自动开启**无线 ADB**（第五十五轮）。
+     * 开机自动开启**无线 ADB**。
      *
      * 与 [adbAuto] 分开：一个是「开调试开关」，一个是「把端口切到 5555」。
      * 后者风险更高（开着的时候同网段可连），所以单独一个开关，
@@ -1700,7 +1700,7 @@ class Prefs(context: Context) {
     /**
      * 读一个整型设置。
      *
-     * ## 第七十九轮 P0：**类型不符不能崩**
+     * ## P0：**类型不符不能崩**
      *
      * `SharedPreferences.getInt()` 在键值被存成别的类型时**直接抛 ClassCastException**。
      * 氛围灯设置页一进来就要读 4 个这样的键
@@ -1769,7 +1769,7 @@ class Prefs(context: Context) {
         const val ENGINE_LEGACY = 1
 
         /**
-         * 全局 Dock 开关（第八十七轮）。
+         * 全局 Dock 开关。
          *
          * 单独抽成常量是因为有三处要写同一个键：设置页（`SettingsOverlay.pageDock`）、
          * 前台服务（`GlobalDockService` 启动/通知栏关闭）、以及这里与

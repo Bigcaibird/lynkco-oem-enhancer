@@ -1,9 +1,9 @@
 package com.cardesk.launcher.core.update
 
 /**
- * 版本号比较（纯函数，第六十九轮）。
+ * 版本号比较（纯函数，）。
  *
- * 更新源换成 R2 之后（第八十三轮），远端版本号来自更新清单里的 `version` 字段，
+ * 更新源换成 R2 之后，远端版本号来自更新清单里的 `version` 字段，
  * 而车机上装着的版本号（`versionName`）是 `1.0.1038-system`
  * （system 变体在版本号后面加了 flavor 后缀）。
  *

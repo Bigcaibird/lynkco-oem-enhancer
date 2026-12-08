@@ -3,7 +3,7 @@ package com.cardesk.launcher.core.media
 /**
  * 播放态「给界面的口径」：会话报 PLAYING 时，界面什么时候算「在放」。
  *
- * ## 为什么需要这一层（第九十七轮）
+ * ## 为什么需要这一层
  *
  * 车机音乐 App（com.tencent.wecarflow）在切流量/缓冲时，PlaybackState 一直是
  * PLAYING，但 `position` 会卡住好几秒不动。老的实现把「进度 2.5s 不动」直接当成
@@ -13,10 +13,10 @@ package com.cardesk.launcher.core.media
  * 现在的口径：
  * - 会话说 PLAYING → 界面就算在放；
  * - 只有在「PLAYING 且进度**长时间**（[STALL_UI_MS]）不动」时才改判成暂停
- *   （那是真的卡死 / 假播放，见第三十三轮的「显示播放却没声音」）；
+ * （那是真的卡死 / 假播放，见的「显示播放却没声音」）；
  * - 进度短暂卡顿（缓冲、切码率）不再影响播放键。
  *
- * ## 第三百三十四轮：位置是地面真相，会话自报的播放态只是参考
+ * ## 位置是地面真相，会话自报的播放态只是参考
  *
  * 真车（领克 dcy11，Android 9）连蓝牙音乐时，会话是系统蓝牙栈
  * （`com.android.bluetooth` / AVRCP）发的，**它自报的播放态会自己翻**

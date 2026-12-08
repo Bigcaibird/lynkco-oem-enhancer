@@ -12,9 +12,9 @@ import com.cardesk.launcher.ui.anim.Motion
 import com.cardesk.launcher.ui.anim.MotionSpec
 
 /**
- * 7 格风量条（第四十九轮按设计板 `s04-hvac` 改成**等大方块**）。
+ * 7 格风量条。
  *
- * 设计板：7 个 **56×56 圆角 16** 的方块，间距 14，整行在中间列里居中；
+ * 7 个 **56×56 圆角 16** 的方块，间距 14，整行在中间列里居中；
  * 已开的档位用强调色实底，其余用 `surfaceStrong`。
  * 点第 i 个 = 设到 i+1 档。
  */

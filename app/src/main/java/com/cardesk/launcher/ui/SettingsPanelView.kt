@@ -35,7 +35,7 @@ class SettingsPanelView(
     private val sourceChips = ArrayList<ChipButton>()
 
     init {
-        // 第五十一轮：遮罩跟随主题（夜 0xA808090C / 日 0x61181A20），不再写死 60% 黑。
+        // 遮罩跟随主题（夜 0xA808090C / 日 0x61181A20），不再写死 60% 黑。
         setBackgroundColor(Skin.SCRIM)
         isClickable = true
         setOnClickListener { close() }

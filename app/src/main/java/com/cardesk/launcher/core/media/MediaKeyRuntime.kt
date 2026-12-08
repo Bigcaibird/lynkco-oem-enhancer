@@ -16,7 +16,7 @@ import com.cardesk.launcher.ui.OemKeyReceiver
 import java.lang.ref.WeakReference
 
 /**
- * 媒体键**接管运行时**（第 332 轮）。
+ * 媒体键**接管运行时**。
  *
  * ## 为什么需要它
  *
@@ -54,7 +54,7 @@ import java.lang.ref.WeakReference
  */
 object MediaKeyRuntime {
 
-    /** 诊断包里区分「第 332 轮」这条链路。 */
+    /** 诊断包里区分「」这条链路。 */
     private const val TAG = "媒体键接管"
 
     /** `MediaButtonReceiver` 的请求码；固定值，重复激活复用同一个 PendingIntent。 */
@@ -301,7 +301,7 @@ object MediaKeyRuntime {
             Logx.w(LogTags.MEDIA, "$TAG：读取会话失败", it)
             false
         }
-        // 第 333 轮返工：没有会话就**一律吞掉**，不再给 QQ 车机版开「广播样本还在」
+        // 返工：没有会话就**一律吞掉**，不再给 QQ 车机版开「广播样本还在」
         // 的例外 —— 那条通道最后会 startActivity 把播放器拉起来（验收 FAIL）。
         val canDispatch = hasSession
 

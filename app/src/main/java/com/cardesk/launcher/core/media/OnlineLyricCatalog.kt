@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * 一次线上取词的结果（带来源信息，供事后复核）。
  *
- * 第四十轮新增 [sourceDurationMs]：被选中候选**自带的时长**。
+ * [sourceDurationMs]：被选中候选**自带的时长**。
  * 车机会话的总时长常常晚几百毫秒到几秒才推过来（诊断包实测晚 3.1 秒），
  * 取词时拿到的时长可能是 0 —— 那时就没法判别「原版 vs 电台剪辑版」。
  * 记下候选自己的时长，等真实时长到齐后就能复核：
@@ -40,7 +40,7 @@ data class OnlineLyricResult(
  *
  * 缓存键：**优先用 mediaId**，没有才用清洗后的标题。
  *
- * ## 第四十轮：先选歌、再取词
+ * ## 先选歌、再取词
  *
  * 之前三家渠道都是「遍历搜索结果 → **第一条能解析出歌词的就 return**」，
  * 完全没看歌名 / 歌手 / 时长 —— 搜索结果的**顺序又不稳定**，于是可能给
@@ -53,9 +53,9 @@ data class OnlineLyricResult(
  * - 同分时目标时长未知取**更长**的（电台剪辑版永远更短）；
  * - **先选歌，再按选中的那一条去取词**。
  *
- * ## 第四十一轮：跨渠道统一择优
+ * ## 跨渠道统一择优
  *
- * 第四十轮「先选歌再取词」只在**渠道内部**做（每家各自选自己的最优）。
+ * 「先选歌再取词」只在**渠道内部**做（每家各自选自己的最优）。
  * 三家选出的是同一首歌（原版）时，歌名 / 歌手 / 时长档位**完全打平**，
  * 谁先返回纯看网络运气 —— 实测 QQ 的 72 行（末行 @288250）就靠网络快，
  * 赢过网易的 78 行（末行 @295242，贴着歌长）。
@@ -231,7 +231,7 @@ object OnlineLyricCatalog {
                 val perProvider = HashMap<String, Int>()
                 var tried = 0
                 val fetchStart = System.currentTimeMillis()
-                // 第八十一轮：优先选**带逐字时间**的歌词。
+                // 优先选**带逐字时间**的歌词。
                 //
                 // 先记下第一个能用的（可能只有行级时间），
                 // 再到**同一层级**（= 同一个版本）里找带逐字的那份，
@@ -277,14 +277,14 @@ object OnlineLyricCatalog {
                     Logx.i(
                         LogTags.MEDIA, "歌词渠道命中",
                         "provider" to item.provider.name, "score" to item.scored.score,
-                        // 第四十一轮：层级（歌名 → 歌手 → 时长），越大越匹配
+                        // 层级（歌名 → 歌手 → 时长），越大越匹配
                         "tierTitle" to item.scored.tier.title,
                         "tierArtist" to item.scored.tier.artist,
                         "tierDuration" to item.scored.tier.duration,
                         "gotTitle" to c.title, "gotArtist" to c.artist,
                         "sourceDurationMs" to c.durationMs,
                         "lines" to lrc.lines.size,
-                        // 第八十一轮：这份带不带逐字时间
+                        // 这份带不带逐字时间
                         "wordTiming" to lrc.hasWordTiming,
                     )
                     val hit = Hit(
@@ -373,7 +373,7 @@ object OnlineLyricCatalog {
     /**
      * 丢掉某一首歌的缓存（复核发现挂错版本时用）。
      *
-     * 第四十轮新增：车机会话的总时长晚到时，会复核「选中的版本长度」，
+     * 车机会话的总时长晚到时，会复核「选中的版本长度」，
      * 发现对不上就 evict 掉重新取一次。
      */
     fun evict(mediaId: String?, title: String, artist: String) {
@@ -423,7 +423,7 @@ object OnlineLyricCatalog {
                 lower.contains("wecarflow") ||
                 lower.contains("aiquting") ||
                 lower.contains("qqmusictv") -> listOf(QqProvider, NeteaseProvider, KugouProvider)
-            // 第127轮：汽水音乐车机版**不向第三方暴露歌词**（见 [SodaMediaSource]），
+            // 汽水音乐车机版**不向第三方暴露歌词**（见 [SodaMediaSource]），
             // 只能联网查；它的曲库以抖音热歌为主 → 网易云覆盖最好，排第一。
             else -> listOf(NeteaseProvider, QqProvider, KugouProvider)
         }
@@ -441,7 +441,7 @@ object OnlineLyricCatalog {
         val name: String
 
         /**
-         * 这家渠道**能不能给逐字时间**（第八十一轮）。
+         * 这家渠道**能不能给逐字时间**。
          *
          * 目前只有酷狗能（`fmt=krc` 解密后带逐字），
          * 网易云 / QQ 的网页接口实测只给明文 LRC。
@@ -458,7 +458,7 @@ object OnlineLyricCatalog {
         fun fetchLyric(candidate: LyricCandidate): LyricTimeline?
 
         /**
-         * **只选歌、不取词**（第四十一轮：跨渠道先选歌 → 统一择优 → 最后取词）。
+         * **只选歌、不取词**（跨渠道先选歌 → 统一择优 → 最后取词）。
          *
          * ① 搜索 → ② 逐条打分（门槛 [LyricMatch.MIN_SCORE]）→ ③ 时长分池，
          * 返回按匹配度排好的候选列表，交给上层做**跨渠道**择优。
@@ -697,7 +697,7 @@ object OnlineLyricCatalog {
             val id = JsonLite.str(cand, "id")
             val accessKey = JsonLite.str(cand, "accesskey")
             if (id.isEmpty() || accessKey.isEmpty()) return null
-            // ① 逐字：KRC（第八十一轮）
+            // ① 逐字：KRC
             //
             // `fmt=krc` 返回的是**加密**的 KRC（base64 + 异或 + zlib），
             // 解密后每行带 `<相对行首偏移,时长,0>` 的逐字片段 ——

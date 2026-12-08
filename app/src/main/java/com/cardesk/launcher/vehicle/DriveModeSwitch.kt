@@ -4,7 +4,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 「开机自动切换驾驶模式」的**判定与写入**（第一百三十五轮）。
+ * 「开机自动切换驾驶模式」的**判定与写入**。
  *
  * ## 为什么要有这个文件
  *
@@ -18,7 +18,7 @@ import com.cardesk.launcher.core.log.Logx
  * （`start_switch_mode`）**全仓只有 SettingsOverlay 在写，没有任何执行端**
  * （`git log -S start_switch_enabled` 只命中首次提交 `22d5b75`）。
  *
- * 注意别和第132轮接上执行端的**另一个**开关搞混：
+ * 注意别和接上执行端的**另一个**开关搞混：
  * 那是 `iss_keep_enabled`（发动机启停，功能号 `537002240`），
  * 和驾驶模式（`570491136`）是两条完全不同的功能。
  *

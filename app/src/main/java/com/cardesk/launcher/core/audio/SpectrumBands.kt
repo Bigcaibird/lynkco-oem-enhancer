@@ -6,19 +6,19 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * 频谱解析的**纯计算**部分（第七十轮）。
+ * 频谱解析的**纯计算**部分。
  *
  * 音频采集那一层（`Visualizer`）在 [com.cardesk.launcher.core.audio.SpectrumAnalyzer]，
  * 但「字节 → 频段 → 颜色」这条链上的数学全在这里 —— 全是纯函数，能单测。
  *
- * ## 第七十九轮：整体对齐参照工程 `uni-launcher`
+ * ## 整体对齐
  *
- * 用户要求「频谱实现方式可以参考 uni-launcher」，
+ * 用户要求「频谱实现方式可以参考 车机参考实现」，
  * 而参照工程是**同一款车机上已经跑通**的实现
- * （`uni-launcher/app/android/app/src/main/java/xyz/i4o/uni/launcher/audio/SpectrumBands.java`）。
+ * 。
  * 这一版把四件事改成了与它一致：
  *
- * | 口径 | 以前（CarDesk） | 现在（= uni-launcher） |
+ * | 口径 | 以前（CarDesk） | 现在 |
  * | --- | --- | --- |
  * | FFT 字节布局 | `fft[1+2k]` / `fft[2+2k]` | `fft[2k]` / `fft[2k+1]` |
  * | 分段数 | 16 | 24 |
@@ -41,7 +41,7 @@ import kotlin.math.sqrt
  * 也就是「上一对的**虚部** + 当前对的**实部**」，
  * 每个频段算出来的是**相邻两个频点的混合模长**，频段边界整体偏一个 bin。
  *
- * 参照工程 uni-launcher 的类注释写得很直白：
+ * ：
  * `Android Visualizer FFT is interleaved signed real/imaginary bytes
  * (DC and Nyquist occupy bytes 0/1)` —— 并按 `fft[2k]` / `fft[2k+1]` 取，
  * 而且它在这台车机上**跑得通**。
@@ -52,7 +52,7 @@ import kotlin.math.sqrt
  * 看上去永远是「有一根到顶」，安静时也会被放大，音乐一停也不掉下去。
  *
  * dB 标定是**绝对**的：`db = 10·log10(power / (128²·2))`，`v = (db + 54) / 54`。
- * -54dB 记 0、0dB 记 1 ⇒ 动态范围是真实的（和 uni-launcher 一致）。
+ * 54dB 记 0、0dB 记 1 ⇒ 动态范围是真实的。
  *
  * ## 为什么平滑要换成非对称
  *
@@ -61,20 +61,20 @@ import kotlin.math.sqrt
  */
 object SpectrumBands {
 
-    /** 默认分段数（与 uni-launcher 一致：24）。 */
+    /** 默认分段数。 */
     const val DEFAULT_BAND_COUNT = 24
 
     /**
      * 频段下限（Hz）。
      *
-     * 取 `min(60, top/2)`（同 uni-launcher）—— 再低基本是底噪。
+     * 取 `min(60, top/2)`—— 再低基本是底噪。
      */
     const val BOTTOM_HZ = 60f
 
     /**
      * 频段上限（Hz）。
      *
-     * 取 `min(14000, hz/2)`（同 uni-launcher）——
+     * 取 `min(14000, hz/2)`——
      * 14k 以上耳朵也听不见了，而 FFT 本身也只覆盖到 `hz/4` 左右。
      */
     const val TOP_HZ = 14_000f
@@ -120,13 +120,13 @@ object SpectrumBands {
      * 频率轴按 `binHz = sampleRate / N` 推：第 k 个频点的频率是 `k × binHz`。
      * 有效复频点 `k = 1 .. N/2−1`（k=0 是 DC，字节 1 是 Nyquist，不成对）。
      *
-     * ## 第八十轮：为什么不能拿半截缓冲区
+     * ## 为什么不能拿半截缓冲区
      *
      * 以前缓冲区只有 `captureSize / 2` 字节、频率轴靠 `fft.size × 2` 凑 ——
      * 数字对上了，但**数组只有一半大**：ROM 往里写 N−1 个字节就是**越界写**，
-     * 会踩坏 Java 堆（第八十轮在模拟器上定位到的闪退根因）。
+     * 会踩坏 Java 堆（在模拟器上定位到的闪退根因）。
      * 缓冲区给足之后，频点数也从 128 恢复到 **N/2 = 256** 个
-     * （与参照工程 `uni-launcher` 的 `bins = fft.length / 2` 一致）。
+     * 。
      *
      * @param fft `Visualizer.getFft()` 的原始字节
      * @param bandCount 分几段
@@ -149,7 +149,7 @@ object SpectrumBands {
         val n = if (points > 0) points else fft.size
         if (n < 8) return bands
         val binHz = hz / n
-        // 频段上下界（同 uni-launcher）
+        // 频段上下界
         val top = minOf(TOP_HZ, hz / 2f)
         val bottom = minOf(BOTTOM_HZ, top / 2f)
         if (bottom <= 0f || top <= bottom) return bands
@@ -198,7 +198,7 @@ object SpectrumBands {
     /**
      * FFT 字节 → 整体电平（0..1）。
      *
-     * 口径同 uni-launcher 的 `peakLevel`：**标定后频段的最大值**。
+     * 口径同 车机参考实现 的 `peakLevel`：**标定后频段的最大值**。
      *
      * @param fft `Visualizer.getFft()` 的原始字节
      * @param bandCount 分几段
@@ -215,7 +215,7 @@ object SpectrumBands {
     }
 
     /**
-     * 线性功率 → **dB 标定**的 0..1（与 uni-launcher 一致）。
+     * 线性功率 → **dB 标定**的 0..1。
      *
      * `db = 10·log10(power)`，`v = (db + 54) / 54`，夹在 0..1。
      *

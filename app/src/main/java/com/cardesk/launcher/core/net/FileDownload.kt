@@ -5,7 +5,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 通用文件下载（第八十四轮）。
+ * 通用文件下载。
  *
  * ## 为什么抽出来
  *
@@ -40,7 +40,7 @@ object FileDownload {
      * @param minBytes 「至少要有多少字节」才算下成功（APK 不会小于 1KB）。
      * @param onProgress 0..100 的进度（主线程回调）。
      * @param onDetail 详细进度：`(已下载字节, 总字节(0=未知), 已用毫秒)`。
-     *   第九十八轮新增 —— 云端应用下载弹窗要显示速度，只靠百分比反推不出来。
+     * 云端应用下载弹窗要显示速度，只靠百分比反推不出来。
      */
     fun download(
         url: String,

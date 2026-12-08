@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 冷启动分段计时（第九十三轮，对照 UNI 的 `StartupTrace.java`）。
+ * 冷启动分段计时（对照 UNI 的 `StartupTrace.java`）。
  *
  * ## 为什么要有
  *

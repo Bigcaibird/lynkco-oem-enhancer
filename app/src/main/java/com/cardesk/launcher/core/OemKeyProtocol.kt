@@ -1,13 +1,13 @@
 package com.cardesk.launcher.core
 
 /**
- * 第三百一十五轮：**方控按键广播协议**（纯逻辑，不 import Android ⇒ 可 JVM 单测）。
+ * **方控按键广播协议**（纯逻辑，不 import Android ⇒ 可 JVM 单测）。
  *
  * ## 为什么需要它
  *
  * 车机把方向盘按键做成**有序广播**发给应用，而不是标准 [android.view.KeyEvent]：
  * 桌面只有在前台、且拿到按键焦点时才收得到 KeyEvent ⇒ 用户在导航/音乐里按方控，
- * 桌面完全看不到（第215轮上线以来一直是这个状态）。
+ * 桌面完全看不到（上线以来一直是这个状态）。
  *
  * 实车实测（`tools/handoff-r224.md` §11）：语音键按下时系统发出
  * `ecarx.intent.action.ECARX_KEY_RVOICEASSIST_EVENT`，带两个 extra：

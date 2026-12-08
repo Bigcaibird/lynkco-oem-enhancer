@@ -8,7 +8,7 @@ import android.view.View
 import com.cardesk.launcher.core.Skin
 
 /**
- * 频谱条视图（第七十轮）。
+ * 频谱条视图。
  *
  * 把 [com.cardesk.launcher.core.audio.SpectrumBands] 算出来的频段能量画成一排竖条：
  * 左边是低频（鼓点），右边是高频（镲片）。

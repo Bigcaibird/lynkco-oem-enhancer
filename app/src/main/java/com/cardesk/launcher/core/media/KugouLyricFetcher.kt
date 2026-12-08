@@ -53,7 +53,7 @@ object KugouLyricFetcher {
     /**
      * 酷狗**逐字歌词**（KRC）的歌词候选接口：hash → `id` + `accesskey`。
      *
-     * 第八十一轮新增：`download?fmt=krc` 要用这两个参数。
+     * `download?fmt=krc` 要用这两个参数。
      */
     const val KRC_SEARCH_URL = "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&hash=%s"
 
@@ -122,7 +122,7 @@ object KugouLyricFetcher {
             Logx.i(LogTags.MEDIA, "酷狗兜底失败：没找到匹配的文件 hash", "title" to title)
             return null
         }
-        // ① 逐字：KRC（第八十一轮）
+        // ① 逐字：KRC
         //
         // 目前唯一实测能拿到逐字时间的在线通道：`lyrics.kugou.com/download?fmt=krc`
         // 返回的是**加密**的 KRC（base64 + 异或 + zlib），解密后每行带逐字片段。

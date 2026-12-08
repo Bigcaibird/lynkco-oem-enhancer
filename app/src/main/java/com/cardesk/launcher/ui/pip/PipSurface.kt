@@ -65,7 +65,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     var role: String = ROLE_MAIN
         set(value) {
             field = value
-            // 窗头胶囊跟角色走：主画 = 「画中画一」、副画 = 「画中画二」（设计稿 09-pip）。
+            // 窗头胶囊跟角色走：主画 = 「画中画一」、副画 = 「画中画二」。
             header.badge = badgeFor(value)
         }
 
@@ -122,7 +122,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      * 万一承载面的底边伸进 Dock 那一段，应用里的底部按钮/POI 标签就点不到、也看不见。
      * 留白就是给这种情况用的：把承载内容整体收进来。
      *
-     * ## 当前取值为什么是 0（第159轮实测订正）
+     * ## 当前取值为什么是 0（实测订正）
      *
      * **当前布局下并不需要留白** —— 导航页整块内容已经被压到 Dock 顶边之上了：
      *
@@ -134,8 +134,8 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      *
      * ⚠️ 这段注释以前写的是「画面底部约 112px 被 Dock 压住」「组合卡用
      * `paddingBottom=126` 避开了这一段，但画中画那张卡没有对应的留白 —— 这里是缺陷」。
-     * 那是**第 87 轮的老状态**：导航页在第 49 轮整体重排过，缺陷早没了，
-     * 注释却没跟着更新 —— 第159轮据此误判并加了一段多余的留白，已撤销。
+     * 那是**的老状态**：导航页在整体重排过，缺陷早没了，
+     * 注释却没跟着更新 —— 据此误判并加了一段多余的留白，已撤销。
      * **注释会过期，量像素才是事实。**
      *
      * 全屏模式下置 0（画中画全屏就该铺满）。
@@ -190,14 +190,14 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     private var content: View? = null
 
     /**
-     * 第226轮：窗口透明时的承载宿主（自建虚拟屏 + `TextureView` 镜像）。
+     * 窗口透明时的承载宿主（自建虚拟屏 + `TextureView` 镜像）。
      *
      * 只在 [translucentWindow] 为 true 时创建；释放走 [clearContent]。
      */
     private var mirrorHost: PipMirrorHost? = null
 
     /**
-     * 窗口当前是否**半透明**（视频壁纸走 `SurfaceView` 时为 true，第226轮）。
+     * 窗口当前是否**半透明**（视频壁纸走 `SurfaceView` 时为 true，）。
      *
      * 半透明窗口下承载层的图层不再被窗口轮廓裁剪（圆角失效、错位、切页残留），
      * 所以承载面要改走「窗口内渲染」（[PipMirrorHost]）。由 `LauncherView.refreshPip()`
@@ -222,7 +222,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     private var launchIntent: Intent? = null
 
     /**
-     * 这一轮承载面**自愈到第几级**（第130轮）。
+     * 这一轮承载面**自愈到第几级**。
      *
      * 原来是 `blackHealDone: Boolean`（**一次性**）——
      * 自愈一次不奏效就**永久黑屏**，因为再也不会有第二次机会。
@@ -267,7 +267,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     private val placeholder = PlaceholderView(context)
 
     /**
-     * 窗头（设计稿 `09-pip`）：应用图标 + 应用名 + 「画中画一/二」胶囊 + 右侧 ⋮。
+     * 窗头：应用图标 + 应用名 + 「画中画一/二」胶囊 + 右侧 ⋮。
      *
      * **叠在画面之上**：窗头固定 [HEADER_H] 高，画面仍从卡顶开始（窗头半透明压在顶部）
      * （见 [insetParams] / [syncVirtualDisplay]），画面从窗头下面开始 —— 与画板一致。
@@ -375,7 +375,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     val currentPackage: String get() = packageName
 
     /**
-     * 现在**真的有承载内容**吗（第139轮）。
+     * 现在**真的有承载内容**吗。
      *
      * 和 [currentPackage] 的区别：包名记着不代表画面还在 ——
      * 换肤重建时我们会把承载内容**摘走**（[detachContent]），
@@ -384,7 +384,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     val hasContent: Boolean get() = content != null
 
     /**
-     * 当前承载内容**实际**走的渲染路线（第228轮）。
+     * 当前承载内容**实际**走的渲染路线。
      *
      * null = 没在承载 / 降级成静态卡片（两条路线都不成立）。
      *
@@ -430,7 +430,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
             return true
         }
         if (pkg == packageName && ready && content != null) {
-            // 第228轮：**路线变了**（窗口透明性变了）⇒ 必须重建，
+            // **路线变了**（窗口透明性变了）⇒ 必须重建，
             // 否则承载的还是上一条路线的内容（用户反馈：「关掉视频壁纸后全屏/拖动不对」）。
             Logx.event(
                 LogTags.NAV_UI,
@@ -452,7 +452,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * **真正把承载面建起来**（第130轮从 [show] 里抽出来）。
+     * **真正把承载面建起来**（从 [show] 里抽出来）。
      *
      * 抽出来是因为黑屏自愈的**第二级**（重建承载面）要用同一套动作 ——
      * 两处各写一份的话，改一处忘了另一处，黑屏自愈就又坏了。
@@ -460,10 +460,10 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      * @return true = 承载面已就位（嵌入成功，或降级成卡片）
      */
     private fun embedContent(pkg: String, label: String): Boolean {
-        // 第228轮：路线按「窗口是不是半透明」选（见 `core/PipRenderPlan.kt`），
+        // 路线按「窗口是不是半透明」选（见 `core/PipRenderPlan.kt`），
         // 主路线建不起来就换另一条，两条都不行才降级成静态卡片。
         //
-        // 真机实测（第228轮）：
+        // 真机实测：
         // - 窗口不透明 ⇒ `ActivityView`：圆角成立、**触控自带**、切全屏满宽；
         // - 窗口半透明 ⇒ 镜像（`TextureView`）：圆角成立，但**要自己转发触摸**
         //   且建屏后必须 `dontOverrideDisplayInfo`（否则切全屏右侧缺一块）。
@@ -510,7 +510,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 第228轮：`ActivityView` 路线（承载层是独立图层，窗口在它上面挖洞）。
+     * `ActivityView` 路线（承载层是独立图层，窗口在它上面挖洞）。
      *
      * 窗口**不透明**时走这条：圆角由窗口挖洞决定、**触摸由 `ActivityView` 自带转发**
      * （AOSP 9 `ActivityView.onTouchEvent` → `InputManager.createInputForwarder`）。
@@ -535,7 +535,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         RoundClip.applySurfaceZOrder(view)
         // 画面探针：黑屏自愈用（降级卡片不需要）
         frameProbe = PipFrameProbe(view)
-        // 第130轮：本轮还没自愈过（分级自愈的起点）。
+        // 本轮还没自愈过（分级自愈的起点）。
         blackHealStage = PipBlackHeal.STAGE_NONE
         // 离屏预热阶段建出的承载面：首次切到导航页时补一次 onResume，避免首切黑屏。
         if (!contentVisible) needsResumeWake = true
@@ -555,7 +555,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 第226轮：窗口内渲染（镜像路线）的承载面建起来。
+     * 窗口内渲染（镜像路线）的承载面建起来。
      *
      * 与 [embedContent] 的区别只有「画面画到哪」：
      * 这里自己建 `VirtualDisplay`、把输出接到 `TextureView`，
@@ -598,7 +598,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 把承载内容**摘出来**（**不释放** `VirtualDisplay`），交给别的承载面接管（第139轮）。
+     * 把承载内容**摘出来**（**不释放** `VirtualDisplay`），交给别的承载面接管。
      *
      * ## 为什么要有「摘 / 接」这一对
      *
@@ -610,7 +610,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      * 把 task 从默认显示器搬回虚拟显示器）。
      *
      * → 高德的 task 被搬到 display 0 → **高德从画中画变成全屏抢屏**
-     * （用户第139轮报的现象），画中画那边只剩一块黑。
+     * （用户报的现象），画中画那边只剩一块黑。
      *
      * 现在改成「**摘走 → 释放外壳 → 交给新承载面**」：
      * `VirtualDisplay` 全程不死，承载应用的 task 一直在我们的 display 上
@@ -643,7 +643,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 第228轮：把**镜像宿主**也摘出来（**不释放**它的虚拟屏），交给新承载面。
+     * 把**镜像宿主**也摘出来（**不释放**它的虚拟屏），交给新承载面。
      *
      * ## 为什么镜像宿主也要摘
      *
@@ -669,7 +669,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 接管 [detachContent] 摘出来的承载内容（第139轮）。
+     * 接管 [detachContent] 摘出来的承载内容。
      *
      * 接管之后这块承载面**就是原来那块** —— `VirtualDisplay`、承载应用的 task
      * 全都没变，所以画面是连续的（不会黑一下，也不会把应用重启一遍）。
@@ -691,7 +691,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         }.getOrNull()
         content = view
         ready = true
-        // 第228轮：镜像宿主一起接管（否则新承载面不知道自己的虚拟屏 id，
+        // 镜像宿主一起接管（否则新承载面不知道自己的虚拟屏 id，
         // resize / 重新拉起 / 释放全都做不了）。
         mirrorHost = host
         activeMode = if (host != null) PipRenderPlan.Mode.MIRROR else PipRenderPlan.Mode.LAYER
@@ -775,13 +775,13 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         content = null
         frameProbe = null
         activeMode = null
-        // 第三百零六轮：输出面体检的缓存跟着承载面一起清掉
+        // 输出面体检的缓存跟着承载面一起清掉
         lastSurfaceHealth = null
         surfaceLostStreak = 0
         needsResumeWake = false
         resumeWakeRetries = 0
         handler.removeCallbacks(resumeWakeRunnable)
-        // 第226轮：镜像路线自己建的虚拟屏要自己释放（`ActivityView.release` 管不到它）
+        // 镜像路线自己建的虚拟屏要自己释放（`ActivityView.release` 管不到它）
         mirrorHost?.let { host ->
             host.onSurfaceDestroyed = null
             host.onSurfaceReattached = null
@@ -797,7 +797,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 第225轮：把承载层**藏起来但别拆**（页切走了还要留着画面）。
+     * 把承载层**藏起来但别拆**（页切走了还要留着画面）。
      *
      * ## 为什么必须显式藏
      *
@@ -813,7 +813,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     fun setContentVisible(visible: Boolean) {
         contentVisible = visible
         val v = content ?: return
-        // —— 第三百零六轮：回到可见态就体检一次「承载面输出面」 ——
+        // 回到可见态就体检一次「承载面输出面」 ——
         //
         // 桌面走 onStop 时（切后台/窗口盖住），`ActivityView` 的 SurfaceView
         // 会销毁再重建；AOSP 9 在销毁时只做 `mVirtualDisplay.setSurface(null)`，
@@ -821,8 +821,8 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         // 但虚拟屏没有输出面** ⇒ 画中画是一块黑，只有「全屏一次再还原」能救。
         //
         // 判据（task 在不在我们虚拟屏）在 API 28 上**曾经**恒为 UNKNOWN
-        //（`RunningTaskInfo` 没有 `displayId`）—— 第306轮只能修「输出面」这一侧；
-        // 第321轮补上「任务显示配置宽度」这第二套证据后判据真的可用了，
+        // （`RunningTaskInfo` 没有 `displayId`）—— 只能修「输出面」这一侧；
+        // 「任务显示配置宽度」这第二套证据后判据真的可用了，
         // 可见态复查（[surfaceRecheck]）会连 task 归属一起查（见 [ensureHostTaskOnOurDisplay]）。
         // 这里**不重启应用**，只把 SurfaceView 现在的 surface 重新绑给 VirtualDisplay。
         if (visible) {
@@ -886,7 +886,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     /**
      * **彻底拆掉承载面**（释放 `ActivityView` / `VirtualDisplay`）。
      *
-     * ## 为什么 [hide] 不够（第十二轮）
+     * ## 为什么 [hide] 不够
      *
      * [hide] 是「用户把画中画关掉」，它会把包名清掉并显示占位；
      * 而桌面**换肤重建**（`LauncherView.build`）时，旧的那套承载面必须
@@ -968,7 +968,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     /** 上一次解析出来的「我们的 VirtualDisplay id」（变化时总记日志，见 [logOurDisplayId]）。 */
     private var lastOurDisplayId: Int? = null
 
-    /** 上一次「承载面输出面」体检结果（变化时才记日志，第三百零六轮）。 */
+    /** 上一次「承载面输出面」体检结果（变化时才记日志，）。 */
     private var lastSurfaceHealth: Boolean? = null
 
     /** 连续几轮发现输出面丢失且重绑不成功（到 [SURFACE_LOST_LIMIT] 就重新下发启动）。 */
@@ -989,7 +989,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 回到导航页之后**延迟再体检一次**输出面（第三百零六轮）。
+     * 回到导航页之后**延迟再体检一次**输出面。
      *
      * 为什么不能只查一次：surface 重建（SurfaceHolder 回调）与
      * `ActivityView` 内部把 surface 绑给 VirtualDisplay 之间有**时序差**，
@@ -1002,7 +1002,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         if (PipBlackHeal.suspendedByOverlay(lastExternalOverlayOn == true)) return@Runnable
         runCatching { checkDisplaySurface("可见-延迟") }
             .onFailure { Logx.w(LogTags.NAV_UI, "画中画输出面体检异常", it, "role" to role) }
-        // —— 第321轮：再查一条「承载任务的 task 还在不在我们虚拟屏上」 ——
+        // 再查一条「承载任务的 task 还在不在我们虚拟屏上」 ——
         //
         // `checkDisplaySurface` 只看**输出面**（VirtualDisplay 有没有绑 surface）；
         // 用户报的那条路径（全屏打开 → 直接切导航页）输出面是**健康**的，
@@ -1012,7 +1012,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 第321轮：切回导航页后，**承载任务的 task 还在不在我们虚拟屏上**？不在就搬回来。
+     * 切回导航页后，**承载任务的 task 还在不在我们虚拟屏上**？不在就搬回来。
      *
      * ## 为什么需要这一条
      *
@@ -1320,7 +1320,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
                 resumeWakeRetries++
                 handler.postDelayed(this, RESUME_WAKE_RETRY_MS)
             } else {
-                // —— 第321轮：唤醒重试用完了还是不行 → 大概率 task 根本不在我们虚拟屏上 ——
+                // 唤醒重试用完了还是不行 → 大概率 task 根本不在我们虚拟屏上 ——
                 //
                 // `resumeHostedTask` 只唤醒「已经在我们虚拟屏上的栈」；如果 task
                 // 被全屏拉到主屏去了，它会**静默失败**（找不到栈、也没有日志）——
@@ -1387,7 +1387,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         // 屏幕没亮（熄屏 / 待机）时不查：那时采样拿到的黑帧不代表故障，
         // 若照样自愈会把承载应用在用户看不见的时候反复拉起来。
         if (!screenInteractive()) return
-        // —— 第130轮：桌面不在前台 → 不做黑屏自愈 ——
+        // 桌面不在前台 → 不做黑屏自愈 ——
         //
         // 用户点「全屏打开」把应用拉到全屏时，它的 task 确实从我们的
         // VirtualDisplay **搬到了默认显示器**上 —— 这时候自愈会把应用
@@ -1399,7 +1399,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         //
         // 旧口径是 `isForeground`（`onResume`/`onPause`）。可**画中画自己会抢焦点**：
         // 承载应用一启动、或者用户点一下画中画，桌面就 `onPause`
-        // （第144轮已经把这个坑写进 [HomeForeground] 的注释里了）。
+        // （已经把这个坑写进 [HomeForeground] 的注释里了）。
         // 用户报的「360 退出 / 偏航重算之后白屏」，现场正是这个状态：
         //
         // ```
@@ -1426,7 +1426,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         // 既**抢焦点、干扰倒车影像**，又把 STAGE_NONE→RELAUNCH→REBUILD 的配额提前用完。
         // 判据与理由收在 [PipBlackHeal.suspendedByOverlay]（同一份语义，单测钉住）。
         if (PipBlackHeal.suspendedByOverlay(lastExternalOverlayOn == true)) return
-        // —— 第三百零六轮：先体检「承载面输出面」 ——
+        // 先体检「承载面输出面」 ——
         //
         // 这是车机黑屏的**最常见成因**（VirtualDisplay 没有输出面），
         // 而且**不需要重启应用**：把 surface 重新绑上就恢复（≈ 用户手动全屏→还原）。
@@ -1438,7 +1438,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         if (needsResumeWake && PipFocusPolicy.mayWake(focusRole, dualPip)) {
             scheduleResumeWake("看门狗补唤醒", 0L)
         }
-        // —— 黑屏自愈（第六十七轮）：进程活着但画面没了的情形
+        // 黑屏自愈：进程活着但画面没了的情形
         checkBlackScreen()
         // —— 虚拟屏无任何任务兜底：主界面崩溃但子进程（:push/:locationservice）仍存活时，
         // 虚拟屏上已无 Activity，连续 2 轮（6s）仍无任务则重新拉起主界面。
@@ -1476,7 +1476,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 承载面输出面体检（第三百零六轮）—— **车机黑屏的不流血修法**。
+     * 承载面输出面体检—— **车机黑屏的不流血修法**。
      *
      * ## 为什么单独一条
      *
@@ -1561,7 +1561,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 黑屏自愈（第六十七轮；第130轮重做了判据）。
+     * 黑屏自愈（；重做了判据）。
      *
      * ## 现象
      *
@@ -1571,7 +1571,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      * （Activity 被系统回收 / 应用自己退出了 / 换肤重建后 task 挂到了旧 display）
      * → ActivityView 里只剩一块黑。
      *
-     * ## 第130轮：判据换成「task 还在不在我们的 display 上」
+     * ## 判据换成「task 还在不在我们的 display 上」
      *
      * 原来的判据是**像素**（`PixelCopy` 采一帧看是不是黑的），
      * 但实测（模拟器 + 高德）：
@@ -1609,7 +1609,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         probe.request()
         val since = if (lastBlackHealAt == 0L) Long.MAX_VALUE
         else System.currentTimeMillis() - lastBlackHealAt
-        // —— 第130轮：权威判据 ——
+        // 权威判据 ——
         //
         // 承载应用的 Activity 还挂在我们的 VirtualDisplay 上吗？
         // `null` = 判据不可靠（拿不到 displayId / 看不到别的进程 / 还没有 task）
@@ -1717,10 +1717,10 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     private fun isTaskOnOurDisplay(pkg: String): Boolean? {
         if (pkg.isBlank()) return null
         val v = content ?: return null
-        // —— 第224轮：判据**下沉**到 ActivityEmbed，与 ReadyStarter 共用一份 ——
+        // 判据**下沉**到 ActivityEmbed，与 ReadyStarter 共用一份 ——
         //
-        // 第141轮这里自己查过 `getRunningTasks`（含 baseIntent 那个 NoSuchFieldError 的坑）。
-        // 第224轮 ReadyStarter 也要判同一件事（surface 重建时该不该重新拉起承载应用），
+        // 这里自己查过 `getRunningTasks`（含 baseIntent 那个 NoSuchFieldError 的坑）。
+        // ReadyStarter 也要判同一件事（surface 重建时该不该重新拉起承载应用），
         // 两份实现必然分叉 → 统一到 [ActivityEmbed.hostTaskInfo]，这里只做**四态→三态**映射：
         //
         // - ON_OUR_DISPLAY  → true
@@ -1755,7 +1755,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      * 判据「承载任务的 displayId == 我们的 displayId」要成立，
      * 先得**拿到我们自己的 displayId**。
      *
-     * 第140轮查出：API 28（车机同版本）上以前**恒取不到**（AOSP 9 的
+     * 查出：API 28（车机同版本）上以前**恒取不到**（AOSP 9 的
      * `ActivityView` 持有的是 `android.hardware.display.VirtualDisplay`，
      * 不是 `android.view.Display`）→ 判据整条失效，而**日志上一行都没有**
      * （取不到就直接 return null，什么都不记）—— 这种「静默失效」最难查。
@@ -1815,7 +1815,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * **重建承载面**（第130轮：黑屏自愈的第二级）。
+     * **重建承载面**（黑屏自愈的第二级）。
      *
      * ## 为什么「重发启动」不够
      *
@@ -1826,7 +1826,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      *
      * 所以第二级要把**旧承载面连同旧 VirtualDisplay 一起拆掉**，
      * 再干净地重建，让承载应用在新 display 上重新起来
-     * （第十二轮换肤重建用的就是这一招）。
+     * （换肤重建用的就是这一招）。
      */
     private fun rebuildContent() {
         val pkg = packageName
@@ -1874,14 +1874,14 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      * @param reason 谁触发的（看门狗 / 尺寸变化 / 黑屏自愈）——
      *   **必须区分**：以前这段日志写死成「画中画看门狗：…」，
      *   而黑屏自愈和尺寸变化也走这里 → 排障时根本分不清是谁拉的
-     *   （第129轮排查时就被它误导过）。
+     * （排查时就被它误导过）。
      */
     private fun relaunch(reason: String) {
         val v = content ?: return
         val intent = launchIntent ?: return
-        // 第227轮：**按渲染路线分派**。
+        // **按渲染路线分派**。
         //
-        // 镜像路线（第226轮）的承载面是 `TextureView` —— 它**没有** `startActivity` 方法，
+        // 镜像路线的承载面是 `TextureView` —— 它**没有** `startActivity` 方法，
         // 走 `ActivityEmbed.startActivity` 只会打一条「ActivityView 启动承载应用失败」
         // 然后**什么都没做** ⇒ 画中画全屏↔还原之后画面不重排（被放大裁切 / 地图图层黑掉）。
         //
@@ -1941,7 +1941,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         super.onSizeChanged(w, h, oldw, oldh)
         // 尺寸变了 → surface 会重建 → 重新同步 VirtualDisplay 尺寸。
         //
-        // 第229轮：**拖动调比例的这段时间里不同步**。
+        // **拖动调比例的这段时间里不同步**。
         // 原因：拖分隔条时卡宽每一帧都在变 ⇒ 每帧 resize 一次虚拟屏 ⇒
         // 承载应用每帧重排版重画一张地图，UI 线程被它拖住，拖动就卡成 10fps。
         // 拖动期间只让卡片跟着变宽（内容由 `TextureView` 自己缩放），
@@ -1953,7 +1953,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 正在拖分隔条调比例（第229轮）。
+     * 正在拖分隔条调比例。
      *
      * 拖动期间**不** resize 虚拟屏 —— 否则承载应用每帧重排版，UI 线程被拖住，
      * 实测拖动只有 ~10fps；改成松手时一次 resize 后，中间帧只走 View 缩放。
@@ -1964,7 +1964,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     fun beginDragPreview() {
         if (dragPreview) return
         dragPreview = true
-        // 第229轮：镜像路径也要一起进预览态 —— 它的
+        // 镜像路径也要一起进预览态 —— 它的
         // `onSurfaceTextureSizeChanged` 会绕过 [onSizeChanged] 直接 resize 虚拟屏。
         mirrorHost?.beginDragPreview()
         Logx.d(
@@ -2006,7 +2006,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         // 内容区 = 承载面去掉上下留白，**再减掉窗头**
         val h = height - contentInsetTop - contentInsetBottom
         if (w <= 0 || h <= 0) return
-        // 第226轮：镜像路线的虚拟屏由宿主自己同步尺寸
+        // 镜像路线的虚拟屏由宿主自己同步尺寸
         mirrorHost?.let { host ->
             host.resize(w, h)
             return
@@ -2042,7 +2042,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     }
 
     /**
-     * 窗头（设计稿 `09-pip` 的窗口顶栏）。
+     * 窗头。
      *
      * 版式（设计坐标 px，从左到右）：
      * 左内边距 [HEADER_PAD_START]=16 → 应用图标 [HEADER_ICON]=20 → 间距 [HEADER_GAP]=8
@@ -2055,7 +2055,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      * 图标优先用应用自身图标；拿不到（包名空 / 未安装）就画一枚 [Skin.TEXT_DIM] 的占位圆点，
      * **绝不留空白**。
      *
-     * 自绘而不是拼 TextView：验收要按设计稿量到 px，自绘能精确控制基线/胶囊/点距，
+     * 自绘而不是拼 TextView：验收要按量到 px，自绘能精确控制基线/胶囊/点距，
      * 也保证颜色只走 `Skin.*` 与 [Palette.withAlpha]，不新增颜色字面量。
      */
     private inner class PipHeaderView(context: Context) : View(context) {
@@ -2098,7 +2098,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
             if (w <= 0f || h <= 0f) return
             val cy = h / 2f
 
-            // 第244轮（用户反馈）：窗头**只留中间三枚圆点**当拖动手柄。
+            // （用户反馈）：窗头**只留中间三枚圆点**当拖动手柄。
             //
             // 原来这里是「应用图标 + 应用名 + 画中画一/二胶囊」在左、一个 ⋮ 在右；
             // 导航页里那一排字整体压在地图上很吵，而窗口身份看左右分区就知道。
@@ -2150,7 +2150,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         }
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // 第五十一轮：这里原来写死了夜间的浅蓝（`0x73E6EEFA` / `0x99E6EEFA`），
+        // 这里原来写死了夜间的浅蓝（`0x73E6EEFA` / `0x99E6EEFA`），
         // 日间模式下白底上几乎看不见（整个地图卡变成一张白卡）。
         // 改成跟随主题的弱文字色，并在 onDraw 里取，保证日夜都对得上。
         private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -2243,7 +2243,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         private fun badgeFor(role: String): String =
             if (role == ROLE_SECONDARY) BADGE_SECONDARY else BADGE_MAIN
 
-        /** 第225轮：离开导航页时把承载层挪到屏外（见 [setContentVisible]）。 */
+        /** 离开导航页时把承载层挪到屏外（见 [setContentVisible]）。 */
         private const val OFFSCREEN_SHIFT = 8000f
         /** 「请选择应用」。 */
         const val TEXT_PICK_APP = "请选择应用"
@@ -2264,7 +2264,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         const val WATCHDOG_INTERVAL_MS = 3_000L
 
         /**
-         * 回到可见态后，延迟再体检一次输出面的时间（第三百零六轮）。
+         * 回到可见态后，延迟再体检一次输出面的时间。
          *
          * 留出「SurfaceView 的 surface 重建 → ActivityView 绑给 VirtualDisplay」的时序差。
          */
@@ -2293,7 +2293,7 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         const val WATCHDOG_MISS_LIMIT = 3
 
         /**
-         * 连续几轮「输出面丢失且重绑失败」才重新下发启动（第三百零六轮）。
+         * 连续几轮「输出面丢失且重绑失败」才重新下发启动。
          *
          * 看门狗 3s 一轮 → 3 轮 ≈ 9 秒；留出 surface 重建的时间，别一丢就重启。
          */

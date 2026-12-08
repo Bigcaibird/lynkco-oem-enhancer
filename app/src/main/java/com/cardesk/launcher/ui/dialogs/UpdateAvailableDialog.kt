@@ -14,7 +14,7 @@ import com.cardesk.launcher.ui.Ui
 import com.cardesk.launcher.ui.anim.Motion
 
 /**
- * 「启动时查到新版本」的询问弹窗（第九十八轮）。
+ * 「启动时查到新版本」的询问弹窗。
  *
  * 只做一件事：把版本号/安装包大小/更新说明摆出来，让用户选
  * 「立即更新」（交给 [UpdateDialog] 自动开始下载）或「稍后」

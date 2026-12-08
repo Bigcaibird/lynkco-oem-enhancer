@@ -18,9 +18,9 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * 桌面背景：**壁纸层**。
  *
- * ## 第五十七轮的变化
+ * ## 的变化
  *
- * 第四十九轮「浮屿」把壁纸改成了「纯色底 + 一层极淡的柔和渐变」，
+ * 「浮屿」把壁纸改成了「纯色底 + 一层极淡的柔和渐变」，
  * 默认壁纸等于**没有壁纸**（用户反馈：「默认壁纸不要用纯色的，用风景、拟物类的」）。
  *
  * 现在壁纸恢复成**程序化绘制的风景**（雪峰 / 雪湖 / 极光 / 沙丘 / 城市 / 云海松林）：
@@ -44,18 +44,18 @@ class BackgroundView(context: Context) : View(context) {
         /** 换壁纸的触发阈值（设计坐标 px， `m1183df(160f)`）。 */
         const val DRAG_THRESHOLD = 160f
 
-        /** 渐变在 62% 处收敛回纯底色（设计板 `.bgwash` 的 radial-gradient 停靠点）。 */
+        /** 渐变在 62% 处收敛回纯底色。 */
         const val GLOW_STOP = 0.62f
 
         /**
-         * 设计稿 L0 的**底色覆盖度**（第243轮）。
+         * 的**底色覆盖度**。
          *
          * 画板 `Main.png` 的底色实测是「左近白 `#F4F8FA` → 右上青 `#A8DDDD` →
          * 左下蓝 `#E1EDF7`」的柔和渐变，壁纸只在下面留一点纹理。
          * 用户壁纸（风景 / 视频 / 自选照片）直接铺满时，玻璃卡会读出灰调（深色照片上
          * 尤其明显），与画板的通透明亮完全不是一回事。
          *
-         * 所以设计稿的 L0 被实现成**一层压在壁纸上的渐变**：
+         * 所以的 L0 被实现成**一层压在壁纸上的渐变**：
          * 白天 95% 的 `bgTop→bgBottom`（壁纸只留 5% 的纹理），夜间 89%；
          * 再叠两处柔光（青 `#00C2B2` 右上、蓝 `#0E8FD8` 左下）。
          *
@@ -66,7 +66,7 @@ class BackgroundView(context: Context) : View(context) {
         const val WASH_DAY = 0xFA
         const val WASH_NIGHT = 0xF7
 
-        /** 设计稿的两处柔光色（`验收包.md` §1 L0）。 */
+        /** 的两处柔光色（`验收包.md` §1 L0）。 */
         const val GLOW_TEAL = 0xFF00C2B2.toInt()
 
         /** 左上近白柔光（画板 L0 的第一处光，纯白）。 */
@@ -74,9 +74,9 @@ class BackgroundView(context: Context) : View(context) {
         const val GLOW_BLUE = 0xFF0E8FD8.toInt()
 
         /**
-         * 右上柔光：设计稿 `#00C2B2`。
+         * 右上柔光：。
          *
-         * 值是**峰值 alpha**，到 [GLOW_STOP] 线性收敛到 0。第 244 轮按画板逐点反解：
+         * 值是**峰值 alpha**，到 [GLOW_STOP] 线性收敛到 0。按画板逐点反解：
          * 画板 (1700,100)=(128,217,209)、(1400,100)=(155,222,217)，
          * 说明峰值需要 ~98%（白天），否则整屏发白、青绿光晕只剩一层灰
          * （独立验收 P1-1：实测 (197,232,232) vs 画板 (128,217,209)）。
@@ -84,7 +84,7 @@ class BackgroundView(context: Context) : View(context) {
         const val GLOW_TEAL_DAY = 0xA8
         const val GLOW_TEAL_NIGHT = 0x7A
 
-        /** 左下柔光：设计稿 `#0E8FD8`，白天 26% / 夜间 17%（画板 (300,1000) 偏蓝）。 */
+        /** 左下柔光：，白天 26% / 夜间 17%（画板 (300,1000) 偏蓝）。 */
         const val GLOW_BLUE_DAY = 0x42
 
         /** 左上白光的峰值 alpha（日 / 夜）。 */
@@ -92,10 +92,10 @@ class BackgroundView(context: Context) : View(context) {
         const val GLOW_WHITE_NIGHT = 0x1A
         const val GLOW_BLUE_NIGHT = 0x2B
 
-        /** 亮度采样代理图的宽度（第222轮；壁纸几何全按比例算 ⇒ 小图构图一致）。 */
+        /** 亮度采样代理图的宽度（；壁纸几何全按比例算 ⇒ 小图构图一致）。 */
         const val PROXY_W = 192
 
-        /** 亮度采样代理图的高度（第222轮）。 */
+        /** 亮度采样代理图的高度。 */
         const val PROXY_H = 108
 
         /**
@@ -203,7 +203,7 @@ class BackgroundView(context: Context) : View(context) {
                 "name" to Wallpapers.name(next),
             )
             invalidate()
-            // 换纸 → 浮层墨色要跟着换（第222轮）。
+            // 换纸 → 浮层墨色要跟着换。
             refreshBackdrop()
         }
 
@@ -234,7 +234,7 @@ class BackgroundView(context: Context) : View(context) {
         }
 
     /**
-     * 是否显示**自定义壁纸**（第 105 轮：用户导入的照片）。
+     * 是否显示**自定义壁纸**（用户导入的照片）。
      *
      * 为 true 时 [wallpaper] 只是回退值：删掉自定义壁纸 / 下次打开预设就用它。
      */
@@ -243,7 +243,7 @@ class BackgroundView(context: Context) : View(context) {
             if (field == value) return
             field = value
             invalidate()
-            // 换壁纸类型 → 亮度要重算（第222轮）。
+            // 换壁纸类型 → 亮度要重算。
             refreshBackdrop()
         }
 
@@ -270,7 +270,7 @@ class BackgroundView(context: Context) : View(context) {
             if (field === value) return
             field = value
             invalidate()
-            // 图解好了 → 才能采它的亮度（第222轮）。
+            // 图解好了 → 才能采它的亮度。
             refreshBackdrop()
         }
 
@@ -278,7 +278,7 @@ class BackgroundView(context: Context) : View(context) {
     var onWallpaperChanged: ((Int) -> Unit)? = null
 
     // ------------------------------------------------------------------
-    // 壁纸亮度（第222轮）：浮层墨色按壁纸明暗切换
+    // 壁纸亮度：浮层墨色按壁纸明暗切换
     // ------------------------------------------------------------------
 
     /**
@@ -297,7 +297,7 @@ class BackgroundView(context: Context) : View(context) {
     var onBackdropChanged: (() -> Unit)? = null
 
     /**
-     * 重算壁纸亮度（第222轮）。
+     * 重算壁纸亮度。
      *
      * ## 什么时候调
      *
@@ -388,7 +388,7 @@ class BackgroundView(context: Context) : View(context) {
     /**
      * 背景**最底部一条**的底色（**不含**任何蒙层，就是壁纸本身）。
      *
-     * ## 第三百零五轮：给「全局 Dock 空白占位」取色
+     * ## 给「全局 Dock 空白占位」取色
      *
      * 设置页 / 启动页会把屏幕最下面那条 112px 交给一条空白底窗
      * （见 [com.cardesk.launcher.core.dock.GlobalDockService] 的 `applyBlank`）——
@@ -436,12 +436,12 @@ class BackgroundView(context: Context) : View(context) {
 
     /**
      * 把**整屏背景**（底色 + 壁纸）画进一张 1/4 缩略图、模糊后发布给
-     * [com.cardesk.launcher.core.Glass]（第242轮「液态玻璃」）。
+     * [com.cardesk.launcher.core.Glass]（「液态玻璃」）。
      *
      * 只在壁纸 / 日夜变化时算一次；卡片绘制时按自己的矩形从这张图里取区域，
      * 所以「卡片下面透出来的模糊背景」位置是对的。
      *
-     * ## 第三百零四轮：模糊挪到后台线程 + RS 快速路径
+     * ## 模糊挪到后台线程 + RS 快速路径
      *
      * 实测这段在主线程要 **68ms**（车机 820A 上估计 150~400ms）：它只在壁纸/
      * 日夜变化时跑，冷方法永远拿不到 JIT（APK 是 `quicken` 编译级别），
@@ -523,7 +523,7 @@ class BackgroundView(context: Context) : View(context) {
     }
 
     /**
-     * 玻璃底图**算完并发布**之后的回调（第三百零四轮）。
+     * 玻璃底图**算完并发布**之后的回调。
      *
      * 模糊挪到后台线程后，[com.cardesk.launcher.core.Glass.publish] 不再发生在
      * 主线程的绘制流程里，所以必须显式把画玻璃的层标脏 ——
@@ -560,30 +560,30 @@ class BackgroundView(context: Context) : View(context) {
     }
 
     /**
-     * 第208轮：**视频壁纸播放时，这一层要让路**。
+     * **视频壁纸播放时，这一层要让路**。
      *
      * 视频壁纸走的是独立于窗口 buffer 的 SurfaceFlinger 层，
      * 它在**主 surface 之下** —— 主 surface 上任何不透明像素都会盖住视频。
      * 所以播视频时这里**什么都不画**（连底色都不铺），把画面完全透给视频。
      *
-     * ## 第214轮：改这个值**必须 invalidate**
+     * ## 改这个值**必须 invalidate**
      *
      * 原来它是个普通 `var`，改成 `true` 之后这一层**不会自己重绘**，
      * 屏幕上留着上一帧的静态壁纸 —— 看着就像「视频壁纸没生效」。
-     * （第213轮实测：切到视频壁纸后截图里壁纸原封不动，就是这个原因。）
+     * （实测：切到视频壁纸后截图里壁纸原封不动，就是这个原因。）
      */
     var videoPassthrough: Boolean = false
         set(value) {
             if (field == value) return
             field = value
             invalidate()
-            // 视频壁纸接管 → 这一层不再有画面，亮度交给视频帧采样（第222轮）；
+            // 视频壁纸接管 → 这一层不再有画面，亮度交给视频帧采样；
             // 视频退出 → 这一层恢复画壁纸，亮度也恢复成壁纸自己的。
             refreshBackdrop()
         }
 
     /**
-     * 第214轮：**`invalidate()` 真的被调用过**几次（测试观察口）。
+     * **`invalidate` 真的被调用过**几次（测试观察口）。
      *
      * ## 为什么不直接用 `ShadowView.wasInvalidated()`
      *
@@ -604,7 +604,7 @@ class BackgroundView(context: Context) : View(context) {
     }
 
     /**
-     * 尺寸变了 → 亮度重算（第222轮）。
+     * 尺寸变了 → 亮度重算。
      *
      * 前面那些 setter 里的 [refreshBackdrop] 在**还没有尺寸**时算不了
      * （宽高是 0，采样区是空的）⇒ 第一次拿到尺寸时补算一次。
@@ -617,7 +617,7 @@ class BackgroundView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (videoPassthrough) return
-        // 首帧耗时打点（第191轮）：壁纸是 1920×1080 的整屏位图，
+        // 首帧耗时打点：壁纸是 1920×1080 的整屏位图，
         // 冷启动时这一笔可能是几百毫秒到几秒 —— 要能一眼看出是不是它。
         com.cardesk.launcher.core.StartupTrace.markOnce("draw:bg")
         val w = width.toFloat()
@@ -663,7 +663,7 @@ class BackgroundView(context: Context) : View(context) {
     }
 
     /**
-     * 设计稿 L0：默认日夜壁纸（底色渐变 + 三处柔光）。
+     * 默认日夜壁纸（底色渐变 + 三处柔光）。
      */
     private fun drawDesignWash(canvas: Canvas, w: Float, h: Float, night: Boolean) {
         drawDefaultDayNight(canvas, palette, w, h, washPaint, glowPaint, opaqueBase = true)

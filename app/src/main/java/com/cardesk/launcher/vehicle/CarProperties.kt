@@ -25,7 +25,7 @@ import java.lang.reflect.Method
  * props.getProperty(Float.class, 291504904, area); // 取某个区域的值
  * `
  *
- * ## 第三十七轮：为什么原来读不到（真机 4383 诊断包）
+ * ## 为什么原来读不到（真机 4383 诊断包）
  *
  * 真机日志里每次刷新都报：
  * `CarPropertyManager 通道不可用 reason=InvocationTargetException: null`。
@@ -56,7 +56,7 @@ import java.lang.reflect.Method
  * B 路失败（隐藏 API 被拦 / 车机没有 `car_service`）时自动退回 A 路；
  * A 路在后台线程连接，接好后 `readNumber` 立刻生效。
  *
- * ## 第七十二轮：A 路为什么一直「Car.createCar 返回 null」
+ * ## A 路为什么一直「Car.createCar 返回 null」
  *
  * 车机端 `ecarx.adapterapi.jar`（车机系统分区的 DEX）里带了一份
  * **ECARX 自己的 `android.car`**。把它反汇编后可以看到，它只有这两个工厂方法：
@@ -191,7 +191,7 @@ object CarProperties {
     /**
      * 读**指定类型**属性的重载（`getProperty(Class, int, int)`），只有 A 路有。
      *
-     * ## 第七十四轮：这才是这台车机上唯一能读 BYTES 属性的路
+     * ## 这才是这台车机上唯一能读 BYTES 属性的路
      *
      * 厂商 jar 里的 `CarPropertyManager` 只有两个 `getProperty`：
      *
@@ -477,7 +477,7 @@ object CarProperties {
      *  拿到区域数组，再对每个区域取一次值。
      * AOSP 的等价物是 `CarPropertyManager.getProperty(int propertyId)` → `CarPropertyValue.getAreaIds()`。
      *
-     * ## 第七十二轮：多一条「属性清单」的路
+     * ## 多一条「属性清单」的路
      *
      * ECARX 那份 `CarPropertyManager` 的 `CarPropertyValue` **只有 `getAreaId()`**
      * （单个区域），没有 AOSP 的 `getAreaIds()`；而 `getProperty(int)` 单参重载也没有。
@@ -564,7 +564,7 @@ object CarProperties {
             "count" to list.size,
             "doorProps" to list.filter { it.propertyId in DOOR_PROPERTY_IDS }
                 .joinToString(",") {
-                    // 第七十四轮：把 typeName 一并带出来。
+                    // 把 typeName 一并带出来。
                     // 车门那组属性是「BYTES 还是数值」此前只能靠属性 id 的类型位推断；
                     // 车机自己登记的 getPropertyType() 才是权威 —— 一次实车日志就能定论。
                     "0x%08X/type=%s/areas=%s".format(it.propertyId, it.typeName, it.areaIds.joinToString("&"))
@@ -653,7 +653,7 @@ object CarProperties {
         mGetStatus = valueClass?.methods?.firstOrNull {
             it.name == "getStatus" && it.parameterCount == 0
         }
-        // 第七十九轮：快照要用「回读的区域号」和「时间戳」——
+        // 快照要用「回读的区域号」和「时间戳」——
         // 区域号能证明我们传的 areaId 被车机认了。
         mGetAreaId = valueClass?.methods?.firstOrNull {
             it.name == "getAreaId" && it.parameterCount == 0
@@ -666,7 +666,7 @@ object CarProperties {
     /**
      * 取 `CarPropertyValue.getValue()`，并把各种数值类型统一成 Double。
      *
-     * ## 第七十二轮：先看状态，再取值
+     * ## 先看状态，再取值
      *
      * `CarPropertyValue` 带一个状态字段：
      *
@@ -697,7 +697,7 @@ object CarProperties {
     /**
      * 读一个 **类型为 `byte[]`** 的属性。
      *
-     * ## 第七十四轮：这条路在这台车机上**走不通**，别再指望它
+     * ## 这条路在这台车机上**走不通**，别再指望它
      *
      * 这里匹配的是 `getProperty(int[], Class)` —— **AOSP 公开 SDK** 的形状。
      * ECARX 自己那份 `CarPropertyManager`（随 `ecarx.adapterapi.jar` 在系统分区）
@@ -755,7 +755,7 @@ object CarProperties {
         readTypedVariants(propId, areaId, listOf(clazz))
 
     /**
-     * 按**多个候选类型**依次试读一个属性（第七十八轮新增）。
+     * 按**多个候选类型**依次试读一个属性。
      *
      * ## 为什么要有「试多种类型」
      *
@@ -806,7 +806,7 @@ object CarProperties {
             }
             if (failure != null) lastError = failure
         }
-        // —— 一个都没读到：把原因记下来（第七十八轮：原来这里是全静默的）——
+        // 一个都没读到：把原因记下来（原来这里是全静默的）——
         val sig = "typed-fail/$propId/$areaId/${lastError ?: "-"}"
         if (shouldLog(sig)) {
             Logx.w(
@@ -820,7 +820,7 @@ object CarProperties {
     }
 
     /**
-     * 把一次反射失败**剥到最内层**再描述（第七十九轮新增）。
+     * 把一次反射失败**剥到最内层**再描述。
      *
      * 实现放在纯逻辑的 [CarSignalMath] 里（可单测）；
      * 这里只是转发，省得每处都写一遍。
@@ -849,7 +849,7 @@ object CarProperties {
         readTypedVariants(propId, areaId, TYPED_CANDIDATES)
 
     /**
-     * 属性的**原始快照**（第七十九轮新增）：不猜类型，直接问车机「你给的是什么」。
+     * 属性的**原始快照**：不猜类型，直接问车机「你给的是什么」。
      *
      * ## 为什么需要它
      *
@@ -997,7 +997,7 @@ object CarProperties {
      * 车机那边比对的是值的**实际类**（`Integer.class`），
      * 传 `int.class` 一定对不上。
      *
-     * ## 第七十九轮：向量候选从 `int[]` 改成 `Integer[]`
+     * ## 向量候选从 `int[]` 改成 `Integer[]`
      *
      * 以前第 6 个候选是 `IntArray::class.java`（= `int[].class`）——
      * **它永远匹配不上**：车机的类型校验比的是值的**实际类**
@@ -1065,7 +1065,7 @@ object CarProperties {
         readTypedA(propId, areaId, ByteArray::class.java) as? ByteArray
 
     /**
-     * 按 `byte[]` 读一个属性，并把 **HAL 状态**一起带出来（第八十轮新增）。
+     * 按 `byte[]` 读一个属性，并把 **HAL 状态**一起带出来。
      *
      * ## 为什么不直接用 [readBytesViaClass]
      *
@@ -1236,7 +1236,7 @@ object CarProperties {
     /**
      * 建连 `android.car.Car`。
      *
-     * ## 第七十二轮：候选顺序改了
+     * ## 候选顺序改了
      *
      * 这台车机上跑的 `android.car` 是 ECARX 自己的一份（随 `ecarx.adapterapi.jar`
      * 一起在系统分区），它**只有带 `ServiceConnection` 的重载**：

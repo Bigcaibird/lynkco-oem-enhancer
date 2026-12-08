@@ -33,7 +33,7 @@ const val WEATHER_KEY_TEMP = "weather_last_temp"
 /** 缓存区县（第三三〇轮，`WeatherDesk.KEY_DISTRICT`）。 */
 const val WEATHER_KEY_DISTRICT = "weather_last_district"
 
-/** 共享 prefs 文件名（与 是同一个 "cardesk"）。 */
+/** 共享 prefs 文件名（与 Prefs 共用 "cardesk"）。 */
 const val WEATHER_PREFS_NAME = "cardesk"
 
 // ==================================================================
@@ -43,7 +43,7 @@ const val WEATHER_PREFS_NAME = "cardesk"
 /**
  * WMO 天气码 → 中文文案。
  *
- * 逐条`WeatherDesk.wmo`
+ * WMO 天气码映射
  * `
  * 0 -> "晴"
  * 1..3 -> "多云"
@@ -688,7 +688,7 @@ class WeatherDesk(context: Context, listener: Listener) {
             try {
                 var city = amapCity()
                 if (city.isNullOrBlank()) {
-                    // 还没有城市 → **主动向高德索要区域信息**（第三十一轮新增）。
+                    // 还没有城市 → **主动向高德索要区域信息**。
                     //
                     // 高德向车机（ecarx.naviservice）要区域信息，车机回包后高德把城市
                     // 全局广播出来（KEY_TYPE=10030）→ AmapCitySource.broadcastCity。

@@ -29,7 +29,7 @@ data class PlatformProfile(
     val notificationAccess: Boolean,
     val overridden: Boolean = false,
 ) {
-    /** 设计稿 1920×1080 的缩放比（短边为主的等比缩放）。 */
+    /** ×1080 的缩放比（短边为主的等比缩放）。 */
     val designScale: Float get() = Design.scaleFor(screenWidth, screenHeight)
 
     /** 在 1280 画布上会把设置面板缩到 1180×880 / 左栏 300。 */

@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core.dock
 
 /**
- * 全局 Dock「**让位**」的判定（第193轮抽成纯函数）。
+ * 全局 Dock「**让位**」的判定（抽成纯函数）。
  *
  * ## 让位是什么
  *
@@ -9,7 +9,7 @@ package com.cardesk.launcher.core.dock
  * （沉浸型播放器：网易云 / 汽水 / QQ音乐车机版……），它要的是整块屏幕，
  * 这时 Dock 收起、只留一条 6px 的把手 —— 这就叫「让位」。
  *
- * ## 为什么第193轮要抽出来
+ * ## 为什么要抽出来
  *
  * 2026-11-17 的真车诊断包暴露了一个「所有 App 都让位」的故障，根因是
  * `policy_control` 里写了 `immersive.navigation=*`：
@@ -27,7 +27,7 @@ package com.cardesk.launcher.core.dock
  * 抽成纯函数是为了把「探测不可用 ⇒ 不让位」这条**保守规则**钉在单测里：
  * 判定一旦又变成「探测失败也当 false 之外的东西」，单测会立刻红。
  *
- * ## 第201轮：全局 Dock 不再让位
+ * ## 全局 Dock 不再让位
  *
  * 用户在 4273 上反馈「原车导航栏还是时不时跳出来」：只要 Dock 一隐藏，
  * 同一段 [0,968][1920,1080] 里的原车 `CarNavigationBar` 就会露出来，

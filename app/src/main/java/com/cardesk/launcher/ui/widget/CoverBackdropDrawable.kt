@@ -81,7 +81,7 @@ class CoverBackdropDrawable(
     /**
      * 「用封面当背景」总开关。
      *
-     * 关掉之后这张 drawable **只画纯色卡面 + 描边** —— 也就是退回第146轮之前
+     * 关掉之后这张 drawable **只画纯色卡面 + 描边** —— 也就是退回之前
      * `Skin.flat(Shape.CARD)` 的样子（见 [drawFace]）。
      *
      * ## 为什么关掉时要把模糊图丢掉，而不是只跳过绘制

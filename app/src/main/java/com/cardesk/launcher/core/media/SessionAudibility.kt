@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core.media
 
 /**
- * 「这个会话是不是**真的在放**」的纯逻辑判定（第202轮）。
+ * 「这个会话是不是**真的在放**」的纯逻辑判定。
  *
  * ## 为什么需要它
  *
@@ -67,7 +67,7 @@ object SessionAudibility {
      * @param positionMs 会话自报的播放位置（`PlaybackState.position`，可能为 -1）
      * @param prev 上一次采样
      * @param nowMs 当前时刻（与 `prev` 同一时钟域，`elapsedRealtime` 即可）
-     * @param outputting 音频输出探测的结论（第203轮，见 [AudioOutputProbe]）：
+     * @param outputting 音频输出探测的结论（见 [AudioOutputProbe]）：
      *   `true`/`false` 是**地面真相**，优先于位置判据；`null` 表示探测不可用，
      *   回落到「位置有没有推进」。
      */

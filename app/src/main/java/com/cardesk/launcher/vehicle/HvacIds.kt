@@ -94,7 +94,7 @@ object HvacIds {
 
     // 温度范围
     //
-    // 第七十四轮：上限从 32 改成 **31**。
+    // 上限从 32 改成 **31**。
     // 厂商源码 `CarFunctionCustomizedValueImpl.java:33` 写的是
     // `private static final float TEMP_MAX = 31.0f;`（MIN=16.0f / STEP=0.5f）。
     // 之前写 32 是拍的 —— UI 因此允许设到 32℃，**超出厂商上限**，

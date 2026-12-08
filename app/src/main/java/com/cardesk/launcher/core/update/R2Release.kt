@@ -4,7 +4,7 @@ import com.cardesk.launcher.core.JsonLite
 import java.net.URI
 
 /**
- * R2 上的「安装包」条目（第八十三轮）。
+ * R2 上的「安装包」条目。
  *
  * @property name 文件名（`CarDesk-ecarx-cardesk-4148.apk`），只用于展示和落盘命名。
  * @property url 绝对下载地址（相对路径已在 [R2Release.parse] 里按清单地址解析好）。
@@ -19,7 +19,7 @@ data class R2Apk(
 )
 
 /**
- * R2 上的「最新版本清单」（第八十三轮）。
+ * R2 上的「最新版本清单」。
  *
  * ## 为什么自己定一套清单格式
  *

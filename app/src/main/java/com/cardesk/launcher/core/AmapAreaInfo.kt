@@ -10,7 +10,7 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * **向高德索要「区域信息」（省 / 市 / 区）的协议封装**。
  *
- * ## 为什么需要它（第三十一轮的关键发现）
+ * ## 为什么需要它（的关键发现）
  *
  * 真机（领克 dcy11 / Android 9）实测：定位 provider 只有 `passive,gps`，两个都没有缓存位置，
  * GNSS 在地库/室内也等不到 fix → 「拿位置 → 查天气」第一步就断了。

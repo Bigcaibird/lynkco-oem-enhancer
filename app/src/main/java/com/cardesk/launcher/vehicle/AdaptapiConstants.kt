@@ -6,7 +6,7 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * AdaptAPI（`com.ecarx.xui.adaptapi.*`）的**常量按名字解析**。
  *
- * ## 第七十一轮：为什么必须按名字找（原因换了个说法）
+ * ## 为什么必须按名字找（原因换了个说法）
  *
  * 真机（领克 dcy11 / Android 9）诊断包里，「按名解析不到」是这样的：
  *
@@ -84,7 +84,7 @@ object AdaptapiConstants {
 
     // ------------------------------------------------------------ 氛围灯功能号
     //
-    // 第七十一轮：拿到车机端 `ecarx.adapterapi.jar` 后确认了氛围灯的真实通道，
+    // 拿到车机端 `ecarx.adapterapi.jar` 后确认了氛围灯的真实通道，
     // 数值全部**按名字**解析（jar 里的确定值见 `analysis/findings/11-ecarx-adapterapi-api.md`）。
 
     /** 氛围灯主色来源（`THEME` / `DRIVER_MODE` / `SET_COLOR`）。 */
@@ -185,7 +185,7 @@ object AdaptapiConstants {
      * 真机解析时优先走 [registerRoot] 注册的**运行时类**（那是最准的），
      * 这里只是兜底。
      *
-     * ## 第七十一轮：按 jar 实测补全
+     * ## 按 jar 实测补全
      *
      * 拿到车机端 `ecarx.adapterapi.jar`（一个只含 `classes.dex` 的 jar）反汇编后，
      * 常量的**真实归属**是确定的，不再是猜的：

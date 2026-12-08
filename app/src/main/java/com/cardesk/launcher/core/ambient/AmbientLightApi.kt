@@ -6,12 +6,12 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * 氛围灯控制通道。
  *
- * ## 实现状态（第七十一轮）
+ * ## 实现状态
  *
  * 之前是**接口先留空**：上层（频谱解析 → 颜色映射 → 设置项）都做完了，
  * 但车机氛围灯的真实通道还没定，所以下发那一步挂着空实现。
  *
- * 第七十一轮拿到车机端 `ecarx.adapterapi.jar` 之后通道确定了：
+ * 拿到车机端 `ecarx.adapterapi.jar` 之后通道确定了：
  * **AdaptAPI 的 `SETTING_FUNC_AMBIENCE_LIGHT_*` 一组设置类功能号**，
  * 写法和空调属性一样（`setFunctionValue(func, zone, value)`）。
  * 实装见 [AdaptapiAmbientLightApi]。
@@ -48,7 +48,7 @@ interface AmbientLightApi {
     /**
      * 设置**静止时**亮度（0..100）。
      *
-     * ## 第七十四轮：行车亮度与静止亮度是**两个功能号**
+     * ## 行车亮度与静止亮度是**两个功能号**
      *
      * 厂商把氛围灯亮度拆成两档：
      * `SETTING_FUNC_AMBIENCE_LIGHT_BRIGHTNESS_DRIVING`（行车）与

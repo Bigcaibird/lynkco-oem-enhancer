@@ -21,7 +21,7 @@ package com.cardesk.launcher.core.media
  *
  * 「用户主动选源」（[Origin.SOURCE_SELECTED]）是唯一的例外：那是用户在界面上
  * 明确点了「用这个播放器」，允许把它拉起来；**普通媒体键没有这个例外**，
- * 没有会话就一律不转发（第 333 轮返工）。
+ * 没有会话就一律不转发（返工）。
  */
 object MediaKeyPolicy {
 
@@ -66,7 +66,7 @@ object MediaKeyPolicy {
     /**
      * 这两条按键事件是不是**同一次物理按下**。
      *
-     * ## 为什么用 `downTime` 而不是时间窗口（第 333 轮返工）
+     * ## 为什么用 `downTime` 而不是时间窗口（返工）
      *
      * 同一个 `KeyEvent` 从 Activity / MediaSession / 有序广播几条路到达时，
      * `KeyEvent.downTime` 是系统在**驱动层**打上的，几条路原样保留；

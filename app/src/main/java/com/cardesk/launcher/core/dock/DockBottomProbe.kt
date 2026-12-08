@@ -7,14 +7,14 @@ import android.view.WindowManager
 import kotlin.math.roundToInt
 
 /**
- * 全局 Dock 的**底部占位**探测（第 159 轮）。
+ * 全局 Dock 的**底部占位**探测。
  *
  * ## 为什么要有这个对象
  *
  * 之前「别的 App 会不会被全局 Dock 盖住底部」这件事**说不清**：
  * - 代码里 [NavInsets.applied] 只看「覆盖包在系统里是不是 enabled」，
  *   而覆盖包 enabled **不等于** framework-res 的导航栏尺寸真的变了
- *   （第八十七轮的模拟器实测就是：overlay 显示 `[x]`，导航栏恒为 56px）；
+ * （的模拟器实测就是：overlay 显示 `[x]`，导航栏恒为 56px）；
  * - 诊断页里也**没有任何**关于 Dock 占位 / 预留区的输出，
  *   现场只能靠猜。
  *
@@ -37,10 +37,10 @@ object DockBottomProbe {
     /**
      * 全局 Dock 设计层总高（设计坐标）= Dock 本体 104。
      *
-     * 第183轮：用户要求 Dock **紧贴屏幕底部**，原来 Dock 下面留的 8px 底边距
+     * 用户要求 Dock **紧贴屏幕底部**，原来 Dock 下面留的 8px 底边距
      * （104 + 8 = 112）被去掉，所以这条常量从 112 改成 104。
      *
-     * 第192轮：改回 **112** —— 和系统导航预留带（RRO 覆盖的
+     * 改回 **112** —— 和系统导航预留带（RRO 覆盖的
      * `navigation_bar_height` = 112dp）**精确一致**。
      *
      * 为什么必须一致：系统按 112px 给所有 App 留底部带子，
@@ -56,7 +56,7 @@ object DockBottomProbe {
     /**
      * 期望的系统导航栏预留高度（px，1920 宽的车机 1dp = 1px）。
      *
-     * 第183轮起**直接派生自 [DESIGN_BAR_HEIGHT]**：预留区必须正好等于 Dock 占的高度，
+     * **直接派生自 [DESIGN_BAR_HEIGHT]**：预留区必须正好等于 Dock 占的高度，
      * 否则沉浸型 App 的底部内容会被 Dock 压住 / 或上方凭空多出一条空带。
      */
     const val EXPECTED_NAV_BAR_PX = DESIGN_BAR_HEIGHT
@@ -165,7 +165,7 @@ object DockBottomProbe {
      */
     fun reservedAreaEffective(context: Context): Boolean? {
         val actual = systemNavBarHeightPx(context) ?: return null
-        // 期望是 112px（第192轮起 Dock 本体就是 112 高，正好等于系统预留带）。
+        // 期望是 112px（Dock 本体就是 112 高，正好等于系统预留带）。
         // 容差给 4px：不同 ROM 的密度换算可能差一两像素。
         return actual >= EXPECTED_NAV_BAR_PX - 4
     }

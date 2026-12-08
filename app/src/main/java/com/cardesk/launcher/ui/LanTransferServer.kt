@@ -61,7 +61,7 @@ object LanTransferServer {
     /**
      * 传输目录名（放在公共 Download 目录下面）。
      *
-     * 第六十九轮：传输目录从「应用私有目录」
+     * 传输目录从「应用私有目录」
      * （`/storage/emulated/0/Android/data/com.ecarx.cardesk/files/lan-transfer`）
      * 改到 **公共 Download 目录** —— 私有目录在文件管理器里很难找，
      * 推过去的安装包还得再拷一次才能装。
@@ -126,7 +126,7 @@ object LanTransferServer {
     /**
  * 传输目录：公共 Download 目录下的 CarDesk 子目录。
  *
- * 第六十九轮从应用私有目录（`getExternalFilesDir`）搬到了公共 Download 目录。
+ * 从应用私有目录（`getExternalFilesDir`）搬到了公共 Download 目录。
  *
  * 权限：Android 9 及以下靠 `WRITE_EXTERNAL_STORAGE`（主 manifest 里已声明，
  * `maxSdkVersion=28`）；system 变体是 uid 1000，不受 scoped storage 限制。

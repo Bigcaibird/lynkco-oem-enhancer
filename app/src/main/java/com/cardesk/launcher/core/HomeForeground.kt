@@ -3,7 +3,7 @@ package com.cardesk.launcher.core
 /**
  * 桌面（HOME）当前的两个状态：**有没有焦点**、**窗口还在不在屏幕上**。
  *
- * ## 为什么需要（第130轮 / 第144轮）
+ * ## 为什么需要（/ ）
  *
  * 画中画黑屏自愈**必须只在用户看得见画中画的时候做**。
  *
@@ -20,7 +20,7 @@ package com.cardesk.launcher.core
  * 而桌面自己的 Activity 生命周期是**免费的、准的** ——
  * 别的应用盖上来时桌面一定走 `onPause`。
  *
- * ## 第144轮：`onPause` ≠ 桌面不在屏幕上
+ * ## `onPause` ≠ 桌面不在屏幕上
  *
  * 桌面是 HOME，**自己的窗口里会嵌别家的应用**（画中画承载面 = `ActivityView`
  * + `VirtualDisplay`，见 `ui/embed/ActivityEmbed.kt`）。承载应用启动的那一刻，
@@ -43,7 +43,7 @@ package com.cardesk.launcher.core
  * - [isForeground]：焦点口径 —— 用来判断「别的应用是不是在前台」；
  * - [isOnScreen]：窗口口径 —— 用来判断「用户眼前是不是我们的桌面」。
  *
- * 第144轮全局 Dock 的风量键就靠后者：桌面上那条 Dock 就是全局 Dock 窗口，
+ * 全局 Dock 的风量键就靠后者：桌面上那条 Dock 就是全局 Dock 窗口，
  * 用焦点口径判会在画中画承载面启动后误判成「不在桌面上」，
  * 于是风量键又变回「风量 +1」（用户反馈的现象）。
  */

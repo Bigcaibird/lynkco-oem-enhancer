@@ -27,10 +27,10 @@ import com.cardesk.launcher.ui.widget.OverlayBackdrop
 /**
  * 各类对话框的公共外壳：全屏遮罩 + 浮屿面板 + **面板坐标系**。
  *
- * 第四十九轮起，面板按设计板 ~ 的**绝对坐标**排版：
- * - 面板本体 = 设计板 `.card`：`Skin.flat(Shape.CARD)`（`--surface` 纯色面 + 1px 描边 + 圆角 28，
+ * 面板按~ 的**绝对坐标**排版：
+ * 面板本体 = ：`Skin.flat(Shape.CARD)`（`--surface` 纯色面 + 1px 描边 + 圆角 28，
  *   零投影、零玻璃；
- * - [body] 的左上角就是面板左上角，子视图用 [place] / [placeEnd] 按设计稿像素摆放；
+ * [body] 的左上角就是面板左上角，子视图用 [place] / [placeEnd] 按像素摆放；
  * - 面板在 1920×1080 设计坐标系里的位置由构造参数 `panelLeft` / `panelTop` 决定。
  *
  * 所有尺寸都是**设计坐标像素**（1920×1080），由上层 `content` 统一等比缩放。
@@ -47,7 +47,7 @@ abstract class DialogSheet(
 
     var onClose: (() -> Unit)? = null
 
-    /** 面板本体（设计板 `.card`）。 */
+    /** 面板本体。 */
     protected val sheet: FrameLayout
 
     /**
@@ -72,7 +72,7 @@ abstract class DialogSheet(
         // 排障场景：对话框「没弹出来 / 弹了两次」—— 开合都留一条
         Logx.event(LogTags.SETTING, "打开对话框", "dialog" to panelTitle, "type" to this.javaClass.simpleName)
         isClickable = true
-        // 第五十轮：浮层背景板 = `.bgwash` + `.scrim`（**不透明**），与设计板 s06~s12 一致 ——
+        // 浮层背景板 = `.bgwash` + `.scrim`（**不透明**），与~s12 一致 ——
         // 遮罩下面是干净的背景，不会把桌面卡片从后面透出来。
         backdrop = OverlayBackdrop(context).apply {
             palette = pal
@@ -80,9 +80,9 @@ abstract class DialogSheet(
         }
         addView(backdrop, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         sheet = FrameLayout(context).apply {
-            // 设计板 `.card` = var(--surface) 纯色面 + 1px 描边 + 圆角 28。
-            // 第五十一轮修正：之前误传 `strong = true`（= `--surfaceStrong`），
-            // 面板底色比设计板深一档（日 #E8EBF1 vs #FFFFFF / 夜 #2A2F3B vs #1F232D）。
+            // = var(--surface) 纯色面 + 1px 描边 + 圆角 28。
+            // 修正：之前误传 `strong = true`（= `--surfaceStrong`），
+            // 面板底色比深一档（日 #E8EBF1 vs #FFFFFF / 夜 #2A2F3B vs #1F232D）。
             // 这里必须走默认分支（`GLASS_STRONG_FILL` = `pal.surface`）。
             background = Skin.flat(Shape.CARD, fill = pal.surface)
             isClickable = true
@@ -164,7 +164,7 @@ abstract class DialogSheet(
 
     // --------------------------------------------------------- 面板坐标系摆放
 
-    /** 按设计稿坐标（左上角）摆放一个子视图。 */
+    /** 按坐标（左上角）摆放一个子视图。 */
     protected fun <T : View> place(view: T, left: Int, top: Int, width: Int = -2, height: Int = -2): T {
         body.addView(
             view,
@@ -176,7 +176,7 @@ abstract class DialogSheet(
         return view
     }
 
-    /** 按设计稿的 `right:` 摆放一个子视图（右对齐）。 */
+    /** 按的 `right:` 摆放一个子视图（右对齐）。 */
     protected fun <T : View> placeEnd(view: T, right: Int, top: Int, width: Int = -2, height: Int = -2): T {
         body.addView(
             view,
@@ -188,7 +188,7 @@ abstract class DialogSheet(
         return view
     }
 
-    /** 标题（设计稿：38px bold，左上 40 / 34）。 */
+    /** 标题。 */
     protected fun addTitle(
         text: String = panelTitle,
         sizePx: Float = 38f,
@@ -197,12 +197,12 @@ abstract class DialogSheet(
     ): TextView = place(Ui.text(context, text, sizePx, pal.text, bold = true), left, top)
 
     /**
-     * 「关闭」胶囊（设计板 s05 右上角：150×66 圆角胶囊 + 1px 描边 + 24px 弱色字）。
+     * 「关闭」胶囊。
      *
-     * 设计板 s06~s12 的标题行没有画关闭键，但**关闭是必须保留的功能**，
+     * ~s12 的标题行没有画关闭键，但**关闭是必须保留的功能**，
      * 所以统一放在面板右上角，用设计语言里的胶囊形态。
      *
-     * [sizePx]：默认 24（设计板规格）；第180轮起车辆相关弹窗改成 28（字太小看不清）。
+     * [sizePx]：默认 24；车辆相关弹窗改成 28（字太小看不清）。
      */
     protected fun addClose(right: Int = 36, top: Int = 36, sizePx: Float = 24f): TextView =
         placeEnd(closePill(sizePx), right, top, 150, 66)
@@ -215,12 +215,12 @@ abstract class DialogSheet(
         setOnClickListener { onClose?.invoke() }
     }
 
-    /** 1px 分割线（设计板 `.hairline`）。 */
+    /** 1px 分割线。 */
     protected fun addHairline(left: Int, top: Int, width: Int): View =
         place(View(context).apply { setBackgroundColor(pal.stroke) }, left, top, width, 1)
 
     /**
-     * 分段控件（设计板 `.seg`）：surfaceSoft 底 + 1px 描边 + 圆角 999 + padding 5 + gap 6；
+     * 分段控件：surfaceSoft 底 + 1px 描边 + 圆角 999 + padding 5 + gap 6；
      * 每项 20px、padding 9px 22px、圆角 999、字色 textDim；选中项 accent 底 + accentInk 字 + 粗体。
      */
     protected fun segmented(
@@ -250,7 +250,7 @@ abstract class DialogSheet(
         return seg
     }
 
-    /** 胶囊按钮（设计板 `.chip`：surfaceSoft 底 + 1px 描边 + 圆角 999 + textDim 字）。 */
+    /** 胶囊按钮。 */
     protected fun chip(
         label: String,
         active: Boolean = false,
@@ -281,7 +281,7 @@ abstract class DialogSheet(
             setOnClickListener { onClick() }
         }
 
-    /** 分组小标题（设计板 20px textFaint 的字段标签）。 */
+    /** 分组小标题。 */
     protected fun section(label: String): View = Ui.text(context, label, 20f, pal.textFaint)
         .also { it.layoutParams = Ui.linear(-1, 32) }
 
@@ -290,7 +290,7 @@ abstract class DialogSheet(
         .also { it.layoutParams = Ui.linear(-1, 30) }
 
     /**
-     * 没有设计板规格的旧对话框（在线更新 / 重启确认 / 仪表歌词）用的纵向流式容器：
+     * 没有规格的旧对话框（在线更新 / 重启确认 / 仪表歌词）用的纵向流式容器：
      * 标题 + 关闭键 + 可滚动内容。
      */
     protected fun flowContent(): LinearLayout {
@@ -307,17 +307,17 @@ abstract class DialogSheet(
         /**
          * 对话框遮罩统一色。
          *
-         * 第四十九轮「浮屿」改用 [Skin.SCRIM]（夜 `0xA808090C` / 日 `0x61181A20`），
-         * 与设计板 ~ 的遮罩保持一致。
+         * 「浮屿」改用 [Skin.SCRIM]（夜 `0xA808090C` / 日 `0x61181A20`），
+         * 与~ 的遮罩保持一致。
          */
         val OVERLAY_SCRIM_COLOR: Int = Skin.SCRIM
     }
 }
 
 /**
- * 设计板 `.switch`：84×48 胶囊轨 + 38 圆点。
+ * 84×48 胶囊轨 + 38 圆点。
  *
- * 不用 `widget` 包的 ToggleSwitch（那是 76×44），这里按设计稿尺寸自绘
+ * 不用 `widget` 包的 ToggleSwitch（那是 76×44），这里按尺寸自绘
  * 关闭态 = surfaceStrong 轨 + 1px 描边，开关态 = accent 轨 + accent 描边，
  * 圆点 38（关闭态用 surface 色，开启态用纯白）。
  *
@@ -386,7 +386,7 @@ internal class FlatSwitch(context: Context) : View(context) {
     }
 
     companion object {
-        /** 设计板 `.switch` 尺寸。 */
+        /** 尺寸。 */
         const val SWITCH_W = 84
         const val SWITCH_H = 48
         private const val KNOB = 38f
@@ -400,7 +400,7 @@ internal class FlatSwitch(context: Context) : View(context) {
 }
 
 /**
- * 设计板用的 lucide 线性图标（24×24 视框，1.8 描边）自绘。
+ * 用的 lucide 线性图标（24×24 视框，1.8 描边）自绘。
  * 只画对话框真正用到的那几个：chevron / search / trash / cast。
  */
 internal class IconView(
@@ -478,7 +478,7 @@ internal class IconView(
 }
 
 /**
- * 设计板 s11 的虚线占位框：surfaceSoft 底 + 1px **虚线**描边 + 圆角 22。
+ * 的虚线占位框：surfaceSoft 底 + 1px **虚线**描边 + 圆角 22。
  */
 internal class DashBox(context: Context) : FrameLayout(context) {
 

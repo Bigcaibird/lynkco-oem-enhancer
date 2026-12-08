@@ -10,12 +10,12 @@ import android.os.SystemClock
 import java.io.File
 
 /**
- * 从**视频文件**里取一帧的亮度图（第231轮）。
+ * 从**视频文件**里取一帧的亮度图。
  *
  * ## 为什么不用 `MediaMetadataRetriever`
  *
- * 第231轮第一版用的是 `MediaMetadataRetriever.getFrameAtTime` —— 逻辑最简单，
- * 但实测（cardesk28 / API 28 / AOSP 软件解码器）**解出来的帧是全黑的**
+ * 第一版用的是 `MediaMetadataRetriever.getFrameAtTime` —— 逻辑最简单，
+ * 但实测**解出来的帧是全黑的**
  * （`getScaledFrameAtTime` 和 `getFrameAtTime` 都一样）：
  *
  * ```

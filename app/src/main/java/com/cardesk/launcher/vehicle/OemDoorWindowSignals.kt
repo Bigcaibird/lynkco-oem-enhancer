@@ -7,7 +7,7 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * 车机原生的 **BCM 车身状态**通道：`VehicleAPI` → `getBcm()` → `getDoorAndWindowState()`。
  *
- * ## 为什么必须有这一条（第六十六轮）
+ * ## 为什么必须有这一条
  *
  * 真机（领克 dcy11 / Android 9）诊断包里，车门与车窗**四档全灭**：
  *

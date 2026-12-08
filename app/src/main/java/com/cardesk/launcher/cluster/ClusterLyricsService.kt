@@ -104,14 +104,14 @@ class ClusterLyricsService : Service() {
          * 「胶囊」样式在底板透明度滑杆为 0 时的**兜底浓度**（百分比）。
          *
          * 没有它，默认配置（滑杆 0%）下「胶囊」和「纯文字」画出来一模一样，
-         * 切样式等于没切（第一百四十三轮）。
+         * 切样式等于没切。
          */
         const val PILL_PLATE_FLOOR = 40
 
         /**
          * 默认强调色（青绿）。
          *
-         * **只剩夜间这一档了** —— 第一百三十七轮起默认配色跟着日夜走，
+         * **只剩夜间这一档了** —— 默认配色跟着日夜走，
          * 日间用深青 `0xFF0C5F57`（白底上才看得清）。
          * 完整的日夜两套在 [ClusterLyricColors]。
          */
@@ -557,7 +557,7 @@ class ClusterLyricsService : Service() {
             return
         }
         val snapshot = readSnapshot()
-        // 日夜态变了 → 换一套配色（第一百三十七轮）。
+        // 日夜态变了 → 换一套配色。
         //
         // 放在这里而不是「桌面切主题时主动来通知服务」：
         // 服务是**独立于桌面可见性**的前台服务，桌面可能根本没在跑
@@ -929,7 +929,7 @@ class ClusterLyricsService : Service() {
     /**
      * 当前是夜间吗？
      *
-     * **走 [NightResolver] —— 和桌面主题同一个解析器**（第一百三十七轮）。
+     * **走 [NightResolver] —— 和桌面主题同一个解析器**。
      *
      * 最初这里读的是 [Skin.isNight]（桌面主题的单例），看着够简单，实测有两个坑：
      *
@@ -974,7 +974,7 @@ class ClusterLyricsService : Service() {
      * 夜间是深底板配亮字，日间是浅底板配深字 ——
      * 不翻的话日间会变成「深字压深底板」，一样看不清。
      *
-     * ## 「胶囊」样式自带一档底板（第一百四十三轮）
+     * ## 「胶囊」样式自带一档底板
      *
      * 「仪表背景透明度」的默认值是 **0%**，而底板 alpha 为 0 时根本不画 ——
      * 于是「胶囊」样式在默认配置下**和「纯文字」长得一模一样**，
@@ -997,7 +997,7 @@ class ClusterLyricsService : Service() {
      * 面板样式：存储值 → [ClusterLyricsView] 的样式常量。
      *
      * 归一化交给 [ClusterLyricStyles] —— 它同时认英文键和中文标签，
-     * 老机器上存着中文标签（第一百三十七轮那个 bug）也能正确还原。
+     * 老机器上存着中文标签（那个 bug）也能正确还原。
      */
     private fun styleOf(prefs: Prefs): Int = when (ClusterLyricStyles.normalize(prefs.clusterStyle)) {
         ClusterLyricStyles.PLAIN -> STYLE_PLAIN
@@ -1009,7 +1009,7 @@ class ClusterLyricsService : Service() {
      * 描边色：**关掉**时给 `0`（不描边），开着时跟随日夜取相反明度的那一套。
      *
      * 白天套白边、夜里套黑边 —— 字底下不管压着地图的浅底还是深底，
-     * 描边都把字的轮廓「拔」出来（见 [ClusterLyricColors] 的第一百四十二轮说明）。
+     * 描边都把字的轮廓「拔」出来（见 [ClusterLyricColors] 的说明）。
      */
     private fun haloOf(prefs: Prefs): Int {
         if (!prefs.clusterHalo) return 0

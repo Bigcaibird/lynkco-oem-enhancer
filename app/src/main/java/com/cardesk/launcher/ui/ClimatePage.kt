@@ -36,7 +36,7 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
- * 主驾温环的**语义色** —— 设计稿 `04-climate-day.png` / `n03-climate-night.png`
+ * 主驾温环的**语义色** ——
  * 里主驾环轨道就是这一支蓝（采样 #479FFE，规格 #3E9BFF）。
  *
  * 为什么不像其它颜色那样走 `Skin`：这支蓝/橙是「主驾 / 副驾」的**身份色**，
@@ -44,11 +44,11 @@ import kotlin.math.roundToInt
  */
 private val RING_DRIVER = 0xFF3E9BFF.toInt()
 
-/** 副驾温环的语义色 —— 同上，取自设计稿副驾环（规格 #F5A623）。 */
+/** 副驾温环的语义色 —— 同上，副驾环（规格 #F5A623）。 */
 private val RING_PASSENGER = 0xFFF5A623.toInt()
 
 /**
- * 气候整页：第 243 轮按设计板 `04-climate-day` / `n03-climate-night` 重做为
+ * 气候整页：
  * **一块漂浮在桌面上的大玻璃**（L2 浮层，圆角 28）。
  *
  * 版式全部按画板的**绝对设计像素**摆放（面板 1642×867 位于 `left 143 / top 73`），
@@ -99,9 +99,9 @@ class ClimatePage(context: Context, private val pal: Palette) : FrameLayout(cont
     }
 
     init {
-        // 第 243 轮：整页不再是「把桌面盖死的不透明背景板」，而是**浮**在桌面上的一块玻璃。
+        // 整页不再是「把桌面盖死的不透明背景板」，而是**浮**在桌面上的一块玻璃。
         //
-        // ⚠️ 第 244 轮修正：`seeThrough = true` 在真实壁纸下会**透出首页的四张底卡**
+        // ⚠️ 修正：`seeThrough = true` 在真实壁纸下会**透出首页的四张底卡**
         // （面板 78% 白 + 底卡本身也是白玻璃，两层白叠在一起仍然看得见轮廓），
         // 与画板 `04-climate-day.png` 完全不符 —— 画板里面板覆盖的区域内是**看不到桌面卡片**的，
         // 只有面板外的边缘能看到底色渐变与 Dock。
@@ -148,7 +148,7 @@ class ClimatePage(context: Context, private val pal: Palette) : FrameLayout(cont
     // ------------------------------------------------------------- 定位
 
     /**
-     * 把子 View 放到**画板的绝对坐标**上（x/y 是设计稿里的屏幕坐标）。
+     * 把子 View 放到**画板的绝对坐标**上。
      *
      * 面板左上角是 [PANEL_LEFT] / [PANEL_TOP]，所以减掉它才是面板内的边距。
      * 全部写绝对值而不是用容器排版：画板里模式胶囊的宽度是**跟着文案变**的
@@ -245,7 +245,7 @@ class ClimatePage(context: Context, private val pal: Palette) : FrameLayout(cont
         if (driver) dialDriver = dial else dialPassenger = dial
 
         // 座椅加热 / 通风：贴在温环下方（左右各一对）。
-        // 第244轮：用户反馈「加热和通风按钮有点小，放大一点」—— 70×47 → 96×56、字号 14 → 16，
+        // 用户反馈「加热和通风按钮有点小，放大一点」—— 70×47 → 96×56、字号 14 → 16，
         // 并保持「两个胶囊整体居中于温环」的摆位（X 随尺寸同步重算）。
         val heatKey = if (driver) "seatHL" else "seatHR"
         val ventKey = if (driver) "seatVL" else "seatVR"
@@ -396,7 +396,7 @@ class ClimatePage(context: Context, private val pal: Palette) : FrameLayout(cont
 
     fun refresh() {
         val s = VehicleController.state
-        // 第 243 轮：温环弧与温度数值**始终满色**（关机也是），只有「同步态」轻微弱化 ——
+        // 温环弧与温度数值**始终满色**（关机也是），只有「同步态」轻微弱化 ——
         // 画板里两个环都是满色，关机与否不改变环的画法。
         val dim = s.tempSynced
         dialDriver.palette = pal
@@ -443,7 +443,7 @@ class ClimatePage(context: Context, private val pal: Palette) : FrameLayout(cont
         cabin.setFlow(blowing and 1 != 0, blowing and 2 != 0, blowing and 4 != 0)
 
         // 座椅 chip 只写「加热 / 通风」，**不带档位数字**（档位由激活态表达）。
-        // 第248轮：座椅加热/通风是 0~3 档，胶囊只表达开关，看不出档位 ——
+        // 座椅加热/通风是 0~3 档，胶囊只表达开关，看不出档位 ——
         // `bindChip` 之后把 level 一起写进去（[ChipButton.showLevel] 在右上角画三根竖条）。
         seatChips["seatHL"]?.let { bindChip(it, "加热", s.seatHeatDriver > 0); it.level = s.seatHeatDriver }
         seatChips["seatVL"]?.let { bindChip(it, "通风", s.seatVentDriver > 0); it.level = s.seatVentDriver }
@@ -606,7 +606,7 @@ class ClimatePage(context: Context, private val pal: Palette) : FrameLayout(cont
 // 以下是本页专用的自绘控件。
 //
 // 为什么不用 `ui.widget` 里的 TempDialView / FanBarsView / CabinView：
-// 那三个控件是**上一版设计板**的固定几何（环半径 114、风量 56×56 等大方块、
+// 那三个控件是**上一版**的固定几何（环半径 114、风量 56×56 等大方块、
 // 车体线稿），画板的几何完全不同。本轮只允许改本文件，所以在这里按画板重画，
 // 但把它们的**对外语义（回调 / setFlow / disabled）原样保留**，
 // 这样 refresh() 一行都不用改。
@@ -615,7 +615,7 @@ class ClimatePage(context: Context, private val pal: Palette) : FrameLayout(cont
 /**
  * 温环：主驾 / 副驾。
  *
- * 几何全部来自设计稿（`04-climate-day.png` 量得，左右环同构）：
+ * 几何全部（`04-climate-day.png` 量得，左右环同构）：
  * - 视图 300×300，环心在正中；
  * - 轨道半径 130.5、描边 18（外径 139.5）；
  * - 环内一层白盘 r=104（把环内底色抬一档，字才压得住）；

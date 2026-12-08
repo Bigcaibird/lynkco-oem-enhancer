@@ -54,7 +54,7 @@ object VehicleController {
     var on360State: ((Boolean) -> Unit)? = null
 
     /**
-     * **当前 360 是否开着**（第218轮：按键增强要「切换」360，得知道当前值）。
+     * **当前 360 是否开着**（按键增强要「切换」360，得知道当前值）。
      *
      * 两条来源：
      * - 车端 PAC 回调（[on360State] 收到 true/false）；
@@ -350,12 +350,12 @@ object VehicleController {
         }
 
     /**
-     * 切驾驶模式（第九十五轮补丁）：给状态栏「驾驶模式 · xx」胶囊的快捷面板用。
+     * 切驾驶模式：给状态栏「驾驶模式 · xx」胶囊的快捷面板用。
      *
      * 厂商没有公开的「设置驾驶模式」封装，这里按 AdaptAPI 的 `setFunctionValue`
      * 语义写，**写完回读确认**：
      *
-     * 写入顺序（第一百三十五轮改）：
+     * 写入顺序：
      * - **两参** `setFunctionValue(570491136, 模式号)`（文档口径，无 zone）——
      *   对标 App `DriveModeController.writeDriveModeAdaptApi` 的第一选择；
      * - 失败再试 **三参** `(570491136, zone=2, 模式号)`，再试 `(…, zone=1, …)`。
@@ -576,7 +576,7 @@ object VehicleController {
      *
      * ## 文档依据与限制
      *
-     * `docs/ecarx-adapterapi/15-energy-trip-tpms.md` 里 `ITripData` 只有复位**常量**
+     * 里 `ITripData` 只有复位**常量**
      * （`TRIP_FUNC_RESET = 0x24800200` 等），jar 里**没有任何消费方**；
      * 行程2 的复位入口只能按文档里出现的几种方式依次尝试：
      *
@@ -847,7 +847,7 @@ object VehicleController {
                 "reason" to reason,
             )
         } else {
-            // 第218轮：写成功了就把状态记住 —— 按键增强要「切换」360，得知道当前值。
+            // 写成功了就把状态记住 —— 按键增强要「切换」360，得知道当前值。
             is360On = on
             Logx.event(
                 LogTags.CAM360,
@@ -969,7 +969,7 @@ object VehicleController {
     // ------------------------------------------------------------ 同步
 
     /**
-     * **车辆信号自检**（第三十六轮新增）：逐条探测各条**读取**通道，输出一份可读结论。
+     * **车辆信号自检**：逐条探测各条**读取**通道，输出一份可读结论。
      *
      * 与 [selfTest]（测「写」这条路）互补——这里测的是「读」：
      * 车门、车窗、总里程、续航、油耗、车速、行程各读得到读不到。
@@ -990,14 +990,14 @@ object VehicleController {
         val doors = if (carOk) CarBodySignals.readDoorsViaProperty() else null
         lines += "车门 DOOR_POS：${describeDoors(doors)}"
 
-        // 第四十五轮新增的第四档：MC / Geely 事件属性。
-        // 第七十二轮：这组属性在车机的 car_service 清单里确实存在（只读），
+        // 的第四档：MC / Geely 事件属性。
+        // 这组属性在车机的 car_service 清单里确实存在（只读），
         // 之前读不到是属性通道没建起来（createCar 重载调错），现在通了。
         val mc = McDoorSignals.read()
         lines += "车门 MC 事件属性：${if (mc == null) "读不到（属性通道上没读到这组属性）" else {
             describeDoors(mc.doors) + " 后备箱=" + (mc.trunk?.let { if (it) "关" else "开" } ?: "?")
         }}"
-        // 第七十八轮新增：这组属性的**实读结果**（类型 / 原始值）。
+        // 这组属性的**实读结果**（类型 / 原始值）。
         // 之前只列了「清单里有什么」，却答不出「车机到底返回了什么」——
         // 因为读失败时一条日志都没有（类型不符的异常被吞成 null）。
         // 这一行把那个洞补上：下一份诊断包能直接看到
@@ -1006,7 +1006,7 @@ object VehicleController {
             .onSuccess { probe -> if (probe.isNotEmpty()) lines += "车门属性原始值：" + probe.joinToString("; ") }
             .onFailure { lines += "车门属性原始值探测失败：${it.message}" }
 
-        // 第七十二轮：属性清单 —— 唯一能回答「这台车到底支持哪些属性」的权威来源。
+        // 属性清单 —— 唯一能回答「这台车到底支持哪些属性」的权威来源。
         val propCfgs = CarProperties.propertyConfigs()
         lines += "car_service 属性清单：" + (
             if (propCfgs == null) "读不到" else {
@@ -1018,7 +1018,7 @@ object VehicleController {
             }
             )
 
-        // —— 第六十六轮新增：车机原生的 IDoorAndWindow（车门 + 车窗的唯一布尔来源）——
+        // 车机原生的 IDoorAndWindow（车门 + 车窗的唯一布尔来源）——
         val oemOk = ctx != null && OemDoorWindowSignals.attach(ctx)
         lines += "IDoorAndWindow 通道：${if (oemOk) "可用" else "不可用（${OemDoorWindowSignals.lastError() ?: "未知原因"}）"}"
         val oemDoors = OemDoorWindowSignals.doorsClosed()
@@ -1026,7 +1026,7 @@ object VehicleController {
         val oemWindows = OemDoorWindowSignals.windowsOpenEach()
         lines += "车窗 IDoorAndWindow：${describeEach(oemWindows, true)}"
 
-        // —— 第六十六轮新增：Adapt 常量按名解析（zone / 功能号）——
+        // Adapt 常量按名解析（zone / 功能号）——
         val doorZones = AdaptapiConstants.doorZones()
         lines += "Adapt 门区常量：" + (
             if (doorZones == null) "按名解析不到（退回 {1,4,16,64}）"
@@ -1064,12 +1064,12 @@ object VehicleController {
         lines += "总里程 PERF_ODOMETER：${if (odo != null) "$odo km" else "读不到"}"
 
         // —— AdaptAPI 通道 ——
-        // 第七十五轮：总里程多了一条**真正可用**的路（ISensor ODOMETER = 1050368）。
+        // 总里程多了一条**真正可用**的路（ISensor ODOMETER = 1050368）。
         // 两条都列出来，才能一眼看出是哪一条能读、哪一条读不到。
         val odoSensor = runCatching { AdaptapiSensors.odometerKm() }.getOrDefault(-1)
         lines += "总里程 ISensor：${if (odoSensor > 0) "$odoSensor km" else "读不到"}"
         lines += "续航 ISensor：${runCatching { AdaptapiSensors.rangeKm() }.getOrDefault(-1).let { if (it > 0) "$it km" else "读不到" }}"
-        // 第六十四轮：油量这一行把**原始值 + 油箱容量**一起报出来 ——
+        // 油量这一行把**原始值 + 油箱容量**一起报出来 ——
         // 「油量没拿到」到底是传感器没推、还是容量没读到，只有这两个数能分清。
         val fuelPct = runCatching { AdaptapiSensors.fuelPercent() }.getOrDefault(-1)
         val fuelRaw = runCatching { AdaptapiSensors.lastFuelRaw() }.getOrDefault(Float.NaN)
@@ -1083,12 +1083,12 @@ object VehicleController {
         // —— 行程 / 油耗（HEV/PHEV 才有）——
         val trip = TripDataReader.stats()
         lines += "行程 ITripData：${if (TripDataReader.isAvailable()) "可用" else "不可用（${TripDataReader.lastError() ?: "无 getHevManager"}）"}"
-        // 第三十七轮：平均油耗与本行程油耗**分开报**。
+        // 平均油耗与本行程油耗**分开报**。
         // 之前只报「平均油耗」一个口径，而桌面卡片显示的是
         // `avgFuelConsumption ?: tripFuelConsumption` 的兜底值 —— 两者对不上，
         // 诊断快照里就会出现「平均油耗：读不到」但日志里明明有值的矛盾。
         //
-        // 第七十五轮：**单位也标对了**。
+        // **单位也标对了**。
         // `getAvgFuelConsumption()` 是 L/100km；`getTripFuelConsumption()` 是 **L**（总升数）。
         // 之前这行把行程油耗也打成「L/100km」，属于单位标错。
         lines += "平均油耗：${trip.avgFuelConsumption?.let { String.format(java.util.Locale.US, "%.2f L/100km", it) } ?: "读不到"}"
@@ -1154,7 +1154,7 @@ object VehicleController {
         }
         var changed = logic.applySnapshot(snapshot)
         // 双区项按区域单独读回，避免副驾温度/座椅被主驾值覆盖。
-        // 第七十四轮：**座椅通风不在这个列表里** ——
+        // **座椅通风不在这个列表里** ——
         // 厂商的座椅通风是单座信号 `PaSvcSts`，按左右舵决定哪个 zone 有效
         // （`zone == 4 && isSteeringwheelRight() || zone == 1 && !isSteeringwheelRight()`，
         // `CarFunctionValueImpl.java:2037-2044`）。dcy11 是左舵车，

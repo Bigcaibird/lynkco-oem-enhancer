@@ -17,7 +17,7 @@ import com.cardesk.launcher.core.log.Logx
  *
  * 这里是纯 Kotlin 逻辑（不碰 Android），可在 JVM 单测里覆盖。
  *
- * ## 第五十六轮：为什么「沉浸」要用 `policy_control`，不能只靠 `systemUiVisibility`
+ * ## 为什么「沉浸」要用 `policy_control`，不能只靠 `systemUiVisibility`
  *
  * 真机反馈：**点桌面 Dock 的按钮，会把系统自带的 Dock 唤出来**。
  *
@@ -41,7 +41,7 @@ import com.cardesk.launcher.core.log.Logx
 object OemDockPolicy {
 
     /**
-     * 第180轮：**会让全局 Dock 主动让位的沉浸型播放器**。
+     * **会让全局 Dock 主动让位的沉浸型播放器**。
      *
      * 这两类 App 自己 `hideNavigationBars`，画面直接铺到屏幕最底；
      * 而 CarDesk 的全局 Dock 是悬浮窗，必然压住它们底部 112px（真机反馈
@@ -130,7 +130,7 @@ object OemDockPolicy {
     ): String? {
         val sb = StringBuilder()
         if (hideDock) {
-            // 第189轮：「隐藏原车 Dock」**全局生效** —— 所有 App 都去掉系统 Dock。
+            // 「隐藏原车 Dock」**全局生效** —— 所有 App 都去掉系统 Dock。
             // 以前这里是「只对名单里的 App 生效」（外加桌面自己），
             // 于是勾上开关只对指定 App 管用、对其它 App 一点用没有。
             sb.append("immersive.navigation=*")

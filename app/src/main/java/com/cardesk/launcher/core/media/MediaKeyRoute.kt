@@ -84,7 +84,7 @@ object MediaKeyRoute {
         /**
          * 当前有没有**可下发的目标**。
          *
-         * 第 333 轮返工后只有一条判据：`MusicSessionTracker.controllablePackage() != null`
+         * 返工后只有一条判据：`MusicSessionTracker.controllablePackage != null`
          * （会话存在、已列出、且状态不是 NONE/STOPPED）。没有它 → CONSUME，
          * 不转发、不拉起播放器。
          */

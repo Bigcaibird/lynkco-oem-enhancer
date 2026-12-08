@@ -9,11 +9,11 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 「这个 App 是不是**真的在出声**」的探测（第203轮）。
+ * 「这个 App 是不是**真的在出声**」的探测。
  *
  * ## 为什么需要它
  *
- * 第202轮用「位置有没有推进」判会话是不是真的在放（[SessionAudibility]）。
+ * 用「位置有没有推进」判会话是不是真的在放（[SessionAudibility]）。
  * 真车（4276）上发现它会**误判正常播放**：网易云切歌后 `PlaybackState.position`
  * 停在 174 达 4 秒不动（歌实际在放，声音一直有）—— 因为它只在事件发生时上报位置快照，
  * 两次上报之间位置是「陈旧」的。

@@ -18,7 +18,7 @@ import com.cardesk.launcher.vehicle.DriveModeSwitch
 import com.cardesk.launcher.vehicle.VehicleController
 
 /**
- * 第218轮：**按键增强的执行端**。
+ * **按键增强的执行端**。
  *
  * ## 背景
  *
@@ -102,7 +102,7 @@ class KeyActionExecutor(
 
     // ------------------------------------------------------------ 方控广播通路
     //
-    // 第三百一十五轮：车机把方向盘按键做成**有序广播**，而不是 KeyEvent
+    // 车机把方向盘按键做成**有序广播**，而不是 KeyEvent
     // （协议见 `core/OemKeyProtocol`）。车上用户在导航/音乐里按方控时，
     // 桌面收不到 KeyEvent，只有这条广播通路能拿到键。
     //
@@ -137,7 +137,7 @@ class KeyActionExecutor(
         if (!prefs.keysEnhanced) return false
         val code = event.keyCode
         if (!KeyActionResolver.isHandled(code)) {
-            // 第218轮：**不认识 keyCode 也要留痕**。
+            // **不认识 keyCode 也要留痕**。
             //
             // 实车的语音键真实 keyCode **未知**（各家车机不一样），
             // 现在只能靠候选列表覆盖 ⇒ 用户按一次语音键，诊断包里就能看到
@@ -206,7 +206,7 @@ class KeyActionExecutor(
     }
 
     /**
-     * 喂一条**方控广播**按键进来（第三百一十五轮新增）。
+     * 喂一条**方控广播**按键进来。
      *
      * 与 [onKeyEvent] 的区别：广播只给「单击 / 长按」两种语义事件，
      * 双击在这里合成（见 [oemDetector]）。
@@ -322,7 +322,7 @@ class KeyActionExecutor(
      * 执行动作；配置是「无」时**不吞按键**，改为唤起系统语音助手。
      *
      * 原因：总开关打开但某个手势配「无」，用户仍然期待语音键能唤语音 ——
-     * 第218轮的实现在这种情况下什么都不做，等于把语音键废掉了。
+     * 的实现在这种情况下什么都不做，等于把语音键废掉了。
      */
     private fun executeOrOemVoice(action: KeyActionResolver.Action, source: String) {
         if (action.isNone) {
@@ -342,7 +342,7 @@ class KeyActionExecutor(
      * 广播发不出去（没权限/系统没有接收方）时退回 [launchVoiceAssist]。
      */
     private fun launchOemVoice(source: String) {
-        // 第三百一十九轮：**不再带 receiverPermission 发送**。
+        // **不再带 receiverPermission 发送**。
         // 原来 `sendOrderedBroadcast(intent, PLUGIN_PERMISSION)` 的语义是「接收方必须持有
         // 这个权限」，而车机的语音接收方并不持有它 ⇒ 广播被直接过滤掉，实车上什么都没发生。
         // 现在按普通有序广播发，并在发之前查一次「到底有没有接收方」，没有就退回 Activity。

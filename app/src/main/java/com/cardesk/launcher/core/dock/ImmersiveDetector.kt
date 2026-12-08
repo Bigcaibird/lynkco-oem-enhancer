@@ -5,7 +5,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 第182轮：**任意 App 是否自己隐藏了导航栏**的运行时探测。
+ * **任意 App 是否自己隐藏了导航栏**的运行时探测。
  *
  * ## 为什么需要它
  *
@@ -23,7 +23,7 @@ import com.cardesk.launcher.core.log.Logx
  *
  * 三者任一出现 → 该 App 正在隐藏导航栏 → 全局 Dock 让位。
  *
- * ## 第193轮：全局沉浸策略会让这个探测**完全失效**
+ * ## 全局沉浸策略会让这个探测**完全失效**
  *
  * `mLastSystemUiFlags` 是**全局**的一个值，不是「焦点窗口」的私有值：
  * 只要 `policy_control` 里有**对所有包生效**的沉浸策略
@@ -66,7 +66,7 @@ object ImmersiveDetector {
     @Synchronized
     fun navBarHidden(context: Context, pkg: String?, nowMs: Long = System.currentTimeMillis()): Boolean? {
         if (pkg.isNullOrBlank()) return null
-        // 第193轮：全局沉浸策略在场时，这个全局标志位反映的是策略而不是 App —— 不信任它。
+        // 全局沉浸策略在场时，这个全局标志位反映的是策略而不是 App —— 不信任它。
         val policy = readPolicyControl(context)
         if (hasGlobalImmersivePolicy(policy)) {
             Logx.w(

@@ -3,7 +3,7 @@ package com.cardesk.launcher.core.media
 /**
  * 「播放 / 暂停」指令的**幂等决策**（纯逻辑，不依赖 Android，可直接 JVM 单测）。
  *
- * ## 为什么要有这个文件（第八十七轮）
+ * ## 为什么要有这个文件
  *
  * 参考 UNI `MediaAdapter.setPlaying(boolean)`：UNI 的播放键**不是**「切换」，
  * 而是「把播放态设成我想要的值」——
@@ -200,9 +200,9 @@ object TransportIntent {
     /**
      * 决定是否真的下发 —— [Decision] 之上的最后一层闸门。
      *
-     * ## 第八十八轮修正：`no-action` 不再静默吞掉用户操作
+     * ## 修正：`no-action` 不再静默吞掉用户操作
      *
-     * 第八十七轮这里写的是「只有 `already-satisfied` 能被 [force] 越过，`no-action`
+     * 这里写的是「只有 `already-satisfied` 能被 [force] 越过，`no-action`
      * 一律不下发」。真车上翻车了：车机音乐（`com.tencent.wecarflow`，爱趣听一类）的
      * `PlaybackState` 经常**不声明** `ACTION_PLAY`，甚至 `actions == 0`、flags 也没有，
      * 于是 `decide()` 给 `no-action` → 这里返回 false → **用户按了播放，一个字节都没发**
@@ -223,7 +223,7 @@ object TransportIntent {
         decision.send || decision.reason == REASON_NO_ACTION || force
 
     /**
-     * 一次「按播放 / 暂停键」解析出的目标态（第八十八轮）。
+     * 一次「按播放 / 暂停键」解析出的目标态。
      *
      * @param desiredPlaying 应该把播放态设成什么
      * @param force 是否越过 [REASON_ALREADY_SATISFIED]：界面与会话对「现在什么状态」意见不一致时必须为真
@@ -236,11 +236,11 @@ object TransportIntent {
     )
 
     /**
-     * 按播放 / 暂停键时，**以用户看得见的状态**为基准决定目标态（第八十八轮）。
+     * 按播放 / 暂停键时，**以用户看得见的状态**为基准决定目标态。
      *
      * ## 为什么不再以会话实测状态为基准（真车回归）
      *
-     * 第八十七轮把切换基准改成了「意图窗口 + 实测」，用户随即报「暂停后按播放还是恢复不了」。
+     * 把切换基准改成了「意图窗口 + 实测」，用户随即报「暂停后按播放还是恢复不了」。
      * 真车日志（`cardesk-logs-20261024-150545`，播放器 `com.tencent.wecarflow`）指向两个叠加问题：
      *
      * 1. **会话状态落后于界面**：我们暂停下发的是 `stop()`，界面（乐观 UI）立刻变暂停，
@@ -251,7 +251,7 @@ object TransportIntent {
      * 所以：**界面状态是唯一可信的「现在是什么状态」**（它就是用户刚看到并据此按下的那个状态），
      * 取反得到目标态；会话实测只用来判断「这次命令会不会被 `already-satisfied` 吞掉」。
      *
-     * 连点仲裁沿用第八十七轮的语义：距上次**真正下发**不到 [windowMs] 的第二次按键
+     * 连点仲裁沿用的语义：距上次**真正下发**不到 [windowMs] 的第二次按键
      * 判定为重复触摸，目标态沿用界面当前值（等于什么都不做）。
      *
      * @param displayedPlaying 界面上显示的播放态（`track.playing`）

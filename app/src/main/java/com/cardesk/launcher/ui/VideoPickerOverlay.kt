@@ -17,7 +17,7 @@ import com.cardesk.launcher.ui.anim.Motion
 import com.cardesk.launcher.ui.anim.MotionSpec
 
 /**
- * 第219轮：**应用内视频选择器**（不依赖系统选择器）。
+ * **应用内视频选择器**（不依赖系统选择器）。
  *
  * ## 为什么要有这个
  *

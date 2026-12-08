@@ -18,14 +18,14 @@ import com.cardesk.launcher.core.car3d.CarPose
 import com.cardesk.launcher.core.car3d.CarPoseResolver
 
 /**
- * 车况面板视图（第136轮新增）：**车模 + 每个门 / 盖的开闭高亮**。
+ * 车况面板视图：**车模 + 每个门 / 盖的开闭高亮**。
  *
  * ## 它是什么
  *
  * 桌面右侧那张「车况卡」里的内容（俯视车模 + 门/窗/盖状态）单独抽成一个 View，
  * 供「车门未关」弹窗复用 —— 这样弹窗里画出来的车和桌面卡片上的是**同一台车、同一套配色**。
  *
- * 车模本体委托给 [CarTopPainter]（第136轮从 `ScenePage` 提取的公共组件），
+ * 车模本体委托给 [CarTopPainter]（从 `ScenePage` 提取的公共组件），
  * 面板叠加层的画法与车况卡**逐字一致**（同一套几何 + 同一套摆门角度）。
  *
  * ## 三种状态的画法（与车况卡一致）
@@ -81,10 +81,10 @@ class CarTopStatusView(context: Context) : View(context) {
         val geo = CarTopGeometryFactory.of(carModel)
         val frame = CarTopPainter.frame(w / 2f, h / 2f, w, h)
 
-        // 第163轮：先试写实烘焙车模；画得出来就整张图接管（含门/窗/尾门状态），
+        // 先试写实烘焙车模；画得出来就整张图接管（含门/窗/尾门状态），
         // 不再叠加 2D 面板层。画不出来（资产缺失 / 开关关闭）走原来的自绘路径。
         val dir = CarModels.assetDir(carModel)
-        // 第179轮：纯俯视资产（只声明 cardtop）的车型，这里也用 cardtop；
+        // 纯俯视资产（只声明 cardtop）的车型，这里也用 cardtop；
         // 三视角齐全的老资产仍按调用方给的 view。
         val effView = if (Car3dAssets.topDownOnly(context, dir)) Car3dAssets.VIEW_CARDTOP else view
         if (dir != null) {
@@ -99,7 +99,7 @@ class CarTopStatusView(context: Context) : View(context) {
             // 俯视：沿用 120×240 设计外框（与 2D 车模/命中区完全对齐）；
             // 其它视角（dialog/hero/cardtop）：按**资产自己的比例**等比居中。
             //
-            // 第189轮修「车模变形」：原来这里给的是**整个槽位**（弹窗是 712×404 的横槽）
+            // 修「车模变形」：原来这里给的是**整个槽位**（弹窗是 712×404 的横槽）
             // ＋ `fit = true`。但 `fit = true` 救不了 —— 位图在解码时
             // （`Car3dAssets.decodeScaled`）就已经被缩放成了槽位尺寸，
             // 等比那一步是在一张**已经拉变形**的图上做的，等于没做：
@@ -187,7 +187,7 @@ class CarTopStatusView(context: Context) : View(context) {
         // 槽位比例：先看请求视角，再按回退链（dialog → hero → top）找，
         // 都找不到才用 3/4 大图的默认比例 —— 否则新视角（dialog）在 model.json
         // 声明之前会被错误比例压扁/拉长。
-        // 第179轮：按**有效视角**的比例算 —— top-only 新资产会落到 cardtop，
+        // 按**有效视角**的比例算 —— top-only 新资产会落到 cardtop，
         // 否则弹窗里 356×264 的俯视图会被 3/4 的默认比例压扁。
         val effective = runCatching {
             Car3dAssets.usedView(context, dir, view)
@@ -202,7 +202,7 @@ class CarTopStatusView(context: Context) : View(context) {
     }
 
     /**
-     * 按**资产自己的宽高比**在视图区域里等比居中（第189轮）。
+     * 按**资产自己的宽高比**在视图区域里等比居中。
      *
      * ## 为什么必须有这一步
      *

@@ -88,7 +88,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
          * 页面编号。
          *
          * 是三页（：0=场景页、1=导航页、2=音乐页）。
-         * **第三十二轮按用户要求去掉第三页（播放器页）**：
+         * **按用户要求去掉第三页（播放器页）**：
          * 播放器搬到了**第二页组合卡的右半屏**（见 `NavPage.buildCombinedCard`），
          * 所以桌面现在只剩两页。
          *
@@ -97,7 +97,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         const val PAGE_SCENE = 0
         const val PAGE_NAV = 1
 
-        /** 页面总数（第三十二轮：3 → 2）。 */
+        /** 页面总数（3 → 2）。 */
         const val PAGE_COUNT = 2
 
         /**
@@ -114,7 +114,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         const val BODY_REFRESH_MIN_INTERVAL_MS = 400L
 
         /**
-         * 诊断心跳间隔（毫秒，第三百零三轮实车闪屏诊断）。
+         * 诊断心跳间隔（毫秒，实车闪屏诊断）。
          *
          * 30 秒一条 INFO「诊断心跳」（见 [maybeDiagHeartbeat]），
          * 把 refresh/状态栏重绘/玻璃重发布计数和日夜六源一次带出。
@@ -125,7 +125,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         const val DRIVE_MODE_CLOSE_DELAY_MS = 700L
 
         /**
-         * 视频壁纸亮度的采样间隔（毫秒，第222轮）。
+         * 视频壁纸亮度的采样间隔（毫秒，）。
          *
          * 一次 1920×1080 的 `PixelCopy` 不便宜，而视频一直在动 ——
          * 3 秒采一次，浮层墨色的切换肉眼跟得上，也不白烧 CPU。
@@ -135,14 +135,14 @@ class LauncherView(context: Context) : FrameLayout(context) {
         /** 右缘竖滑命中区宽度。 */
         private const val EDGE_WIDTH = 120f
 
-        /** Dock 距屏幕底的设计像素（设计板 s01：底边 1072 → 距底 8）。 */
+        /** Dock 距屏幕底的设计像素。 */
         private const val DOCK_BOTTOM_MARGIN = 0
 
         /** 原厂设置包（画板 05「快捷入口 · 原厂设置」）。 */
         private const val NATIVE_SETTINGS_PACKAGE = "com.ecarx.settings"
 
         /**
-         * 全局 Dock 的**顶边**（设计坐标 px）= 968（1080 − 112，第192轮）。
+         * 全局 Dock 的**顶边**（设计坐标 px）= 968（1080 − 112，）。
          *
          * = 屏幕底 1080 − Dock 高 112。
          *
@@ -152,7 +152,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
          * 单测要拿它跟画中画卡的底边做比较 ——
          * 提出来才能让测试和代码**同源**，不会各写一个数字然后悄悄漂移。
          *
-         * 第192轮：976 → 968 —— Dock 总高从 104 改成 112
+         * 976 → 968 —— Dock 总高从 104 改成 112
          * （和系统导航预留带一样高），顶边相应上移 8px。
          */
         const val DOCK_TOP_Y = 968
@@ -167,12 +167,12 @@ class LauncherView(context: Context) : FrameLayout(context) {
          * **三指横滑**换页的位移阈值（设计坐标 px）。
          *
          * `m1183df(160f)`
-         * 只是方向从「竖滑」改成「横滑」（第三十二轮用户要求）。
+         * 只是方向从「竖滑」改成「横滑」（用户要求）。
          */
         private const val THREE_FINGER_PX = PageGesture.THREE_FINGER_PX
 
         /**
-         * **单指横滑**换页的位移阈值（设计坐标 px，第三十七轮用户要求）。
+         * **单指横滑**换页的位移阈值（设计坐标 px，）。
          *
          * 与三指横滑同一个数量级（`m1183df(160f)`）
          * 这样「轻轻一划」不会误触发，「明确往一边划」才会翻页。
@@ -210,7 +210,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private val background = BackgroundView(context)
 
     /**
-     * 当前壁纸在浮层区的平均颜色（第222轮）。
+     * 当前壁纸在浮层区的平均颜色。
      *
      * - 顶部：状态栏右侧的裸元素 + 右上天气块；
      * - 中部：中心歌词。
@@ -223,9 +223,9 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /**
      * **视频壁纸**的播放层（第207/208/214/225轮）。
      *
-     * ## 第225轮：默认后端改回 `TextureView`（第213轮的「不通」结论是错的）
+     * ## 默认后端改回 `TextureView`（的「不通」结论是错的）
      *
-     * 第213轮观察到「解码 53.4 帧/s、日志有第一帧、画面一个像素都没上屏」，
+     * 观察到「解码 53.4 帧/s、日志有第一帧、画面一个像素都没上屏」，
      * 当时归因为「`TextureView` 合成路径不通」。**真实原因是这里自己挖的坑**：
      * 为了诊断，代码给 `TextureView` 自己的 `SurfaceTexture` 装了
      * `setOnFrameAvailableListener` —— 那会把 `TextureView` **内部**的帧到达监听
@@ -233,7 +233,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * 「`SurfaceFlinger` 里没有 TextureView 层」是正常现象：
      * `TextureView` 画进窗口 buffer，本来就不该有独立层。
      *
-     * 第225轮去掉那个监听（诊断改用 `onSurfaceTextureUpdated`），
+     * 去掉那个监听（诊断改用 `onSurfaceTextureUpdated`），
      * 实测**画面正常上屏**，并把默认后端翻回 `TextureView`：窗口可以保持**不透明**，
      * 画中画的承载层重新按圆角裁（见 `PipSurface` 的圆角问题）。
      *
@@ -263,29 +263,29 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * 2. **窗口 format 变化会重建 Surface** —— 半透明切换会让 `surfaceDestroyed` 到来，
      *    这时播放器必须放掉，等新 surface 再起播（见 [videoHolderCallback]）。
      *
-     * 第225轮：这条路**半透明窗口**的副作用曾被证实 —— 窗口一旦 `TRANSLUCENT`，
+     * 这条路**半透明窗口**的副作用曾被证实 —— 窗口一旦 `TRANSLUCENT`，
      * 画中画承载层的四角会变直角、切页后还残留黑块。
      *
-     * 第226轮把这两条都解掉了（窗口透明时画中画改走「自建虚拟屏 + `TextureView` 镜像」，
+     * 把这两条都解掉了（窗口透明时画中画改走「自建虚拟屏 + `TextureView` 镜像」，
      * 承载画面回到窗口自己的缓冲里画 ⇒ 圆角、随页隐藏、裁剪全按 View 规则成立），
-     * 第227轮因此把默认后端**改回** `SurfaceView`（HWC 直通、省电、不掉帧）。
+     * 因此把默认后端**改回** `SurfaceView`（HWC 直通、省电、不掉帧）。
      */
     private val videoSurfaceView = android.view.SurfaceView(context)
 
-    /** 第208轮的老路径：`TextureView`（保留备选，见 [videoBackend]）。 */
+    /** 的老路径：`TextureView`（保留备选，见 [videoBackend]）。 */
     private val videoTextureView = android.view.TextureView(context)
 
     /**
-     * 第214轮：视频壁纸的**合成后端**。
+     * 视频壁纸的**合成后端**。
      *
-     * 第227轮：默认值改回 `SurfaceView`（见 [core.Prefs.videoWallpaperBackend]），
+     * 默认值改回 `SurfaceView`（见 [core.Prefs.videoWallpaperBackend]），
      * 这里**只在启动时读一次** —— 后端是「装一次就不动」的设置，
      * 要换得改 `shared_prefs` 再重启桌面。
      */
     private val videoBackend: Int = prefs.videoWallpaperBackend
 
     /**
-     * 第214轮：`SurfaceView` 的 Surface 是不是已经就绪。
+     * `SurfaceView` 的 Surface 是不是已经就绪。
      *
      * 必须在 [init] 之前声明 —— init 块里要用它。
      */
@@ -302,12 +302,12 @@ class LauncherView(context: Context) : FrameLayout(context) {
         }
 
     init {
-        // 第214轮：`SurfaceView` 的 Surface 生命周期。
+        // `SurfaceView` 的 Surface 生命周期。
         //
         // ⚠️ `surfaceDestroyed` 一定要把播放器放掉：切半透明窗口会让窗口
         // 重建、Surface 跟着重建，旧播放器还攥着已经失效的 surface。
         //
-        // 第227轮：**两条路的回调都装上**（不再按当前后端二选一）——
+        // **两条路的回调都装上**（不再按当前后端二选一）——
         // 设置页可以运行时切后端，切过去时那一路的回调必须已经在位。
         // 没被选中的那一路不会 attach（它不在视图树里），
         // 它的回调自然也不会触发（`TextureView` 没 attach 就没有 SurfaceTexture；
@@ -332,7 +332,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
                 override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
                     videoSurfaceReady = false
                     videoStarted = false
-                    // 第227轮：**记下当前播放位置**，重建后接着播。
+                    // **记下当前播放位置**，重建后接着播。
                     //
                     // 为什么 surface 会被换掉：
                     // 画中画那条「自建虚拟屏」路线建虚拟屏时，系统会给那块虚拟屏
@@ -364,18 +364,18 @@ class LauncherView(context: Context) : FrameLayout(context) {
                 width: Int,
                 height: Int,
             ) {
-                // 第208轮：**只记下来，不在这里起播**。
+                // **只记下来，不在这里起播**。
                 // `onSurfaceTextureAvailable` 是在 attach 阶段就回调的，
                 // 那时 View 还没 layout、SurfaceTexture 的 buffer 尺寸还是 0×0 ——
                 // 解码器配不出输出 buffer，`prepareAsync()` 必然失败
                 // （`IOException: Prepare Async failed.: status=0x80000000`）。
                 // 真正的起播条件是「SurfaceTexture 有了 **且** View 拿到真实尺寸」。
                 videoSurfaceTexture = surface
-                // 第225轮：**不要**给 TextureView 自己的 SurfaceTexture 装
+                // **不要**给 TextureView 自己的 SurfaceTexture 装
                 // `setOnFrameAvailableListener` —— 那会把 `TextureView` **内部**
                 // 的帧到达监听覆盖掉（它正是靠那个回调去 `updateTexImage()`），
                 // 结果就是「解码器一直在出帧、日志也打了『收到第一帧』，
-                // 但屏幕上永远是黑的」。第213轮把这条路判成「TextureView 合成不通」，
+                // 但屏幕上永远是黑的」。把这条路判成「TextureView 合成不通」，
                 // 真正原因是这里（SurfaceFlinger 里没有 TextureView 层是正常的：
                 // TextureView 画进窗口 buffer，本来就不该有独立层）。
                 // 现在改用 [onSurfaceTextureUpdated] 做「帧真的画上去了」的诊断。
@@ -391,7 +391,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             override fun onSurfaceTextureDestroyed(surface: android.graphics.SurfaceTexture): Boolean = true
 
             override fun onSurfaceTextureUpdated(surface: android.graphics.SurfaceTexture) {
-                // 第225轮：`onSurfaceTextureUpdated` 是「这一帧真的被
+                // `onSurfaceTextureUpdated` 是「这一帧真的被
                 // `TextureView.updateTexImage()` 取走并画进窗口」的信号 ——
                 // 比「解码器出帧」更能证明画面到底上没上屏。
                 if (!videoFrameSeen) {
@@ -408,14 +408,14 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /** 视频壁纸播放器（null = 没在播）。 */
     private var videoPlayer: android.media.MediaPlayer? = null
 
-    /** 第208轮：视频壁纸层是不是已经挂进窗口了。 */
+    /** 视频壁纸层是不是已经挂进窗口了。 */
     private var videoLayerAttached = false
 
-    /** 第208轮：视频层拿到的 `SurfaceTexture`（attach 之后才会有）。 */
+    /** 视频层拿到的 `SurfaceTexture`（attach 之后才会有）。 */
     private var videoSurfaceTexture: android.graphics.SurfaceTexture? = null
 
     /**
-     * 第208轮：**必须持有** `Surface` 对象的引用。
+     * **必须持有** `Surface` 对象的引用。
      *
      * `Surface(surfaceTexture)` 如果只是当临时值用（`mp.setSurface(Surface(st))`），
      * 它会被 GC 掉 → 析构函数里 `IGraphicBufferProducer::disconnect()`
@@ -428,17 +428,17 @@ class LauncherView(context: Context) : FrameLayout(context) {
      */
     private var videoSurface: android.view.Surface? = null
 
-    /** 第208轮：视频层布局就绪（拿到真实宽高）了吗。 */
+    /** 视频层布局就绪（拿到真实宽高）了吗。 */
     private var videoLayoutReady = false
 
-    /** 第208轮：视频层已经起播了吗（避免重复 prepare）。 */
+    /** 视频层已经起播了吗（避免重复 prepare）。 */
     private var videoStarted = false
 
-    /** 第208轮：有没有收到过视频帧（诊断用：区分「没解码」与「帧没进 TextureView」）。 */
+    /** 有没有收到过视频帧（诊断用：区分「没解码」与「帧没进 TextureView」）。 */
     private var videoFrameSeen = false
 
     /**
-     * 第208轮：**视频壁纸的 SurfaceTexture 还没就绪时，先把起播请求记下来**。
+     * **视频壁纸的 SurfaceTexture 还没就绪时，先把起播请求记下来**。
      *
      * `TextureView.surfaceTexture` 只有在 View attach 且完成布局之后才非 null；
      * 冷启动恢复视频壁纸时（`build()` 里 `post { startVideoWallpaper() }`）
@@ -451,12 +451,12 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private var pendingVideoWallpaperStart = false
 
     /**
-     * **静态壁纸轮播**的检查句柄（第207轮）。
+     * **静态壁纸轮播**的检查句柄。
      *
      * 每秒查一次「够不够时间切了」（见 [com.cardesk.launcher.core.WallpaperCarousel]）——
      * 用 1 秒的心跳而不是按间隔起定时器，改间隔时不用重建定时器。
      *
-     * ## 第211轮：必须挂在**类里的 [handler]** 上
+     * ## 必须挂在**类里的 [handler]** 上
      *
      * 原来这里每次 `run()` 都 `new` 一个 `Handler(Looper.getMainLooper())`，
      * 带来两个问题：
@@ -481,7 +481,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 第211轮：轮播心跳**执行过多少次**（只给单测看）。
+     * 轮播心跳**执行过多少次**（只给单测看）。
      *
      * 用它来盯两件事：
      * 1. `build()` 重跑（换肤 / 改底栏形态）之后，心跳**不能叠加**；
@@ -510,7 +510,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private var lastStatusBarDisabled: Boolean? = null
 
     /**
-     * 叠在「Dock 快捷应用配置面板」之上的**应用选择器**（第五十四轮）。
+     * 叠在「Dock 快捷应用配置面板」之上的**应用选择器**。
      *
      * 它不走 `showOverlayDialog`（那个会摘掉上一个弹窗），所以单独记一份：
      * 返回键要优先收它，不能把配置面板先关掉、把选择器留在屏幕上。
@@ -536,7 +536,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private var dockReorderOverlay: FrameLayout? = null
 
     /**
-     * 上一次写 policy 时的状态签名（全局 Dock 开关 + RRO 是否生效），第八十七轮。
+     * 上一次写 policy 时的状态签名（全局 Dock 开关 + RRO 是否生效），。
      *
      * `policy_control` 是写系统设置：resume 一次写一次会拖慢首页恢复，
      * 而且真车上每次写都可能触发系统 UI 重排。只在签名变化时重写。
@@ -544,7 +544,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private var lastPolicySignature: String? = null
 
     /**
-     * 策略写系统的**序号**（第191轮）。
+     * 策略写系统的**序号**。
      *
      * `applyOemPolicy()` 现在跑在后台线程（写 `policy_control` / overscan
      * 是跨进程调用，卡在首帧前面太贵）。
@@ -577,7 +577,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private val closingOverlays = mutableSetOf<View>()
 
     /**
-     * 启动分段打点（第191轮）。
+     * 启动分段打点。
      *
      * `build()` / `startServices()` 里的每一步都是「主线程同步做」，
      * 哪一步慢只能靠打点才看得出来 ——
@@ -590,14 +590,14 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private fun mark(label: String) = com.cardesk.launcher.core.StartupTrace.mark(label)
 
     /**
-     * 「有车门未关」弹窗（第136轮）。
+     * 「有车门未关」弹窗。
      *
      * 单独记一份，而不是靠 `overlayDialog` 的类型判断 ——
      * 因为这个弹窗会被**自动**关闭（门全关上时），而别的弹窗只会被用户关掉。
      */
     private var doorAlertDialog: com.cardesk.launcher.ui.dialogs.DoorAlertDialog? = null
 
-    /** 「车辆状态」面板（第166轮 C 版车况卡点开）。 */
+    /** 「车辆状态」面板（C 版车况卡点开）。 */
     private var vehicleStatusDialog: com.cardesk.launcher.ui.dialogs.VehicleStatusDialog? = null
 
     /** 车辆页（画板 05 / n04）；null = 没打开。 */
@@ -607,7 +607,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private var lastVehicleInfo: com.cardesk.launcher.vehicle.VehicleInfo? = null
 
     /**
-     * 用户**手动**关掉过车门告警（第136轮）。
+     * 用户**手动**关掉过车门告警。
      *
      * 手动关掉 = 「我现在知道了，别再弹」。
      * 这个标记一直有效到**所有部件都关上**为止 ——
@@ -626,7 +626,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private lateinit var navPage: NavPage
     private lateinit var drawerPage: DrawerPage
 
-    /** 最近任务页（第九十五轮 C3）；null = 没打开。 */
+    /** 最近任务页（C3）；null = 没打开。 */
     private var recentTasksPage: RecentTasksPage? = null
 
     private var climate: ClimatePage? = null
@@ -650,11 +650,11 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /** 导航引导数据源。 */
     private var navGuideSource: com.cardesk.launcher.core.nav.AmapDesktopGuide? = null
 
-    /** 车机 Input 通道的 Home 键接管（第三百一十七轮）；null = 未启动。 */
+    /** 车机 Input 通道的 Home 键接管；null = 未启动。 */
     private var homeKeyInterceptor: com.cardesk.launcher.vehicle.HomeKeyInterceptor? = null
 
     /**
-     * 状态栏连接状态采样器（第138轮）。
+     * 状态栏连接状态采样器。
      *
      * 读真机的 WiFi / 热点 / 蓝牙 / 车机 4G 状态，
      * 按 [com.cardesk.launcher.core.SystemStatusPolicy] 算成图标槽喂给状态栏。
@@ -690,10 +690,10 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private var edgeIntercepted = false
     private var edgeDownY = 0f
 
-    // 三指横滑换页（第三十二轮：由「三指竖滑」改成「三指横滑」）
+    // 三指横滑换页（由「三指竖滑」改成「三指横滑」）
     private var threeFinger = false
 
-    // 单指横滑换页（第三十七轮：主手势）
+    // 单指横滑换页（主手势）
     private var singleTracking = false
     private var singleIntercepted = false
     private var singleDownX = 0f
@@ -707,7 +707,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /** 最后一次 MOVE 时的三指中位点 X（设计坐标）——位移的终点。 */
     private var threeFingerMid = 0f
 
-    // 双指横滑换页（第206轮：单指改成双指 —— 单指要留给画中画拖地图）
+    // 双指横滑换页（单指改成双指 —— 单指要留给画中画拖地图）
     private var twoFinger = false
     /** 双指按下时的中位点 X（设计坐标）——位移起点。 */
     private var twoFingerX = 0f
@@ -718,7 +718,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /**
      * 最新一次 MOVE 的两指中位点 Y（设计坐标）。
      *
-     * 第207轮补：抬手那一刻（`ACTION_UP`）只剩**一根**手指，
+     * 补：抬手那一刻（`ACTION_UP`）只剩**一根**手指，
      * 这时再算中位点就只剩单指的 Y，与按下时的中位点 Y 不同源 →
      * `dy` 虚高 → 本该判成横滑的手势被卡掉。
      * 所以纵向位移的终点必须在 **MOVE（两指都在）** 时就记下来。
@@ -754,15 +754,15 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /**
      * 「重活」是否已经启动（天气 / 定时刷新 / 导航引导，见 [startServices]）。
      *
-     * 第九十三轮冷启动修复：这些以前都在构造函数里同步做，把首帧堵住了；
+     * 冷启动修复：这些以前都在构造函数里同步做，把首帧堵住了；
      * 现在由 `MainActivity` 在桌面**画出第一帧之后**再调 [startServices]。
      */
     private var servicesStarted = false
 
     /**
-     * 画中画承载（**= 唤起高德**）的闸门（第116轮）。
+     * 画中画承载（**= 唤起高德**）的闸门。
      *
-     * 第112轮：桌面启动时**不**承载画中画。
+     * 桌面启动时**不**承载画中画。
      *
      * 承载 = `ActivityEmbed.embed` → `startActivity` —— 那就是**真的把高德这个
      * Activity 启动起来**。以前它在 `build()` 里就做了（桌面还在搭骨架），
@@ -770,7 +770,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      *
      * 现在推迟到桌面**完全启动之后**（[startDeferredAmapActions]）。
      *
-     * 第116轮：那条链**静默断过一次** ——
+     * 那条链**静默断过一次** ——
      * `MainActivity` 淡出启动页时在**已脱离窗口**的视图上 `post`，
      * Runnable 永远不会执行 → `onDesktopReady()` 永不执行 → 承载永不开始 →
      * 用户看到「导航页画中画不显示应用」（只有占位图），而且**没有任何报错**。
@@ -781,7 +781,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private val pipHostingGate = com.cardesk.launcher.core.DesktopReadyGate()
 
     /**
-     * 「桌面完全启动后的跨进程动作」是否已经做过（第112轮）。
+     * 「桌面完全启动后的跨进程动作」是否已经做过。
      *
      * 幂等：重复调用直接返回。
      */
@@ -791,7 +791,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private var lastBodyRefreshAt = 0L
 
     // ------------------------------------------------------------------
-    // 实车闪屏诊断（第三百零三轮）：30 秒一条心跳，全部候选根因一屏可读
+    // 实车闪屏诊断：30 秒一条心跳，全部候选根因一屏可读
     // ------------------------------------------------------------------
 
     /** refresh() 被执行的累计次数（诊断心跳用）。 */
@@ -812,7 +812,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * | `refresh` | refresh 累计次数（涨速应 ≈ 每秒 1 次） |
      * | `statusInvalidate` | 状态栏重绘次数（正常 ≈ refresh 同速；明显更快 = 状态栏在抖） |
      * | `glassPublish` | 玻璃底重发布次数（正常几乎不涨；高频涨 = 卡片玻璃在闪） |
-     * | `glassBlur` / `glassDrop` | 后台模糊完成 / 被新请求作废的次数（第三百零四轮；`drop` 涨得快 = 壁纸/日夜在抖） |
+     * | `glassBlur` / `glassDrop` | 后台模糊完成 / 被新请求作废的次数（；`drop` 涨得快 = 壁纸/日夜在抖） |
      * | `rs` | 玻璃模糊是否用上了 RenderScript 真高斯（false = 老 ROM 回退盒式） |
      * | `night` / `amap` / `sensor` / `car` / `system` / `minute` | 日夜六源快照（两次心跳间 `night` 翻转 = 整桌重建实锤） |
      * | `page` / `videoPass` | 当前页 / 视频壁纸让路态（排除路线切换类闪） |
@@ -932,7 +932,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     // ------------------------------------------------------------------
-    // 媒体源图标（第125轮）的字段（第126轮：**必须声明在 init{} 之前**）
+    // 媒体源图标的字段（**必须声明在 init{} 之前**）
     //
     // ## 为什么位置这么重要
     //
@@ -961,11 +961,11 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private val vehicleObserver: (com.cardesk.launcher.vehicle.HvacState) -> Unit = { refresh() }
 
     init {
-        // 第208轮：视频壁纸的 Surface 就绪回调 ——
+        // 视频壁纸的 Surface 就绪回调 ——
         // 冷启动恢复视频壁纸时 SurfaceTexture 可能还没建好，先挂起，等回调再起播。
-        // 第五十八轮：卡片圆角是**全局可变 token**，启动时先按偏好摆好。
+        // 卡片圆角是**全局可变 token**，启动时先按偏好摆好。
         com.cardesk.launcher.core.CardStyle.applyRadius(prefs.cardRadius)
-        // 第163轮：写实车模（car3d）开关也按偏好摆好 —— 进程内副本，绘制时只读一个 boolean。
+        // 写实车模（car3d）开关也按偏好摆好 —— 进程内副本，绘制时只读一个 boolean。
         com.cardesk.launcher.core.car3d.Car3dSettings.load(context, prefs)
         applyDesktopBackground(pal.bgTop)
         // Android 9 / MSM8996 首个 SurfaceView 预热锚点：
@@ -989,7 +989,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             addView(anchor, LayoutParams(1, 1))
         }
         addView(background, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        // 第208轮：视频壁纸层**不常驻** —— 播的时候才挂进来（见 [attachVideoWallpaperLayer]）。
+        // 视频壁纸层**不常驻** —— 播的时候才挂进来（见 [attachVideoWallpaperLayer]）。
         //
         // 踩过的坑（都试过，别再犯）：
         // ① 常驻 + `visibility = GONE` → TextureView 的 SurfaceTexture 被销毁，
@@ -1005,7 +1005,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         addView(content, content.layoutParams)
 
         VehicleController.init(context.applicationContext, prefs)
-        // 第135轮：桌面启动时也补一次「开机自动切换驾驶模式」。
+        // 桌面启动时也补一次「开机自动切换驾驶模式」。
         //
         // 为什么不能只靠开机广播：有些车机不把 `BOOT_COMPLETED` 广播给我们
         // （真车诊断包 4231 里一条「收到开机广播」都没有）。
@@ -1061,7 +1061,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         page = prefs.lastPage.coerceIn(PAGE_SCENE, PAGE_NAV)
         build()
 
-        // 第九十三轮冷启动修复：**天气 / 定时刷新 / 导航引导这些「重活」不在构造函数里做**。
+        // 冷启动修复：**天气 / 定时刷新 / 导航引导这些「重活」不在构造函数里做**。
         //
         // 以前它们都塞在 init 里同步跑：WeatherDesk.start() 要联网+定位、
         // handler.post(ticker) 立刻开始每秒一次的车控/媒体刷新、
@@ -1076,7 +1076,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 启动桌面「重活」（第九十三轮冷启动修复）。
+     * 启动桌面「重活」（冷启动修复）。
      *
      * ## 为什么拆出来
      *
@@ -1182,7 +1182,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         }.onFailure { Logx.w(LogTags.CAR3D, "启动车模资源包自动补齐失败", it) }
         mark("svc:carmodel")
 
-        // 第三百一十五轮：方控广播动态注册。
+        // 方控广播动态注册。
         //
         // 车机把方向盘按键做成**隐式广播**，API 28 起隐式广播不再投递给后台应用的
         // 清单接收器（系统直接打 `Background execution not allowed`）。桌面在导航/
@@ -1191,7 +1191,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             .onFailure { Logx.w(LogTags.KEYS, "方控广播动态注册失败", it) }
         mark("svc:oemkey")
 
-        // 第三百一十七轮：Home 键双击 → 本项目最近任务。
+        // Home 键双击 → 本项目最近任务。
         //
         // 两条入口共用 HomeKeyRuntime 的手势机：
         //   1) 车机 Input 通道拦截（HomeKeyInterceptor，能看到并吃掉框架之前的按键）；
@@ -1254,7 +1254,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
                         //
                         // 真正的信号状态放在 `AmapDesktopGuide` 里（那里判有效期、减读秒），
                         // 这里不另存一份，免得两处状态打架。
-                        // 第九十九轮：巡航态没有 navGuideRaw，但巡航卡也要跟着红绿灯帧刷新。
+                        // 巡航态没有 navGuideRaw，但巡航卡也要跟着红绿灯帧刷新。
                         applyNavGuide()
                     }
 
@@ -1277,7 +1277,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
                     override fun onDayNight(nightUi: Boolean) {
                         // 高德把自己切成了白天/黑夜 → 桌面立刻跟上（别等 1 秒的定时刷新）。
                         // 同时把信号写进共享的 [NightResolver] ——
-                        // 仪表歌词投射服务也用它，两边不会一个日一个夜（第一百三十七轮）。
+                        // 仪表歌词投射服务也用它，两边不会一个日一个夜。
                         if (amapDayNightSignal == nightUi) return
                         amapDayNightSignal = nightUi
                         com.cardesk.launcher.core.NightResolver.onAmapDayNight(nightUi)
@@ -1292,7 +1292,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         }.onFailure { Logx.w(LogTags.NAV_UI, "启动导航引导数据源失败", it) }
         mark("svc:navGuide")
 
-        // 「向高德索要区域信息」**挪到 [startDeferredAmapActions]**（第112轮）——
+        // 「向高德索要区域信息」**挪到 [startDeferredAmapActions]**——
         // 那个广播带 `FLAG_INCLUDE_STOPPED_PACKAGES`，注释里写得很清楚：
         // 「才能把高德顺带拉起来」—— 所以它是「唤起高德」的一条路径，
         // 不能在桌面还没启动完的时候就发。
@@ -1305,7 +1305,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         }
         com.cardesk.launcher.core.StartupTrace.mark("servicesDone")
 
-        // 第九十八轮：桌面起来后检测一次在线更新。
+        // 桌面起来后检测一次在线更新。
         // 失败静默；查到新版弹「立即更新 / 稍后」的询问框（同一版本点过稍后不再问）。
         handler.removeCallbacks(updateCheckRunnable)
         handler.postDelayed(
@@ -1315,7 +1315,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 桌面**完全启动之后**才做的跨进程动作（第112轮）。
+     * 桌面**完全启动之后**才做的跨进程动作。
      *
      * ## 背景：桌面启动时为什么要唤起高德
      *
@@ -1369,10 +1369,10 @@ class LauncherView(context: Context) : FrameLayout(context) {
         }.onFailure { Logx.w(LogTags.WEATHER, "向高德索要区域信息失败", it) }
     }
 
-    // ------------------------------------------------------------------ 画中画承载的闸门（第116轮）
+    // 画中画承载的闸门
 
     /**
-     * 桌面首帧画出来了（第116轮）。
+     * 桌面首帧画出来了。
      *
      * 由 `MainActivity.onLauncherFirstFrame()` 调用。
      *
@@ -1380,7 +1380,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      *
      * 画中画承载的触发链是
      * `MainActivity.onDesktopReady()` → [startDeferredAmapActions]。
-     * 第112轮到第115轮之间，这条链**静默断过一次**：
+     * 到之间，这条链**静默断过一次**：
      * 启动页淡出时在**已脱离窗口**的视图上 `post`，
      * 那个 Runnable 永远不会执行 → 承载永远不开始 →
      * 用户看到「导航页画中画不显示应用」，而且没有任何报错。
@@ -1397,7 +1397,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             pipHostingWatchdog,
             com.cardesk.launcher.core.DesktopReadyGate.DEFAULT_WATCHDOG_MS,
         )
-        // 第191轮：首帧之后的**空闲补建**。
+        // 首帧之后的**空闲补建**。
         //
         // 抽屉页这种「启动时不需要、但很快就会用到」的重 View 在这里补上，
         // 用户点「应用」键时就不会有延迟。
@@ -1419,7 +1419,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * 兜底看门狗：`desktopReady` 迟迟不来时，自己开始承载。
      *
      * 正常情况下它什么也不做（承载早就开始了，闸门的幂等锁会挡住）。
-     * 只有「就绪链断了」时它才真正接管 —— 这正是第116轮要防的静默失效。
+     * 只有「就绪链断了」时它才真正接管 —— 这正是要防的静默失效。
      */
     private val pipHostingWatchdog = Runnable {
         val reason = "兜底看门狗（桌面就绪未到达）"
@@ -1455,12 +1455,12 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /**
      * 画中画承载是否已经开始（诊断 / 单测用）。
      *
-     * 第116轮新增：以前这个状态是私有的布尔，
+     * 以前这个状态是私有的布尔，
      * 外面既看不到、也测不了 —— 「画中画不显示」这种问题在车上只能靠日志猜。
      */
     fun isPipHostingStarted(): Boolean = pipHostingGate.isStarted()
 
-    // ------------------------------------------------------------------ 启动更新检测（第九十八轮）
+    // 启动更新检测
 
     private val updateCheckRunnable = Runnable { checkUpdateOnStartup() }
 
@@ -1503,7 +1503,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * —— 与 `paintGuideLanes(guide.lanes.isNotEmpty() ? guide.lanes: lastGuideLanes)` 一致。
      */
     private fun applyNavGuide() {
-        // 第 100 轮：先看 AmapDesktopGuide 当前的导航/巡航判定。
+        // 先看 AmapDesktopGuide 当前的导航/巡航判定。
         // 导航卡只在「确实有导航帧」时显示；否则一律走巡航卡，
         // 避免导航结束后 navGuideRaw 还留着旧数据、把手动巡航时该显示的巡航卡挡住。
         val navigating = navGuideSource?.isNavigating() == true
@@ -1527,7 +1527,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             )
             return
         }
-        // 第九十九轮：没有导航时，如果高德在巡航（收到了巡航红绿灯帧），
+        // 没有导航时，如果高德在巡航（收到了巡航红绿灯帧），
         // 首页也显示一张「巡航卡」：当前道路 + 车道线 + 多方向红绿灯。
         val cruise = navGuideSource?.cruise()
         scenePage.setGuide(
@@ -1552,7 +1552,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         background.palette = pal
         background.defaultDayNight = prefs.wallpaperDefaultDayNight
         background.wallpaper = prefs.wallpaper
-        // 自定义壁纸（第 105 轮，支持日夜双槽）：有照片且选中时按当前日夜优先显示；位图异步解，先出底色。
+        // 自定义壁纸（支持日夜双槽）：有照片且选中时按当前日夜优先显示；位图异步解，先出底色。
         background.custom = prefs.wallpaperCustom &&
             com.cardesk.launcher.core.CustomWallpaper.has(context)
         background.customUsesNightAsset = background.custom &&
@@ -1560,7 +1560,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         background.customBitmap =
             if (background.custom) com.cardesk.launcher.core.CustomWallpaper.cachedForMode(context, pal.night) else null
         if (background.custom) ensureCustomWallpaperLoaded()
-        // 第207轮：**视频壁纸**（导入的视频）。
+        // **视频壁纸**（导入的视频）。
         //
         // 视频壁纸要等 TextureView 的 SurfaceTexture 准备好才能播，
         // 所以这里只是把状态摆好，真正的播放交给 [startVideoWallpaper]。
@@ -1568,9 +1568,9 @@ class LauncherView(context: Context) : FrameLayout(context) {
             // TextureView 的 Surface 要等布局完才有 → 延后一拍再起播。
             post { startVideoWallpaper() }
         }
-        // 轮播心跳（第207轮）：每秒查一次「够不够时间切」。
+        // 轮播心跳：每秒查一次「够不够时间切」。
         //
-        // 第211轮：**post 前先 removeCallbacks** ——
+        // **post 前先 removeCallbacks** ——
         // `build()` 在换肤 / 改底栏形态时会重跑，不去重就会一条条叠起来，
         // 1 秒检查会跑 N 份。
         wallpaperSwitchedAtMs = android.os.SystemClock.uptimeMillis()
@@ -1584,14 +1584,14 @@ class LauncherView(context: Context) : FrameLayout(context) {
             prefs.wallpaper = index
             scenePage.showWallpaperHint()
         }
-        // 第222轮：**壁纸亮度变了 → 重算浮层墨色**（状态栏 / 天气块 / 中心歌词
+        // **壁纸亮度变了 → 重算浮层墨色**（状态栏 / 天气块 / 中心歌词
         // 这些直接压在壁纸上的元素，颜色跟着壁纸明暗走）。
         background.onBackdropChanged = { applyWallpaperBackdrop() }
-        // 第三百零四轮：玻璃底图改为**后台线程**模糊，算完要显式把画玻璃的层标脏。
+        // 玻璃底图改为**后台线程**模糊，算完要显式把画玻璃的层标脏。
         background.onGlassChanged = { invalidateGlassLayers() }
-        // 第139轮：换肤重建时，旧的画中画承载面**不拆** —— 先「摘」下来，交给新的承载面接着用。
+        // 换肤重建时，旧的画中画承载面**不拆** —— 先「摘」下来，交给新的承载面接着用。
         //
-        // 第十二轮的修法是「重建前先 `release` 旧承载面」，它解决的是两件事：
+        // 的修法是「重建前先 `release` 旧承载面」，它解决的是两件事：
         // 1. 旧的 `ActivityView` + `VirtualDisplay` 泄漏，反复切日夜会攒出一堆残留 task；
         // 2. 新承载面黑屏 —— 高德的 task 还挂在旧 VirtualDisplay 上，
         //    新承载面用同一套 `NEW_TASK | RESET_TASK_IF_NEEDED` 旗标再启动一次高德时，
@@ -1604,7 +1604,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 把 task 从默认显示器搬回虚拟显示器）。
         //
         // → 高德的 task 被搬到 display 0 → **高德从画中画变成全屏抢屏**
-        // （用户第139轮报的现象），画中画那边只剩一块黑。
+        // （用户报的现象），画中画那边只剩一块黑。
         //
         // 现在改成「**摘走 → 释放外壳 → 交给新承载面**」：
         // `VirtualDisplay` 全程不死，高德的 task 一直在我们的 display 上，
@@ -1671,7 +1671,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 设置页会让全局 Dock 窗口隐藏（`setSuppressed(true)`），而 `settings = null`
         // 只是把引用丢掉、没有任何路径再去恢复它 —— 全局 Dock 会永远停在
         // 「窗口在、却 NO_SURFACE」，整屏底部一条 Dock 都没有。
-        // 实测（第245轮）：切一次日夜 → `applyTheme()` → `build()` → 桌面 Dock 消失、
+        // 实测：切一次日夜 → `applyTheme` → `build` → 桌面 Dock 消失、
         // 全局 Dock 也不出，只有重开一次设置再关掉才恢复。
         if (settings != null) {
             com.cardesk.launcher.core.dock.GlobalDockService.setSuppressed(false)
@@ -1700,8 +1700,8 @@ class LauncherView(context: Context) : FrameLayout(context) {
             applyWallpaper(index)
         }
         scenePage = ScenePage(context).apply {
-            // 第117轮：首页中央歌词的**布局**跟着偏好走。
-            // 在这里就设好（而不是等 refresh 的第一轮），免得开机头一秒
+            // 首页中央歌词的**布局**跟着偏好走。
+            // 在这里就设好（而不是等 refresh 的），免得开机头一秒
             // 还画着默认的三行、过一会儿才跳成用户选的那一种。
             lyricLayout = com.cardesk.launcher.core.media.LyricLayout.fromKey(prefs.sceneLyricLayout)
             showCenterLyric = prefs.sceneLyricEnabled && !slotBarShowsLyric()
@@ -1715,10 +1715,10 @@ class LauncherView(context: Context) : FrameLayout(context) {
             onQuickControl = { id -> executeSceneQuickControl(id) }
             quickControls = prefs.sceneQuickControls
             onOpenMusic = { showPage(PAGE_NAV) }
-            // 第三十二轮：**去掉**「左右滑换背景主题」手势
+            // **去掉**「左右滑换背景主题」手势
             // （原）。
             // 换壁纸仍可通过提示条上的圆点（onWallpaperDot）完成。
-            // 第三百二十七轮：桌面「快捷应用」卡片的点击改成**默认全屏打开**（用户要求）。
+            // 桌面「快捷应用」卡片的点击改成**默认全屏打开**（用户要求）。
             //
             // 以前这里是「先试浮窗、失败才全屏」：点快捷应用却弹出一个小窗，
             // 对卡片这种「像 App 图标一样点一下就用」的入口来说反而多一步（还要再点最大化）。
@@ -1727,11 +1727,11 @@ class LauncherView(context: Context) : FrameLayout(context) {
                 launchFullscreen(pkg, label)
             }
             onPlayPause = { MusicController.get().playPause("首页音乐卡"); refresh() }
-            // 第326轮：首页音乐卡**单指横滑切歌**（左滑下一首、右滑上一首）。
+            // 首页音乐卡**单指横滑切歌**（左滑下一首、右滑上一首）。
             // 与 Dock 媒体卡同一个下发通道，两处手感/日志口径一致。
             onMediaNext = { MusicController.get().next(); refresh() }
             onMediaPrev = { MusicController.get().previous(); refresh() }
-            // 第207轮：**首页音乐卡也加收藏按钮**（原来只有导航页组合卡有）。
+            // **首页音乐卡也加收藏按钮**（原来只有导航页组合卡有）。
             //
             // 与导航页同一个数据源、同一个下发通道（`MusicController.toggleFavorite`），
             // 所以两处的收藏态永远一致，点哪边都是同一个效果。
@@ -1752,7 +1752,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             }
             // 底部卡片布局（顺序 + 尺寸 + 显隐）的持久化（键 scene_card_layout_v2）
             layoutStore = com.cardesk.launcher.core.CardLayout.PrefsStore(prefs)
-            // 第111轮：右侧固定「车况卡」的显隐（键 scene_car_status_card_visible）。
+            // 右侧固定「车况卡」的显隐（键 scene_car_status_card_visible）。
             // 场景页自己默认是 true（= 升级前的现状），这里按偏好覆盖，
             // 免得 build() 之后到 refresh() 之前闪一下。
             showCarStatusCard = prefs.carStatusCardVisible
@@ -1773,7 +1773,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             onCardFreePosChanged = { map ->
                 prefs.cardFreePositions = map
             }
-            // 第166轮 C 版：车况卡整卡点击 → 车辆状态面板。
+            // C 版：车况卡整卡点击 → 车辆状态面板。
             onOpenVehicleStatus = { openVehiclePage() }
             onToggleWindow = { closed ->
                 // 模拟通道自己消化车窗开闭（这样桌面上的状态会跟着变）；
@@ -1804,7 +1804,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
                 onNext = { MusicController.get().next() }
                 // 组合页：弹层**盖在音乐卡上**（用户第10条）。
                 onSource = { openSourceMenu(navPage.musicCardRect, SourceMenuLayer.Placement.OVER) }
-                // 第195轮：**收藏** / **播放模式**两个按钮。
+                // **收藏** / **播放模式**两个按钮。
                 //
                 // 下发失败（播放器不支持 / 通道不通）时返回 false —— 这时**不**改界面，
                 // 免得出现「界面显示已收藏，播放器其实没收藏」的错位。
@@ -1818,7 +1818,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
                     if (!ok) toast("当前播放器不支持切换播放模式")
                     refresh()
                 }
-                // 第148轮：**点音乐卡上的封面图** = 切换「歌曲图片当卡片背景」。
+                // **点音乐卡上的封面图** = 切换「歌曲图片当卡片背景」。
                 //
                 // 桌面不是普通 Activity，点完必须立刻给一句话反馈 ——
                 // 关掉背景后卡片只是变成纯色，不说的话用户会以为「点了没反应」。
@@ -1846,7 +1846,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
                 onPipPickApp = { showPipPicker(false) }
                 onPipSecondaryPickApp = { showPipPicker(true) }
             }
-            // 第139轮：把换肤前**摘出来**的承载面交给新的承载面。
+            // 把换肤前**摘出来**的承载面交给新的承载面。
             //
             // 这一步做完，承载应用（高德）的 task 一直挂在**原来那个 VirtualDisplay** 上
             // —— 它既不会被搬到主屏抢屏，也不会被重启一遍。
@@ -1869,7 +1869,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         }
         // 抽屉是**浮层**，不是整页
         mark("build:navPage")
-        // 第191轮：抽屉页**按需构造**（见 [ensureDrawerPage]）。
+        // 抽屉页**按需构造**（见 [ensureDrawerPage]）。
         //
         // 它只在用户点 Dock「应用」键时才需要 —— 启动这条最关键的路上
         // 不该背着一整页的 View 树（真机上光构造它就要 1 秒以上：
@@ -1895,7 +1895,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         content.addView(dots, Ui.frame(Design.W.toInt(), Design.H.toInt()))
 
         // 悬浮窗气泡列：位于页面之上、状态栏/Dock 之下。
-        // 第六十三轮按用户要求去掉了桌面常驻的「音乐 / 空调」两颗气泡，
+        // 按用户要求去掉了桌面常驻的「音乐 / 空调」两颗气泡，
         // 这里只剩**被最小化的浮窗**的气泡（点一下还原、长按关闭）。
         floats = FloatBubbleView(context).apply {
             // 最小化浮窗的气泡：点一下恢复，长按关闭（交互）
@@ -1918,7 +1918,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         mark("build:drawerPage")
         statusBar = ShellStatusBar(context).apply {
             onAvatar = { showSettings() }
-            // 第九十五轮补丁：「驾驶模式 · xx」胶囊 → 驾驶模式页（以前误绑到空调页）。
+            // 补丁：「驾驶模式 · xx」胶囊 → 驾驶模式页（以前误绑到空调页）。
             onAssist = { showDriveMode() }
         }
         content.addView(statusBar, Ui.frame(Design.W.toInt(), Design.H.toInt()))
@@ -1928,13 +1928,13 @@ class LauncherView(context: Context) : FrameLayout(context) {
             // 最左侧返回键：关闭当前浮层 / 退出画中画全屏 / 返回首页
             onBack = { this@LauncherView.onBack() }
             // 单击回首页（dockHome「单击返回首页」）
-            // 第五十六轮：**先把盖在上面的浮层收掉** —— 抽屉开着的时候点 home，
+            // **先把盖在上面的浮层收掉** —— 抽屉开着的时候点 home，
             // 以前只切页面、抽屉还盖在上面，看起来就是「home 键不生效」。
             onHome = { goHome() }
             // 长按打开原车多任务（dockHome「长按打开原车多任务」）
             onHomeLongPress = { showRecents() }
             // 单击开 / 关抽屉**浮层**（dockApps）
-            // 第五十六轮：做成**开关** —— 以前只会「开」，抽屉开着再点没反应，
+            // 做成**开关** —— 以前只会「开」，抽屉开着再点没反应，
             // 只能点抽屉以外的地方关。
             onApps = { toggleDrawer() }
             onAppsDrawer = { toggleDrawer() }
@@ -1948,13 +1948,13 @@ class LauncherView(context: Context) : FrameLayout(context) {
             onMediaNext = { MusicController.get().next(); refresh() }
             onMediaPrev = { MusicController.get().previous(); refresh() }
             on360 = { showCam() }
-            // 第197轮：点媒体卡的封面 / 歌名区 → 拉起**当前正在使用的**音乐 App。
+            // 点媒体卡的封面 / 歌名区 → 拉起**当前正在使用的**音乐 App。
             //
             // 原来这里是 `onMediaTap = { showPage(PAGE_NAV) }`（跳我们自己的第二页音乐卡），
             // 用户要的是「打开那个正在出声的 App」，所以语义换成了拉起 App。
             // 想回自己的音乐卡可以长按（媒体浮窗）或从页面指示器进第二页。
             onMediaOpenApp = { openCurrentMusicApp() }
-            // 媒体卡长按 → 打开**媒体浮窗**（设计板 s13-float 的 460×250 小播放器）
+            // 媒体卡长按 → 打开**媒体浮窗**
             onMediaLongPress = { openMediaFloat() }
             onPlay = { MusicController.get().playPause("组合卡播放"); refresh() }
             onPower = { VehicleController.togglePower() }
@@ -1966,7 +1966,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             onDefrost = { front ->
                 if (front) VehicleController.toggleDefrostFront() else VehicleController.toggleDefrostRear()
             }
-            // 快捷应用槽位（第五十四轮）：点一下启动，空槽位点一下去配置，长按去配置。
+            // 快捷应用槽位：点一下启动，空槽位点一下去配置，长按去配置。
             onQuickApp = { index, pkg -> handleQuickAppTap(index, pkg) }
             onQuickAppLongPress = { index -> showDockQuickApps(index) }
         }
@@ -1981,7 +1981,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         }
         content.addView(sourceMenu, Ui.frame(Design.W.toInt(), Design.H.toInt()))
 
-        // 第十二轮：画中画原来在**全屏态**的话，重建后要恢复。
+        // 画中画原来在**全屏态**的话，重建后要恢复。
         //
         // 顺序不能反：
         // - 先按普通态 `showPage` → `refreshPip()` 才会去承载应用
@@ -1997,11 +1997,11 @@ class LauncherView(context: Context) : FrameLayout(context) {
         mark("build:showPage")
         refresh()
         mark("build:refresh")
-        // 第五十六轮：启动就把「沉浸系统导航栏」写进 `policy_control` ——
+        // 启动就把「沉浸系统导航栏」写进 `policy_control` ——
         // 否则系统自带 Dock 平时还是那个状态，点桌面 Dock 就会把它唤出来。
         applyOemPolicy()
         mark("build:oemPolicy")
-        // 第九十三轮：UI 骨架构建完成（启动分段计时，见 core/StartupTrace）。
+        // UI 骨架构建完成（启动分段计时，见 core/StartupTrace）。
         com.cardesk.launcher.core.StartupTrace.mark("uiBuilt")
     }
 
@@ -2038,7 +2038,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 窗口**实际**是不是半透明（第228轮）。
+     * 窗口**实际**是不是半透明。
      *
      * ## 为什么不看 prefs
      *
@@ -2047,7 +2047,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * 视频壁纸的开关会在**运行中**改窗口 format（`applyVideoWindowFormat`），
      * 而承载面是「同包名复用」的 ⇒ 判据一变，承载面还挂着旧路线的内容。
      *
-     * 真车实测（第228轮）：关掉视频壁纸 ⇒ 窗口不透明，
+     * 真车实测：关掉视频壁纸 ⇒ 窗口不透明，
      * 但画中画还是镜像路线 ⇒ 全屏右侧缺一块、拖动很卡
      * ⇒ 用户反馈「以前不用视频壁纸一切正常」。
      *
@@ -2080,14 +2080,14 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private fun refreshPip() {
         if (!::navPage.isInitialized) return
         if (pipFullscreen) return
-        // 第112轮：桌面启动时**不要**唤起高德。
+        // 桌面启动时**不要**唤起高德。
         //
         // 承载画中画 = `ActivityEmbed.embed` → `startActivity` = 真的启动高德。
         // 以前这一步在 `build()` 里（桌面还在搭骨架）就做了，
         // 结果开机时高德先跳出来，跟桌面首帧抢 CPU / 抢焦点。
         // 现在推迟到桌面完全启动之后（[startDeferredAmapActions]）。
         //
-        // 第116轮：这个闸门改由 [pipHostingGate] 判 ——
+        // 这个闸门改由 [pipHostingGate] 判 ——
         // 除了「桌面就绪」这条正常路径，还多了一条兜底：
         // 桌面首帧之后 3 秒还没等到就绪信号，就自己开始承载。
         // （之前这里只有正常路径，而那条路径曾经静默断过 → 画中画永远停在占位。）
@@ -2098,12 +2098,12 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 这种情况下承载层的图层不再被窗口裁剪（圆角失效/错位/切页残留），
         // 承载面会改走「自建虚拟屏 + TextureView 镜像」（见 core/PipRenderPlan.kt）。
         //
-        // 第228轮：**按窗口的实际 format 判**，不再看 prefs ——
+        // **按窗口的实际 format 判**，不再看 prefs ——
         //
         // prefs 说的是「**应该**透明」，窗口**实际**是不是透明是另一回事：
         // 视频壁纸的开关会**在运行中**改窗口 format（`applyVideoWindowFormat`），
         // 而 prefs 与窗口 format 可能短暂对不上。
-        // 真车实测（第228轮）：用户在设置里关掉视频壁纸 ⇒ 窗口变不透明，
+        // 真车实测：用户在设置里关掉视频壁纸 ⇒ 窗口变不透明，
         // 但承载面还挂着**镜像路线**的内容 ⇒ 全屏 / 拖动跟「不用视频壁纸」时不一样
         // ⇒ 用户反馈「以前不用视频壁纸一切正常，现在有问题了」。
         //
@@ -2136,7 +2136,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // （我们之前多了一个自造的可见开关，导致选完应用画中画不显示。）
         if (mainPkg.isNotBlank()) {
             navPage.pip.show(mainPkg)
-            // 第225轮：切到**非导航页**时把承载层藏起来（不拆）。
+            // 切到**非导航页**时把承载层藏起来（不拆）。
             // 导航页被置 GONE 之后，承载层的 SurfaceView 图层仍会被合成，
             // 首页/空调页那个位置就残留一块黑卡（实测 22:17）。
             navPage.pip.setContentVisible(page == PAGE_NAV)
@@ -2165,7 +2165,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             }
             else -> {
                 navPage.pipSecondary.show(subPkg)
-                // 第225轮：与主画一样，非导航页时藏起承载层（不拆）
+                // 与主画一样，非导航页时藏起承载层（不拆）
                 navPage.pipSecondary.setContentVisible(page == PAGE_NAV)
             }
         }
@@ -2208,7 +2208,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /**
      * 进入画中画全屏态：把承载面提到最上层并铺满设计画布。
      *
-     * 第十二轮：单独拆出来，是因为**换肤重建**（[build]）后也要走这一步
+     * 单独拆出来，是因为**换肤重建**（[build]）后也要走这一步
      * —— 重建时承载面被换成了新的，不重新提到最层就会掉回导航页的地图卡里。
      */
     private fun enterPipFullscreen() {
@@ -2225,7 +2225,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             (navPage.pip.parent as? android.view.ViewGroup)?.removeView(navPage.pip)
             content.addView(
                 navPage.pip,
-                // 第201轮：高度只铺到 Dock 顶边（968），不再用整块 1080 画布 ——
+                // 高度只铺到 Dock 顶边（968），不再用整块 1080 画布 ——
                 // 否则底部 112px 正好压在 Dock 底下，高德全屏时那一截永远看不到
                 // （用户反馈「切全屏没避让 Dock」）。
                 Ui.frame(Design.W.toInt(), DOCK_TOP_Y, Gravity.TOP or Gravity.START),
@@ -2238,7 +2238,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 所以全屏必须有个**看得见的**还原入口。
         navPage.detachNavSplit()?.let { split ->
             navSplitInFullscreen = split
-            // 宽 / 高 / gravity 与「悬浮在画中画上」那态完全一致（第129轮）——
+            // 宽 / 高 / gravity 与「悬浮在画中画上」那态完全一致——
             // 两态取同一份 [NavSplitPlacement]，用户点全屏后按钮不会跑位。
             content.addView(
                 split,
@@ -2320,7 +2320,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /** 当前是不是画中画全屏态（供 Activity 拦截返回键用）。 */
     fun isPipFullscreen(): Boolean = pipFullscreen
 
-    // ------------------------------------------------------- 全局 Dock（第八十七轮）
+    // 全局 Dock
 
     /**
      * 全局 Dock 把用户拉回桌面后，执行对应动作。
@@ -2392,7 +2392,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         val navInsets = runCatching {
             com.cardesk.launcher.core.dock.NavInsets.applied(context)
         }.getOrDefault(false)
-        // 第九十四轮：全局 Dock 默认开启后，悬浮窗权限的有无也会改变 policy 分支，
+        // 全局 Dock 默认开启后，悬浮窗权限的有无也会改变 policy 分支，
         // 用户可能在系统设置里补授权限 —— 签名里必须带上它，否则桌面回前台不会重写。
         val overlay = runCatching {
             android.provider.Settings.canDrawOverlays(context)
@@ -2426,7 +2426,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * `startActivity` 会把应用的 task 从**主画**拉到副画，主画当场黑屏
      * （模拟器已复现）。所以这里必须先拦。
      *
-     * 第八十七轮把这段逻辑从 Dock 回调里抽成函数：全局 Dock 的窗口在别的进程
+     * 把这段逻辑从 Dock 回调里抽成函数：全局 Dock 的窗口在别的进程
      * 场景下也会触发同一个动作（`MainActivity.EXTRA_ACTION = "split_long"`），
      * 两处必须走**同一份**判断，否则「桌面里点会拦、全局 Dock 点不拦」。
      */
@@ -2482,7 +2482,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     // --------------------------------------------------------------- 抽屉浮层
 
     /**
-     * 抽屉页（`DrawerPage`）—— **按需构造**（第191轮）。
+     * 抽屉页（`DrawerPage`）—— **按需构造**。
      *
      * ## 为什么不在 `build()` 里建
      *
@@ -2525,7 +2525,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 桌面第一帧之后的**空闲补建**（第191轮）。
+     * 桌面第一帧之后的**空闲补建**。
      *
      * 把「启动时不需要、但很快就会用到」的重 View 在第一帧之后补上，
      * 用户就感觉不到它们的构造耗时。
@@ -2558,16 +2558,16 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 画中画全屏时它盖在根容器最上层，抽屉插在状态栏之前 → 会被压在下面看不见。
         // 先还原（留在当前页，不把用户拽走），抽屉才露得出来。
         exitPipFullscreenIfNeeded(page)
-        // 第191轮：抽屉页是**按需构造**的 —— 这里可能还没建过。
+        // 抽屉页是**按需构造**的 —— 这里可能还没建过。
         // 正常情况下 [warmupDeferredUi] 已经在第一帧之后补建好了，
         // 这里是「用户比补建更快」的兜底。
         val drawer = ensureDrawerPage()
-        // 第152轮：打开前先清一遍浮层。
+        // 打开前先清一遍浮层。
         // 抽屉页是**长期持有的同一个实例**，上一次没清干净的菜单 / 弹窗
         // 会跟着实例一起回到窗口上，盖住图标、把所有点击吃掉。
         drawer.clearOverlays()
         drawer.reload()
-        // 第四十九轮：抽屉改成设计板 `s03-apps` 的**页面级卡片**
+        // 抽屉改成的**页面级卡片**
         // （left 44 / top 73 / 宽 1876 / 高 867），状态栏和 Dock 仍然可见 ——
         // 所以它插在**状态栏之前**，不能 bringToFront。
         val index = if (::statusBar.isInitialized) content.indexOfChild(statusBar) else content.childCount
@@ -2586,7 +2586,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             return
         }
         Logx.event(LogTags.DRAWER, "关闭应用抽屉")
-        // 第152轮：抽屉一关，浮层（长按弹出的应用菜单 / 重命名 / 禁用确认）**立刻**清掉。
+        // 抽屉一关，浮层（长按弹出的应用菜单 / 重命名 / 禁用确认）**立刻**清掉。
         //
         // 抽屉页是**长期持有的同一个实例**，`removeView` 只是把它从窗口摘掉，
         // 实例内部的浮层还挂着 —— 下次打开抽屉它们又盖在上面，
@@ -2604,7 +2604,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * Dock 的「应用」键：**开着就关，关着就开**（第五十六轮）。
+     * Dock 的「应用」键：**开着就关，关着就开**。
      *
      * 以前这个键只会「开」—— 抽屉已经开着时再点， 开头
      * 「已经在显示就直接返回」，于是点多少次都没反应，只能点抽屉以外的地方关。
@@ -2621,7 +2621,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * Dock 的 home 键：回**主页面**（第五十六轮）。
+     * Dock 的 home 键：回**主页面**。
      *
      * 关键是要先把盖在主页面上的浮层收掉：
      * 抽屉开着、画中画全屏着的时候点 home，以前只切页面，
@@ -2764,7 +2764,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     /**
      * 「最近任务」——Dock 主页键长按、增强导航栏的主页槽双击/长按、应用列表槽长按。
      *
-     * 第九十五轮 C3：不再退回 HOME（HOME 就是本桌面，等于「点了没反应」），
+     * C3：不再退回 HOME（HOME 就是本桌面，等于「点了没反应」），
      * 改成打开本应用自己的最近任务页；平台签名不可用时给明确提示。
      */
     /**
@@ -2918,7 +2918,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      *
      * 画板 s06 的「立即切换」是一个**动作**：立刻把桌面切到另一个明暗。
      * 老实现只重放 `resolvePalette()` —— 跟随时间模式下当前是日间，重放还是日间，
-     * 按钮看起来「点了没反应」（第 2 轮验收 N-1 实测三次点击画面逐字节不变）。
+     * 按钮看起来「点了没反应」（N-1 实测三次点击画面逐字节不变）。
      */
     private var forcedNight: Boolean? = null
 
@@ -2979,7 +2979,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         Logx.i(LogTags.THEME, "主题切换", "night" to pal.night, "wasNight" to old.night, "accent" to prefs.accentColor)
         // 桌面换了日夜 → 告诉高德一声（跟随高德时除外，见 [pushDayNightToAmap]）。
         pushDayNightToAmap(pal.night)
-        // 第三百一十八轮：日夜切换时换视频（有夜间版才换；没有就继续播日间那段）。
+        // 日夜切换时换视频（有夜间版才换；没有就继续播日间那段）。
         if (old.night != pal.night || videoNightPlaying != pal.night) {
             maybeSwitchVideoForNight()
         }
@@ -3018,11 +3018,11 @@ class LauncherView(context: Context) : FrameLayout(context) {
      */
     private fun resolveNight(): Boolean {
         // 统一走 [NightResolver] —— 仪表歌词投射服务用的是同一个解析器，
-        // 两边看到的高德信号、设置项完全一样，不会劈叉（第一百三十七轮）。
+        // 两边看到的高德信号、设置项完全一样，不会劈叉。
         val night = com.cardesk.launcher.core.NightResolver.resolve(prefs, context)
         val last = prefs.lastAppliedNight()
         if (last != night) {
-            // 实车闪屏诊断（第三百零三轮）：翻转是**整桌重建**的触发点
+            // 实车闪屏诊断：翻转是**整桌重建**的触发点
             // （applyTheme → build），如果它高频发生就是闪屏根因。
             // 所以这条日志把**全部六源**一次带全（快照里 sensor/car/
             // system 都在），锁定是哪个源在临界值上抖。
@@ -3108,11 +3108,11 @@ class LauncherView(context: Context) : FrameLayout(context) {
             else -> Unit
         }
         prefs.musicSource = sourceId
-        // 第128轮：用户在**卡片来源行**选了 QQ 音乐 = 显式意图。
+        // 用户在**卡片来源行**选了 QQ 音乐 = 显式意图。
         // 「允许对外发送」的门要跟着这个选择开 —— 真车诊断包实测：
         // 用户只在 design_music_source_v1 上选过 QQ 音乐，
         // 设置页的 default_music_source_v1 压根没写过 →
-        // 第126轮的开门广播一次都没发出去 → QQ 不往外挂曲目 → 方控拿不到东西。
+        // 的开门广播一次都没发出去 → QQ 不往外挂曲目 → 方控拿不到东西。
         runCatching {
             com.cardesk.launcher.core.media.MusicController.get()
                 .onCurrentMediaSourceChanged(sourceId)
@@ -3121,7 +3121,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 当前显示的来源文案（第202轮改规则）。
+     * 当前显示的来源文案（规则）。
      *
      * **实际在放的那路优先**：卡面曲目来自哪路就标哪路，设置里的来源只在没有播放时当默认
      * （见 [com.cardesk.launcher.core.media.MediaSources.resolveSourceId]）。
@@ -3135,7 +3135,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 当前生效的**来源 id**（第 125 轮 / 第202轮改规则）。
+     * 当前生效的**来源 id**（/ 规则）。
      *
      * 与 [currentSourceLabel] 同一套规则（实际在放的那路优先），
      * 只是返回 id 而不是文案 —— 卡片上要画哪个图标得按 id 查。
@@ -3146,14 +3146,14 @@ class LauncherView(context: Context) : FrameLayout(context) {
         )
     }
 
-    // --------------------------------------------------------------- 媒体源图标（第125轮）
+    // 媒体源图标
 
     /**
      * 媒体源图标：真 App 图标优先，取不到用自绘符号。
      *
      * 取图标要读 APK 资源 → **后台线程**取，主线程只读缓存。
      *
-     * 第138轮：**首页与第二页共用这一份图标**。
+     * **首页与第二页共用这一份图标**。
      *
      * 原来只有首页（`scenePage`）有图标，第二页（`navPage`）只有一个品牌色小圆点 ——
      * 同一个来源在两页画成两个样。现在两边拿的是同一个位图、同一个判定，
@@ -3195,7 +3195,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 应用「默认媒体源」（第 125 轮）：锁定对应的包。
+     * 应用「默认媒体源」：锁定对应的包。
      *
      * - 目标已安装 → 锁定包，**不拉起 App**（桌面启动不该自己弹音乐）；
      * - 「通用音乐」或没装 → 释放锁定，回落到跟随当前会话。
@@ -3203,7 +3203,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * @return 实际锁定的包（null = 没锁定）
      */
     fun applyDefaultMediaSource(sourceId: String): String? {
-        // 第126轮：默认源换成 QQ 音乐时，**立刻**把「允许对外发送」的门打开 ——
+        // 默认源换成 QQ 音乐时，**立刻**把「允许对外发送」的门打开 ——
         // 不开门，QQ 音乐不会往外挂广播（歌名、歌词、方控全都拿不到）。
         runCatching {
             com.cardesk.launcher.core.media.MusicController.get().onDefaultMediaSourceChanged(sourceId)
@@ -3270,7 +3270,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
             return
         }
 
-        // 第191轮：**横滑**，方向跟着页号走。
+        // **横滑**，方向跟着页号走。
         //
         // 往下一页 → 新页从**右**边进、旧页往**左**退；
         // 往上一页 → 反过来。
@@ -3308,7 +3308,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 把即将进入的页面**手动量一次**（第191轮）。
+     * 把即将进入的页面**手动量一次**。
      *
      * ## 为什么需要
      *
@@ -3322,7 +3322,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
      * 跟 `ViewGroup` 自己做的事一样，只是提前了一帧。
      * 下一帧正常的布局流程会再算一遍，结果一致。
      *
-     * ## 第201轮修正：必须尊重页面自己的 LayoutParams
+     * ## 修正：必须尊重页面自己的 LayoutParams
      *
      * 以前无条件按 `pageHost` 的整块 1920×1080 去量 / 摆。导航页的
      * LayoutParams 其实是 `topMargin=navTop`、`height=968-navTop`（避让状态栏和
@@ -3403,7 +3403,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 单页进出动画（第191轮：横滑 + 交叉淡入 + 轻微缩放）。
+     * 单页进出动画（横滑 + 交叉淡入 + 轻微缩放）。
      *
      * - **横滑**：`translationX`，方向跟页号走（跟单指横滑手势一致）；
      * - **交叉淡入**：alpha，新页淡入比旧页淡出快一点；
@@ -3520,7 +3520,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         val page = ClimatePage(context, resolveClimatePalette())
         page.onClose = { closeClimate() }
         climate = page
-        // 第四十九轮：空调浮层改成**整屏浮层**（设计板 `s04-hvac`）——
+        // 空调浮层改成**整屏浮层**——
         // 遮罩盖住状态栏和 Dock，面板是居中的 1640×830 卡片。
         // 所以它必须加在 content 的**最上层**（不再插到状态栏之前）。
         content.addView(page, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -3536,13 +3536,13 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 状态栏「驾驶模式 · xx」胶囊点击（第九十五轮补丁）：弹出**驾驶模式快捷面板**。
+     * 状态栏「驾驶模式 · xx」胶囊点击：弹出**驾驶模式快捷面板**。
      *
      * 面板里直接切模式（写车 + 回读校验）；切不动就提示失败，
      * 并在面板底部保留「打开原厂驾驶模式页」兜底。
      */
     private fun showDriveMode() {
-        // 第220轮：用后台采样线程的快照，**不再在主线程上同步读一遍车控**。
+        // 用后台采样线程的快照，**不再在主线程上同步读一遍车控**。
         //
         // 以前这里一次 `currentVehicleInfo()` 要 30~60 次同步 binder 往返 ——
         // 点一下状态栏的驾驶模式胶囊，卡 100ms 以上。
@@ -3633,7 +3633,7 @@ private fun showCam() {
 }
 
 /**
- * **切换** 360 环影（第218轮：按键增强的「360环影(开关)」动作）。
+ * **切换** 360 环影（按键增强的「360环影(开关）」动作）。
  *
  * 与 [showCam] 的区别：那个是「打开」（顺带按设置切视角），
  * 这个是「开↔关」—— 关的时候直接写 `set360(false)`，不再切视角。
@@ -3701,7 +3701,7 @@ fun toggleCam360() {
         }
     }
 
-    // --------------------------------------------------------------- 车门未关弹窗（第136轮）
+    // 车门未关弹窗
 
     /**
      * 车门 / 引擎盖 / 后备箱未关 → 桌面弹窗；全关 → 自动关掉。
@@ -3865,7 +3865,7 @@ fun toggleCam360() {
     private fun openVehicleStatus() {
         if (vehicleStatusDialog != null) return
         if (overlayDialog != null) return
-        // 第220轮：优先用后台采样线程的快照（不再在主线程同步读一轮车控）。
+        // 优先用后台采样线程的快照（不再在主线程同步读一轮车控）。
         val info = lastVehicleInfo
             ?: runCatching { com.cardesk.launcher.vehicle.VehicleSignalSampler.ensureSnapshot() }.getOrNull()
             ?: return
@@ -3903,7 +3903,7 @@ fun toggleCam360() {
         )
     }
 
-    // --------------------------------------------------------------- Dock 快捷应用（第五十四轮）
+    // Dock 快捷应用
 
     /**
      * 刷新 Dock 最右边的**快捷应用槽位**。
@@ -3982,7 +3982,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 打开 Dock 快捷应用**配置面板**（第五十四轮）。
+     * 打开 Dock 快捷应用**配置面板**。
      *
      * @param focusSlot 定位的槽位（-1 = 不定位）；从 Dock 长按进来时传槽位下标。
      */
@@ -4215,7 +4215,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 关掉叠在配置面板之上的应用选择器（第五十四轮）。
+     * 关掉叠在配置面板之上的应用选择器。
      *
      * 这个选择器**不走** [showOverlayDialog]（那个函数会摘掉上一个弹窗），
      * 所以要单独记一份，返回键也优先收它。
@@ -4252,7 +4252,7 @@ fun toggleCam360() {
      *   所以**不存在**「已达上限」这个返回语义。
      */
     /**
-     * 打开**媒体浮窗**（设计板 `s13-float` 的 460×250 小播放器）。
+     * 打开**媒体浮窗**。
      *
      * 入口：Dock 媒体卡**长按**。内容取当前媒体会话的曲目 / 歌手 / 进度。
      */
@@ -4273,7 +4273,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 拉起**当前正在使用的**音乐 App（第197轮）。
+     * 拉起**当前正在使用的**音乐 App。
      *
      * 入口：Dock 媒体卡的**封面 / 歌名区**点击（上下曲 / 播放三个键不走这里）。
      *
@@ -4382,7 +4382,7 @@ fun toggleCam360() {
     /**
      * 状态栏生效应用选择（`AppPickerDialog`）。
      *
-     * 第189轮：原来的「Dock 生效应用」选择器删掉了 ——
+     * 原来的「Dock 生效应用」选择器删掉了 ——
      * 「隐藏原车 Dock」改成全局生效，不再按名单挑应用；
      * 状态栏这一侧的名单还在用，所以保留这个入口（顺带被预览测试当通用选择器用）。
      */
@@ -4406,7 +4406,7 @@ fun toggleCam360() {
     /**
      * 应用原车 Dock / 状态栏的隐藏策略。
      *
-     * - 第八十七轮起，`policy_control` 的具体内容交给
+     * `policy_control` 的具体内容交给
      *   [com.cardesk.launcher.core.dock.GlobalDockPolicyGate] 统一计算：
      *   - 全局 Dock 关闭 → 原来的「隐藏原车 Dock / 状态栏 / 沉浸」逻辑；
      *   - 全局 Dock 开 && `NavInsets.applied()` → 只写状态栏沉浸，**不写**
@@ -4417,7 +4417,7 @@ fun toggleCam360() {
      * - 隐藏状态栏时反射调 `StatusBarManager.disable`。
      */
     private fun applyOemPolicy() {
-        // 第五十六轮：把自己也放进 `immersive.navigation` 名单。
+        // 把自己也放进 `immersive.navigation` 名单。
         //
         // `SYSTEM_UI_FLAG_HIDE_NAVIGATION` 只是把系统导航栏「画掉」，
         // 它的窗口还在、**照常吃底部触摸** —— 我们的 Dock 正好压在它上面，
@@ -4426,7 +4426,7 @@ fun toggleCam360() {
         // `immersive.navigation` 是把导航栏**从窗口布局里摘掉**：
         // 不再收触摸，只有「从底部向上滑」的系统手势能临时把它叫出来。
         //
-        // 第191轮：下面这些全是**跨进程写系统设置**
+        // 下面这些全是**跨进程写系统设置**
         // （`policy_control` / overscan / 状态栏开关），
         // 真机上每次写都可能触发系统 UI 重排、要几百毫秒到几秒。
         //
@@ -4537,7 +4537,7 @@ fun toggleCam360() {
     /**
      * 释放画中画承载面（主画 + 副画）。
      *
-     * 第十二轮：换肤重建（`build`）前必须调用 —— 详见 [build] 里那段说明
+     * 换肤重建（`build`）前必须调用 —— 详见 [build] 里那段说明
      * 与 [com.cardesk.launcher.ui.pip.PipSurface.release]。
      */
     private fun releasePipSurfaces(reason: String) {
@@ -4547,11 +4547,11 @@ fun toggleCam360() {
     }
 
     /**
-     * 换肤重建时**摘出来**的承载内容（第139轮）。
+     * 换肤重建时**摘出来**的承载内容。
      *
      * @param view 承载面（`ActivityView` / 镜像路线的 `TextureView`）本身 —— 带着它的 `VirtualDisplay`
      * @param pkg 它承载的应用包名
-     * @param host 镜像路线的宿主（`ActivityView` 路线是 null）—— 第228轮：
+     * @param host 镜像路线的宿主（`ActivityView` 路线是 null）——
      *   镜像宿主也必须一起搬家，否则旧承载面 `release` 时会把虚拟屏销毁
      *   （承载应用的 task 被推回主屏 + 应用被重启一遍）。
      */
@@ -4571,7 +4571,7 @@ fun toggleCam360() {
      *
      * `release` 会**销毁 `VirtualDisplay`** ——
      * 挂在它上面的承载应用 task 会被系统**搬到主显示器**
-     * → 高德从画中画变成**全屏抢屏**（用户第139轮报的现象）。
+     * → 高德从画中画变成**全屏抢屏**（用户报的现象）。
      *
      * 摘走则 `VirtualDisplay` 全程不死，承载应用的 task 一直在我们的 display 上。
      *
@@ -4588,13 +4588,13 @@ fun toggleCam360() {
         if (action == com.cardesk.launcher.core.PipRebuildPolicy.Action.RELEASE) return null
         val pkg = surface.currentPackage
         val view = surface.detachContent() ?: return null
-        // 第228轮：镜像宿主一起摘（不释放虚拟屏）。
+        // 镜像宿主一起摘（不释放虚拟屏）。
         val host = surface.detachMirrorHost()
         return CarriedPip(view, pkg, host)
     }
 
     /**
-     * 换肤重建：把主画 + 副画的承载内容**一起摘出来**（第139轮）。
+     * 换肤重建：把主画 + 副画的承载内容**一起摘出来**。
      *
      * 必须在 `releasePipSurfaces("重建前")` **之前**调用 ——
      * 先释放的话承载内容已经被清掉了，摘不出来（高德会被重启一遍）。
@@ -4619,10 +4619,10 @@ fun toggleCam360() {
     /**
      * 设置页预览条用的歌词（顺序 = 布局的行序：最上 → 最下）。
      *
-     * 第 115 轮：桌面正在放歌时用**真实歌词**，用户看到的就是自己那首歌变大的效果；
+     * 桌面正在放歌时用**真实歌词**，用户看到的就是自己那首歌变大的效果；
      * 没在放歌 / 歌词还没加载 → 返回 null，预览条用自带的示例文案。
      *
-     * 第 117 轮：**按布局取** —— 三行显示三句、KTV 两行显示两句，
+     * **按布局取** —— 三行显示三句、KTV 两行显示两句，
      * 预览必须跟桌面显示的那几行一致，否则预览就骗人了。
      */
     private fun previewLyricLines(layout: com.cardesk.launcher.core.media.LyricLayout): List<String>? {
@@ -4634,7 +4634,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 设置页底部要空出来的高度（**设计 px**）—— 第三百零七轮。
+     * 设置页底部要空出来的高度（**设计 px**）—— 。
      *
      * ## 问题（用户 m02052）
      *
@@ -4710,7 +4710,7 @@ fun toggleCam360() {
         // 画板 s06「立即切换」：真的把当前明暗翻过来（不是重放当前 palette）。
         overlay.onToggleDayNight = { toggleDayNightNow() }
         overlay.onCardLayoutChanged = { reloadSceneCardLayout() }
-        // 第125轮：默认媒体源 —— 设置里选了立刻锁定对应包，卡片上也切过去。
+        // 默认媒体源 —— 设置里选了立刻锁定对应包，卡片上也切过去。
         overlay.onDefaultMediaSource = { id ->
             prefs.defaultMusicSource = id
             applyDefaultMediaSource(id)
@@ -4718,25 +4718,25 @@ fun toggleCam360() {
             prefs.musicSource = id
             refresh()
         }
-        // 第114轮：拖「首页中央歌词字号」滑杆时，桌面立刻跟着变。
-        // 第117轮：改「歌词布局」时也一样立刻生效。
+        // 拖「首页中央歌词字号」滑杆时，桌面立刻跟着变。
+        // 改「歌词布局」时也一样立刻生效。
         overlay.onSceneLyricChanged = {
             scenePage.showCenterLyric = prefs.sceneLyricEnabled && !slotBarShowsLyric()
             scenePage.lyricScale = prefs.sceneLyricScalePct / 100f
             scenePage.lyricLineGapScale = prefs.sceneLyricLineGapPct / 100f
-            // 第138轮：位置调整（水平 / 垂直偏移）拖动时立刻生效。
+            // 位置调整（水平 / 垂直偏移）拖动时立刻生效。
             scenePage.lyricOffsetX = prefs.sceneLyricOffsetX.toFloat()
             scenePage.lyricOffsetY = prefs.sceneLyricOffsetY.toFloat()
             scenePage.lyricLayout = com.cardesk.launcher.core.media.LyricLayout.fromKey(prefs.sceneLyricLayout)
             scenePage.invalidate()
         }
-        // 第115轮：预览条优先用**真实歌词**（正在放的那首歌），没有才用示例文案。
-        // 第117轮：按布局取句（预览要跟桌面显示的那几行一致）。
+        // 预览条优先用**真实歌词**（正在放的那首歌），没有才用示例文案。
+        // 按布局取句（预览要跟桌面显示的那几行一致）。
         overlay.lyricPreviewLines = { layout -> previewLyricLines(layout) }
         overlay.onEditNavSlots = {
             showNavSlots()
         }
-        // 第154轮：「恢复默认 15 槽位」一键重置后要**当场生效**。
+        // 「恢复默认 15 槽位」一键重置后要**当场生效**。
         overlay.onNavSlotsChanged = {
             navSlots = NavSlots.load(prefs)
             slotsBar?.slots = navSlots
@@ -4773,7 +4773,7 @@ fun toggleCam360() {
         overlay.onShowStatusApps = {
             showStatusApps()
         }
-        // Dock 快捷应用配置（第五十四轮）：与「长按 Dock 槽位」进同一个面板。
+        // Dock 快捷应用配置：与「长按 Dock 槽位」进同一个面板。
         overlay.onShowDockQuickApps = { showDockQuickApps() }
         overlay.onShowSceneQuickApps = { showSceneQuickApps(-1) }
         overlay.onShowSceneQuickControls = { showSceneQuickControls() }
@@ -4781,7 +4781,7 @@ fun toggleCam360() {
         // 画中画应用选择器
         // 主画 / 副画各一个选择器；双画已开时**不能选同一个应用**。
         overlay.onShowPipPicker = { secondary -> showPipPicker(secondary) }
-        // 壁纸（第五十七轮）：设置页里换壁纸 → 桌面立刻生效。
+        // 壁纸：设置页里换壁纸 → 桌面立刻生效。
         overlay.onWallpaperChange = { index -> applyWallpaper(index) }
         overlay.onUseDefaultDayNightWallpaper = { applyDefaultDayNightWallpaper() }
         // 自定义壁纸（支持日夜双槽）：导入日间/夜间照片、切回、分别删除。
@@ -4792,9 +4792,9 @@ fun toggleCam360() {
         overlay.onUseCustomWallpaper = { applyCustomWallpaper() }
         overlay.onDeleteCustomWallpaper = { deleteCustomWallpaper() }
         overlay.onDeleteCustomNightWallpaper = { deleteCustomNightWallpaper() }
-        // 第207轮：壁纸轮播 / 视频壁纸。
+        // 壁纸轮播 / 视频壁纸。
         overlay.onWallpaperCarouselChange = { on ->
-            // 开启时立刻重置计时，让用户马上看到第一轮切换的节奏。
+            // 开启时立刻重置计时，让用户马上看到切换的节奏。
             wallpaperSwitchedAtMs = android.os.SystemClock.uptimeMillis()
             if (on) toast("壁纸轮播已开启") else toast("壁纸轮播已关闭")
         }
@@ -4810,7 +4810,7 @@ fun toggleCam360() {
         overlay.onImportVideoWallpaper = { requestVideoWallpaperImport() }
         overlay.onPickVideoWallpaper = { openVideoPicker() }
         overlay.onDeleteVideoWallpaper = { deleteVideoWallpaper() }
-        // 第三百一十八轮：夜间版视频（可选）。
+        // 夜间版视频（可选）。
         overlay.onPickNightVideoWallpaper = { openVideoPicker(night = true) }
         overlay.onImportNightVideoWallpaper = { requestVideoWallpaperImport(night = true) }
         overlay.onDeleteNightVideoWallpaper = { deleteNightVideoWallpaper() }
@@ -4836,7 +4836,7 @@ fun toggleCam360() {
                 }
             }
         }
-        // 卡片风格（第五十八轮）：桌面卡片透明度 / 颜色 / 圆角 → 桌面重算 token 并刷新。
+        // 卡片风格：桌面卡片透明度 / 颜色 / 圆角 → 桌面重算 token 并刷新。
         overlay.onCardStyleChange = { applyCardStyle() }
         overlay.onDockStyleChange = { applyDockStyle() }
         overlay.onOverlayOpacityChange = { applyOverlayOpacity() }
@@ -5018,7 +5018,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 换壁纸（第五十七轮）。
+     * 换壁纸。
      *
      * 落盘键 `design_wallpaper_index`
      * 画面立刻更新（不等重建），并弹一下壁纸提示条（1.6s 自动隐藏）。
@@ -5062,7 +5062,7 @@ fun toggleCam360() {
         toast("已切换为默认日夜壁纸")
     }
 
-    // ---------------------------------------------------------- 壁纸轮播（第207轮）
+    // 壁纸轮播
 
     /**
      * 每秒检查一次「够不够时间切壁纸了」。
@@ -5103,13 +5103,13 @@ fun toggleCam360() {
         applyWallpaper(next)
     }
 
-    // ---------------------------------------------------------- 视频壁纸（第207轮）
+    // 视频壁纸
 
     /** 视频壁纸是不是正在播。 */
     private fun isVideoWallpaperPlaying(): Boolean = videoPlayer?.isPlaying == true
 
     /**
-     * 第208轮：给单测开的观察口 ——
+     * 给单测开的观察口 ——
      * 「视频壁纸起播请求是不是正挂在等 TextureView 的 Surface 就绪」。
      */
     fun pendingVideoWallpaperStartForTest(): Boolean = pendingVideoWallpaperStart
@@ -5120,7 +5120,7 @@ fun toggleCam360() {
      * 播不了（文件没了 / 解码失败）就静默退回静态壁纸 —— 桌面不能因为一段坏视频就黑屏。
      */
     fun startVideoWallpaper() {
-        // 第208轮：旧版本把视频存在 `filesDir`（媒体服务读不到），先尝试迁移。
+        // 旧版本把视频存在 `filesDir`（媒体服务读不到），先尝试迁移。
         com.cardesk.launcher.core.VideoWallpaper.migrateLegacyFile(context.applicationContext)
         // 日/夜各一段视频：直接以当前生效的主题日夜态 pal.night 为准（含「立即切换」/ 跟随高德 / 光感），
         // 避免 NightResolver 只看系统时间与当前界面日夜态脱节。
@@ -5137,7 +5137,7 @@ fun toggleCam360() {
             detachVideoWallpaperLayer()
             return
         }
-        // 第三百一十八轮：**先把画面交回静态壁纸**（图层隐藏），等新播放器首帧就绪再显示。
+        // **先把画面交回静态壁纸**（图层隐藏），等新播放器首帧就绪再显示。
         // 以前是直接释放旧播放器、图层保持可见 ⇒ 起播那一瞬露黑。
         concealVideoWallpaperLayer("准备起播")
         // 切新视频或重起播时必须复位 videoStarted / videoResumePositionMs：
@@ -5161,7 +5161,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第208轮：把视频壁纸层挂进窗口（夹在「壁纸」与「桌面内容」之间）。
+     * 把视频壁纸层挂进窗口（夹在「壁纸」与「桌面内容」之间）。
      *
      * ## 挂层的时机很关键
      *
@@ -5244,14 +5244,14 @@ fun toggleCam360() {
     }
 
     /**
-     * 第227轮：surface 被换掉时**记下当前播放位置**，重建后接着播。
+     * surface 被换掉时**记下当前播放位置**，重建后接着播。
      *
      * 见 [videoSurfaceView] 的 `surfaceDestroyed` 回调的说明。
      */
     private var videoResumePositionMs = 0L
 
     /**
-     * 第227轮：surface 刚被换掉、还没接上新的那段窗口期。
+     * surface 刚被换掉、还没接上新的那段窗口期。
      *
      * 这段时间里解码器可能报错（输出 surface 没了）。
      * 那时候**不能**按「播放失败」处理 —— 否则会把视频壁纸整个关掉。
@@ -5259,7 +5259,7 @@ fun toggleCam360() {
     private var videoSurfaceLost = false
 
     /**
-     * 第214轮：视频壁纸的播放器启动。
+     * 视频壁纸的播放器启动。
      *
      * 两种后端给解码器的东西不一样：
      * - `SurfaceView`：`holder.surface`（**独立层**，解码器直接推到那个 SF 层）；
@@ -5287,19 +5287,19 @@ fun toggleCam360() {
         var mp: android.media.MediaPlayer? = null
         try {
             mp = android.media.MediaPlayer()
-            // 第三百一十八轮：视频壁纸**必须静音**。
+            // 视频壁纸**必须静音**。
             // 导入的视频大多带音轨，不静音就会在车机上外放（壁纸不该发声）。
             runCatching { mp.setVolume(0f, 0f) }
-            // 第208轮：直接给路径 —— 视频文件放在**外部应用目录**
+            // 直接给路径 —— 视频文件放在**外部应用目录**
             // （标签 sdcardfs），媒体服务读得到。
             // 放在 `filesDir` 的话，平台签名包的目录标签是 `system_app_data_file`，
             // SELinux 不允许 mediaserver 读 → prepare 直接失败（status=0x80000000）。
             mp.setDataSource(file.absolutePath)
             if (videoBackend == com.cardesk.launcher.core.VideoWallpaper.BACKEND_SURFACE_VIEW) {
-                // 第214轮：`SurfaceView` 后端 —— 直接用 holder 的 surface。
+                // `SurfaceView` 后端 —— 直接用 holder 的 surface。
                 mp.setSurface(videoSurfaceView.holder.surface)
             } else {
-                // 第208轮：Surface 要**持有住**（不能是临时值），原因见 [videoSurface] 的注释。
+                // Surface 要**持有住**（不能是临时值），原因见 [videoSurface] 的注释。
                 val st = videoSurfaceTexture
                 if (st == null) {
                     // SurfaceTexture 没了（层被摘掉/重建）→ 起不了播。
@@ -5312,27 +5312,27 @@ fun toggleCam360() {
                 videoSurface = android.view.Surface(st)
                 mp.setSurface(videoSurface!!)
             }
-            // 第三百一十八轮：`WITH_CROPPING` 居中裁剪铺满（原来是 `SCALE_TO_FIT`，
+            // `WITH_CROPPING` 居中裁剪铺满（原来是 `SCALE_TO_FIT`，
             // 非 16:9 的视频会在左右/上下留黑边 ⇒ 居中裁剪铺满）。
             runCatching {
                 mp.setVideoScalingMode(
                     android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING,
                 )
             }
-            // 第三百一十八轮：**首帧闸门** —— 解码器真的把第一帧推上屏（what==3）再显示图层。
+            // **首帧闸门** —— 解码器真的把第一帧推上屏（what==3）再显示图层。
             mp.setOnInfoListener { player, what, _ ->
                 if (player === videoPlayer && what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
                     revealVideoWallpaper("首帧就绪")
                 }
                 false
             }
-            // 第208轮：`setLooping` 挪到 prepare 成功之后。
+            // `setLooping` 挪到 prepare 成功之后。
             mp.setOnPreparedListener {
-                // 第三百一十八轮：这里**只起播、不显示图层**。
+                // 这里**只起播、不显示图层**。
                 // 显示交给首帧闸门（`MEDIA_INFO_VIDEO_RENDERING_START` → [revealVideoWallpaper]），
                 // 中途露黑的问题就是这样消掉的。
                 it.isLooping = true
-                // 第227轮：**接着上次的位置播**（surface 换过之后重建播放器时）。
+                // **接着上次的位置播**（surface 换过之后重建播放器时）。
                 // 不 seek 回去的话，视频会「跳回开头」重播一遍。
                 val resume = videoResumePositionMs
                 if (resume > 0L) {
@@ -5348,10 +5348,10 @@ fun toggleCam360() {
                 videoResumePositionMs = 0L
                 videoSurfaceLost = false
                 it.start()
-                // 第三百一十八轮：有的车机不发 `MEDIA_INFO_VIDEO_RENDERING_START`，
+                // 有的车机不发 `MEDIA_INFO_VIDEO_RENDERING_START`，
                 // 2 秒兜底直接把图层显示出来（总比一直看不见强）。
                 armVideoRevealFallback()
-                // 第225轮（临时诊断，验证完就删）：视频层到底有没有挂上、窗口是不是不透明。
+                // （临时诊断，验证完就删）：视频层到底有没有挂上、窗口是不是不透明。
                 com.cardesk.launcher.core.log.Logx.i(
                     com.cardesk.launcher.core.log.LogTags.SETTING,
                     "视频壁纸诊断",
@@ -5374,7 +5374,7 @@ fun toggleCam360() {
                 )
             }
             mp.setOnErrorListener { _, what, extra ->
-                // 第227轮：surface 刚被换掉、还没接上新的那段窗口期里，
+                // surface 刚被换掉、还没接上新的那段窗口期里，
                 // 解码器可能报错（输出 surface 没了）。
                 // 那**不是**「视频播不了」⇒ 不能把视频壁纸整个关掉
                 // （等新 surface 到位就接回去了）。
@@ -5387,11 +5387,11 @@ fun toggleCam360() {
                     )
                     return@setOnErrorListener true
                 }
-                // 第三百一十八轮：先重试（解码器偶发错误很常见），重试完还不行才退回静态。
+                // 先重试（解码器偶发错误很常见），重试完还不行才退回静态。
                 handleVideoPlaybackError(what, extra)
                 true
             }
-            // 第三百一十八轮：**先登记播放器、再 prepare** —— `onInfo` 里要靠它判归属
+            // **先登记播放器、再 prepare** —— `onInfo` 里要靠它判归属
             // （旧播放器的迟到回调不能把新图层显示出来）。
             videoPlayer = mp
             videoPreparedOnce = false
@@ -5428,14 +5428,14 @@ fun toggleCam360() {
         }
     }
 
-    /** 第三百一十八轮：首帧闸门兜底（毫秒）。 */
+    /** 首帧闸门兜底（毫秒）。 */
     private val VIDEO_REVEAL_FALLBACK_MS = 2_000L
 
-    /** 第三百一十八轮：解码失败的重试次数与间隔。 */
+    /** 解码失败的重试次数与间隔。 */
     private val VIDEO_MAX_RETRIES = 2
     private val VIDEO_RETRY_DELAYS_MS = longArrayOf(800L, 2_000L)
 
-    /** 第214轮：后端名字（写进日志，方便实车复测时确认走的哪条路）。 */
+    /** 后端名字（写进日志，方便实车复测时确认走的哪条路）。 */
     private fun videoBackendName(): String =
         if (videoBackend == com.cardesk.launcher.core.VideoWallpaper.BACKEND_SURFACE_VIEW) {
             "SurfaceView"
@@ -5444,7 +5444,7 @@ fun toggleCam360() {
         }
 
     /**
-     * 第214轮：把 Activity 窗口在「半透明」与「不透明」之间切。
+     * 把 Activity 窗口在「半透明」与「不透明」之间切。
      *
      * ## 为什么 `SurfaceView` 后端必须要半透明窗口
      *
@@ -5465,7 +5465,7 @@ fun toggleCam360() {
      * `surfaceDestroyed` → `surfaceCreated`。起播闸口会扛住这一轮
      * （见 [videoSurfaceReady] / `maybeStartVideoWallpaper`）。
      *
-     * ## 第227轮：**format 已经对的时候不要再动它**
+     * ## **format 已经对的时候不要再动它**
      *
      * 窗口 format 变了 ⇒ 窗口 surface 重建 ⇒ `SurfaceView` 的 surface 跟着重建
      * ⇒ 播放器被放掉再起一次 ⇒ **视频从第一帧重新开始**
@@ -5482,7 +5482,7 @@ fun toggleCam360() {
         } else {
             android.graphics.PixelFormat.OPAQUE
         }
-        // 第227轮：已经是对的就别动（动了会重建窗口 surface ⇒ 视频重头再播一遍）。
+        // 已经是对的就别动（动了会重建窗口 surface ⇒ 视频重头再播一遍）。
         val current = win.attributes?.format ?: android.graphics.PixelFormat.OPAQUE
         if (current == target) return
         runCatching {
@@ -5500,7 +5500,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第214轮：桌面底色。
+     * 桌面底色。
      *
      * 视频壁纸播放时，桌面底色必须**透明** ——
      * 它画在窗口 buffer 上，不透明就会盖住下层的视频。
@@ -5514,14 +5514,14 @@ fun toggleCam360() {
     }
 
     /**
-     * 第214轮：视频壁纸是不是正在播（用来决定桌面底色透不透明）。
+     * 视频壁纸是不是正在播（用来决定桌面底色透不透明）。
      *
      * 不用 `prefs.videoWallpaperEnabled` —— 那个 pref 在起播成功之前就被置真了，
      * 而此时窗口还没切成半透明，底色反而应该照常画。
      */
     private var videoWallpaperActive = false
 
-    // ---------------------------------------------------------------- 第三百一十八轮：视频壁纸
+    // 视频壁纸
     /** 图层是否已经「显示出来」（首帧闸门过了）。 */
     private var videoFrameRevealed = false
 
@@ -5535,7 +5535,7 @@ fun toggleCam360() {
     private var videoNightPlaying = false
 
     /**
-     * 第三百一十八轮：日夜切换时指定的版本（null = 按当前时间/光感重新判断）。
+     * 日夜切换时指定的版本（null = 按当前时间/光感重新判断）。
      *
      * 「立即切换」是**手动**改变外观，`NightResolver.resolve()` 仍按时间算（例如 19 点时
      * 算白天）⇒ 只用 resolver 会又选回日间片。这条 override 由 [maybeSwitchVideoForNight]
@@ -5543,7 +5543,7 @@ fun toggleCam360() {
      */
     private var videoNightOverride: Boolean? = null
 
-    /** 解码失败重试次数（第三百一十八轮）。 */
+    /** 解码失败重试次数。 */
     private var videoRetryCount = 0
 
     /** 是不是被 Activity 生命周期暂停的（前台恢复时只恢复这种情况）。 */
@@ -5560,9 +5560,9 @@ fun toggleCam360() {
     /** 释放代际：每次释放 +1，防止「旧的释放」把新播放器弄坏。 */
     private var videoReleaseGeneration = 0
 
-    /** 第208轮：把视频壁纸层摘掉（完全不参与渲染）。 */
+    /** 把视频壁纸层摘掉（完全不参与渲染）。 */
     /**
-     * 第三百一十八轮：控制视频图层的可见性 —— **两种后端语义不同**。
+     * 控制视频图层的可见性 —— **两种后端语义不同**。
      *
      * - `SurfaceView`：一旦 `INVISIBLE`/`GONE`，系统就**不再为它创建 surface**
      *   ⇒ 解码器没有上屏的地方，`surfaceCreated` 永远不来，首帧闸门会卡死。
@@ -5578,7 +5578,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百一十八轮：把视频图层**显示出来**（首帧闸门通过 / 超时兜底）。
+     * 把视频图层**显示出来**（首帧闸门通过 / 超时兜底）。
      *
      * 幂等：已经显示过就直接返回。
      */
@@ -5594,7 +5594,7 @@ fun toggleCam360() {
         // `SurfaceView` 后端下，窗口 buffer 在视频那块区域必须透明（见 [applyVideoWindowFormat]）。
         videoWallpaperActive = true
         applyDesktopBackground(android.graphics.Color.TRANSPARENT)
-        // 第231轮：起播就立刻采一次亮度，别等下一个 3 秒窗口 ——
+        // 起播就立刻采一次亮度，别等下一个 3 秒窗口 ——
         // 那 3 秒里日间主题的深字会直接压在暗色视频上。
         videoBackdropAtMs = 0L
         handler.post { sampleVideoBackdropIfNeeded() }
@@ -5607,13 +5607,13 @@ fun toggleCam360() {
         )
     }
 
-    /** 第三百一十八轮：首帧闸门的超时兜底。 */
+    /** 首帧闸门的超时兜底。 */
     private fun armVideoRevealFallback() {
         cancelVideoRevealFallback()
         val runnable = Runnable {
             videoRevealPost = null
             if (videoFrameRevealed) return@Runnable
-            // 第三百一十八轮：等不到首帧时，先问一句「这台机器到底解不解得出这段视频」。
+            // 等不到首帧时，先问一句「这台机器到底解不解得出这段视频」。
             // 解不出来的素材（例如宽度不是 16 的倍数、level 超出软解能力）一帧都不给，
             // 这时直接按兜底显示就是**永久黑背景** —— 比不显示视频更糟。
             val ctx = context.applicationContext
@@ -5645,7 +5645,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百一十八轮：视频解不出画面时退场（避免永久黑背景）。
+     * 视频解不出画面时退场（避免永久黑背景）。
      *
      * 与「解码器偶发报错」不同，这种是**素材本身解不出**，重试没有意义：
      * 直接停掉视频壁纸、切回静态壁纸，并把开关关掉（否则下次开机又黑一次）。
@@ -5666,14 +5666,14 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百一十八轮：把视频图层**藏掉**，画面交回静态壁纸（切视频/切日夜时用）。
+     * 把视频图层**藏掉**，画面交回静态壁纸（切视频/切日夜时用）。
      *
      * 藏掉时必须把 `videoPassthrough` 关掉，否则壁纸层还在让路 ⇒ 露黑。
      */
     private fun concealVideoWallpaperLayer(reason: String) {
         cancelVideoRevealFallback()
         videoFrameRevealed = false
-        // 第三百一十八轮：`SurfaceView` 后端不能 INVISIBLE（会掐掉 surface）⇒ 走辅助函数。
+        // `SurfaceView` 后端不能 INVISIBLE（会掐掉 surface）⇒ 走辅助函数。
         setVideoLayerVisibility(visible = false)
         videoWallpaperActive = false
         // `background` 是 `val`（构造时就建好了）⇒ 直接改。
@@ -5687,7 +5687,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百一十八轮：解码失败的处理 —— 先重试，重试完还失败才退回静态壁纸。
+     * 解码失败的处理 —— 先重试，重试完还失败才退回静态壁纸。
      *
      * 解码器偶发错误很常见（切 surface、解码器被别的应用抢走），
      * 以前第一次失败就把视频壁纸整个关掉、还要用户去设置里重新打开。
@@ -5741,7 +5741,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百一十八轮：后台时暂停视频（以前全屏导航盖住桌面时仍在解码，白耗电+占解码器）。
+     * 后台时暂停视频（以前全屏导航盖住桌面时仍在解码，白耗电+占解码器）。
      *
      * 只在视频**正在播**的时候暂停；不释放播放器（回来时直接 start 接着播，不重解码）。
      */
@@ -5756,7 +5756,7 @@ fun toggleCam360() {
         )
     }
 
-    /** 第三百一十八轮：回到前台时接着播。 */
+    /** 回到前台时接着播。 */
     fun resumeVideoWallpaper() {
         if (!videoPausedByLifecycle) return
         videoPausedByLifecycle = false
@@ -5769,7 +5769,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百一十八轮：日夜切换时换视频（有夜间版才换）。
+     * 日夜切换时换视频（有夜间版才换）。
      *
      * 做法：先隐藏图层（画面交回静态壁纸）→ 释放旧播放器 → 重新 prepare 另一段。
      * 不做双播放器交叉淡入（车机上双解码不划算）。
@@ -5810,14 +5810,14 @@ fun toggleCam360() {
         videoSurfaceTexture = null
         videoLayoutReady = false
         videoStarted = false
-        // 第214轮：`SurfaceView` 的 surface 也要标记成不可用，
+        // `SurfaceView` 的 surface 也要标记成不可用，
         // 否则下次挂层时闸口会被旧状态放行。
         videoSurfaceReady = false
-        // 第208轮：摘层要**推到下一帧**。
+        // 摘层要**推到下一帧**。
         // 在当前这一帧的绘制过程中把 `TextureView` 摘掉，
         // 它下一帧还可能被 draw 到 → `getTextureLayer()` 里 `mLayer` 为 null → NPE 崩溃。
         //
-        // 第227轮：**先把要摘的那个视图抓住** ——
+        // **先把要摘的那个视图抓住** ——
         // 摘层是下一帧才执行的，先取一份引用再 `post`，
         // 免得回调执行时字段已经被别处改过（摘错视图：新的留下、旧的漏掉）。
         val target = videoWallpaperView
@@ -5831,7 +5831,7 @@ fun toggleCam360() {
 
     /** 停掉视频壁纸。 */
     fun stopVideoWallpaper() {
-        // 第208轮：连同「等 Surface 就绪再起播」的挂起请求一起取消 ——
+        // 连同「等 Surface 就绪再起播」的挂起请求一起取消 ——
         // 否则用户关了视频壁纸，Surface 稍后就绪时又自己播起来。
         pendingVideoWallpaperStart = false
         videoNightOverride = null
@@ -5839,37 +5839,37 @@ fun toggleCam360() {
         detachVideoWallpaperLayer()
         // 恢复壁纸层与桌面底色（视频走的时候它们要让路）
         background.videoPassthrough = false
-        // 第214轮：窗口恢复不透明、底色恢复上色。
+        // 窗口恢复不透明、底色恢复上色。
         videoWallpaperActive = false
         applyVideoWindowFormat(false)
         applyDesktopBackground(pal.bgTop)
         prefs.videoWallpaperEnabled = false
         prefs.videoWallpaper = false
-        // 第228轮：窗口已经变回**不透明** ⇒ 画中画要换回 `ActivityView` 路线。
+        // 窗口已经变回**不透明** ⇒ 画中画要换回 `ActivityView` 路线。
         // 不换的话，承载面还挂着镜像路线的内容 ⇒ 全屏右侧缺一块、拖动很卡
         // （真车实测：用户关掉视频壁纸后画中画行为与「不用视频壁纸」时不一致）。
         refreshPip()
     }
 
     /**
-     * 第208轮：只释放播放器，**不动视频壁纸层的 visibility**。
+     * 只释放播放器，**不动视频壁纸层的 visibility**。
      *
      * `GONE` 会让 `TextureView` 销毁 SurfaceTexture ——
      * 起播流程里「先把旧播放器放掉、再拿 SurfaceTexture 起新播放器」，
      * 如果这里顺手把层关掉，SurfaceTexture 刚建好就被销毁，起播必然失败。
      */
     private fun releaseVideoPlayer(onReleased: (() -> Unit)? = null) {
-        // 第三百一十八轮：先把引用摘下来，真正的 stop/release 丢到后台线程做
+        // 先把引用摘下来，真正的 stop/release 丢到后台线程做
         // （`MediaPlayer.release()` 会等解码线程收尾，主线程做会掉帧）。
         val old = videoPlayer
         videoPlayer = null
-        // 第208轮：播放器放掉之后，Surface 才能放 ——
+        // 播放器放掉之后，Surface 才能放 ——
         // 顺序反了会让解码器正在用的 surface 提前断开。
         val oldSurface = videoSurface
         videoSurface = null
-        // 第227轮：播放器都没了 ⇒ 不存在「等新 surface 接上」这回事了。
+        // 播放器都没了 ⇒ 不存在「等新 surface 接上」这回事了。
         videoSurfaceLost = false
-        // 第231轮：播放器没了 ⇒ 视频亮度分布作废（墨色回到静态壁纸 / 主题那套）。
+        // 播放器没了 ⇒ 视频亮度分布作废（墨色回到静态壁纸 / 主题那套）。
         videoBackdropSampler?.release()
         videoBackdropSampler = null
         videoBackdropTopTone = null
@@ -5924,7 +5924,7 @@ fun toggleCam360() {
         // 以前漏了 `.start()`，导入线程从来没跑过 —— 选完视频毫无反应。
         Thread {
             val ctx = context.applicationContext
-            // 第三百一十八轮：**先校验再导入**。
+            // **先校验再导入**。
             // 以前是先覆盖目标文件、再校验、不合格再删 —— 用户原来那段能用的视频
             // 会被一起删掉（实测：导入一个解不出画面的文件，日间视频直接没了）。
             val temp = copyUriToCache(ctx, uri)
@@ -5968,18 +5968,18 @@ fun toggleCam360() {
         }.start()
     }
 
-    /** 打开系统相册选视频（第218轮的降级链，仍保留作**备选**）。 */
+    /** 打开系统相册选视频（的降级链，仍保留作**备选**）。 */
     private fun requestVideoWallpaperImport(night: Boolean = false) {
         (context as? com.cardesk.launcher.MainActivity)?.startVideoWallpaperImport(night)
     }
 
-    // ---------------------------------------------------------- 应用内视频库（第219轮）
+    // 应用内视频库
 
     /** 应用内视频选择器（开着的时候只会有一个）。 */
     private var videoPicker: VideoPickerOverlay? = null
 
     /**
-     * 打开**应用内**的视频选择器（第219轮）。
+     * 打开**应用内**的视频选择器。
      *
      * ## 为什么不是系统选择器
      *
@@ -6030,7 +6030,7 @@ fun toggleCam360() {
         Thread {
             val ctx = context.applicationContext
             val source = java.io.File(path)
-            // 第三百一十八轮：**先校验源文件再导入** —— 不合格就不动已经能用的那一份。
+            // **先校验源文件再导入** —— 不合格就不动已经能用的那一份。
             val verdict = com.cardesk.launcher.core.VideoProbe.validate(source)
             val rejected = verdict is com.cardesk.launcher.core.VideoSpec.Verdict.Reject
             if (rejected) {
@@ -6074,7 +6074,7 @@ fun toggleCam360() {
         refreshSettingsWallpaper()
     }
 
-    /** 第三百一十八轮：只删夜间版（日间那段继续用）。 */
+    /** 只删夜间版（日间那段继续用）。 */
     private fun deleteNightVideoWallpaper() {
         com.cardesk.launcher.core.VideoWallpaper.deleteNight(context.applicationContext)
         toast("夜间视频已删除")
@@ -6086,7 +6086,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百一十八轮：把 content Uri 抄进缓存目录（**只用于导入前校验**）。
+     * 把 content Uri 抄进缓存目录（**只用于导入前校验**）。
      *
      * 校验要按路径读视频（`MediaCodec` 只吃文件/`FileDescriptor`），
      * 而系统选择器给的是 `content://`；先落一份临时文件，校验完就删。
@@ -6124,7 +6124,7 @@ fun toggleCam360() {
         }
     }
 
-    // ---------------------------------------------------------- 自定义壁纸（第 105 轮）
+    // 自定义壁纸
 
     /** 系统相册选图的结果：后台解码 + 落盘，成功后立刻切过去（支持日间 / 夜间两档）。 */
     fun onWallpaperPicked(uri: android.net.Uri?, night: Boolean = false) {
@@ -6238,7 +6238,7 @@ fun toggleCam360() {
         (context as? com.cardesk.launcher.MainActivity)?.startWallpaperImport(night = night)
     }
 
-    // ---------------------------------------------------------- 应用内图片库（第230轮）
+    // 应用内图片库
 
     /** 应用内图片选择器（开着的时候只会有一个）。 */
     private var imagePicker: ImagePickerOverlay? = null
@@ -6272,7 +6272,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 把壁纸亮度交给主题层（第222轮）。
+     * 把壁纸亮度交给主题层。
      *
      * ## 谁受影响
      *
@@ -6284,7 +6284,7 @@ fun toggleCam360() {
      * 它们的底色是主题定的，跟壁纸明暗无关。
      */
     private fun applyWallpaperBackdrop() {
-        // 第231轮：视频壁纸播放期间，`BackgroundView` 这一层是「让路」的
+        // 视频壁纸播放期间，`BackgroundView` 这一层是「让路」的
         // （`videoPassthrough` ⇒ 它抛 null,null）。但**日夜主题切换 / 尺寸变化**
         // 也会触发它 publish 一次 null,null —— 那一刻不能把视频采出来的墨色冲掉，
         // 否则日间深字会压回暗色视频上（正是用户报的「颜色太近、看不清」）。
@@ -6308,7 +6308,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 第三百零四轮：玻璃底图（模糊背景）算完并发布之后，让所有**画玻璃的层**重画一次。
+     * 玻璃底图（模糊背景）算完并发布之后，让所有**画玻璃的层**重画一次。
      *
      * 模糊挪到后台线程之后，[com.cardesk.launcher.core.Glass.publish] 不再发生在
      * 主线程的绘制流程里，所以必须显式标脏；否则卡片会继续用旧底图，
@@ -6334,7 +6334,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 壁纸亮度的唯一入口（第222轮）。
+     * 壁纸亮度的唯一入口。
      *
      * 静态 / 自定义壁纸由 [BackgroundView] 算完抛过来；
      * 视频壁纸由 [sampleVideoBackdropIfNeeded] 单独采（画面在独立图层上）。
@@ -6345,14 +6345,14 @@ fun toggleCam360() {
         backdropCenter = center
         com.cardesk.launcher.core.Skin.setBackdrop(top, center)
         if (::statusBar.isInitialized) statusBar.invalidate()
-        // 第223轮：状态栏正中的翻页圆点条也压在壁纸上（跟胶囊同一材质），
+        // 状态栏正中的翻页圆点条也压在壁纸上（跟胶囊同一材质），
         // 壁纸明暗变了它得跟着重画。
         if (::dots.isInitialized) dots.invalidate()
         if (::scenePage.isInitialized) scenePage.invalidate()
     }
 
     /**
-     * 视频壁纸的**亮度分布**（第231轮；比平均色多带暗端 / 亮端两簇）。
+     * 视频壁纸的**亮度分布**（；比平均色多带暗端 / 亮端两簇）。
      *
      * 存下来有两个用处：① `Skin.setVideoBackdrop` 要它算墨色；
      * ② 日夜主题切换时 `BackgroundView` 会抛 null,null，
@@ -6365,7 +6365,7 @@ fun toggleCam360() {
     private var videoBackdropFailures = 0
 
     /**
-     * 壁纸亮度的入口（视频版，第231轮）：给的是**亮度分布**而不是平均色。
+     * 壁纸亮度的入口（视频版，）：给的是**亮度分布**而不是平均色。
      *
      * 走 `Skin.setVideoBackdrop` ⇒ `WallpaperContrast.inkForTone`
      * （按「浅字对亮端、深字对暗端」的最坏情况拉够对比度）。
@@ -6394,14 +6394,14 @@ fun toggleCam360() {
         return topChanged || centerChanged
     }
 
-    /** 视频壁纸亮度采样器（第222轮；第231轮起先解文件、再拷图层）。 */
+    /** 视频壁纸亮度采样器（；先解文件、再拷图层）。 */
     private var videoBackdropSampler: com.cardesk.launcher.ui.widget.VideoBackdropSampler? = null
 
     /** 上次采样视频亮度的时间（毫秒）。 */
     private var videoBackdropAtMs = 0L
 
     /**
-     * 视频壁纸的亮度采样（第222轮）。
+     * 视频壁纸的亮度采样。
      *
      * 视频画面在**独立的 SurfaceFlinger 图层**上，窗口缓冲那块是透明的洞 ——
      * ⇒ 只能直接拷视频自己的 Surface（见 `ui/widget/VideoBackdropSampler`）。
@@ -6423,7 +6423,7 @@ fun toggleCam360() {
                 videoWallpaperView,
                 videoBackend,
                 handler,
-                // 第231轮：先解**视频文件**当前帧（跟合成方式无关）。
+                // 先解**视频文件**当前帧（跟合成方式无关）。
                 // 真车上视频是硬件解码直通 HWC 图层，`PixelCopy` 读不到那块 Surface ——
                 // 采样一直失败 ⇒ 墨色回落主题 ⇒ 日间深字压暗视频（用户报的那个病）。
                 videoFile = {
@@ -6520,13 +6520,13 @@ fun toggleCam360() {
     }
 
     /**
-     * 应用卡片风格（第五十八轮）：透明度 / 颜色 / 圆角。
+     * 应用卡片风格：透明度 / 颜色 / 圆角。
      *
      * 走的是 **token 层**，所以不用整层重建：
      * - 首页卡片是**每帧画**的（`ScenePage.card()` 读 `Skin.surface`）→ 立刻变；
      * - 圆角是 `Shape.CARD` 这类**可变 token**，绘制时读 → 立刻变；
      * - 只有「构建时设了背景」的那几张卡（导航页合并卡）要单独刷一下。
-     * - 第三百二十三轮：Dock 栏 / 槽位条的玻璃背板（`Skin.NAV_BG`）也吃这档透明度了，
+     * Dock 栏 / 槽位条的玻璃背板（`Skin.NAV_BG`）也吃这档透明度了，
      *   子 View 的显示列表不会被父 View 的 `invalidate()` 重录，得逐个点名重绘
      *   （`DockBarView.invalidateAll()` 连全局 Dock 悬浮窗里那条一起刷）。
      */
@@ -6574,7 +6574,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 卡片颜色选择器（第五十八轮）。
+     * 卡片颜色选择器。
      *
      * 复用现成的 [com.cardesk.launcher.ui.dialogs.ColorPickerDialog]，
      * 「恢复默认」= **跟随主题**（写 0）。
@@ -6599,7 +6599,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 仪表歌词颜色选择器（第一百三十七轮）。
+     * 仪表歌词颜色选择器。
      *
      * 复用现成的 [com.cardesk.launcher.ui.dialogs.ColorPickerDialog]，
      * 「恢复默认」= **跟随日夜**（写 0）。
@@ -6649,7 +6649,7 @@ fun toggleCam360() {
         Logx.i(LogTags.SETTING, "设置已应用")
         background.defaultDayNight = prefs.wallpaperDefaultDayNight
         background.wallpaper = prefs.wallpaper
-        // 自定义壁纸（第 105 轮，支持日夜双槽）：设置页里导入/删除后同步到桌面。
+        // 自定义壁纸（支持日夜双槽）：设置页里导入/删除后同步到桌面。
         background.custom = prefs.wallpaperCustom &&
             com.cardesk.launcher.core.CustomWallpaper.has(context)
         background.customUsesNightAsset = background.custom &&
@@ -6701,20 +6701,20 @@ fun toggleCam360() {
 
     private fun applyDockVisibility() {
         if (!::dock.isInitialized) return
-        // 第五十六轮：这里用的是**桌面自己**的隐藏开关（`hideHomeDock`），
+        // 这里用的是**桌面自己**的隐藏开关（`hideHomeDock`），
         // 不再是「隐藏原车 Dock」那个 —— 之前两者共用一个键，
         // 结果勾「隐藏原车 Dock」消失的是桌面自己的 Dock。
-        // 第九十四轮起全局 Dock 可以真正占用系统预留区；预留区生效时
+        // 全局 Dock 可以真正占用系统预留区；预留区生效时
         // 桌面自己的 Dock 必须让位（否则会出现「上一条+下一条」两条 Dock）。
         val globalReserved = prefs.globalDockEnabled && runCatching {
             com.cardesk.launcher.core.dock.NavInsets.applied(context)
         }.getOrDefault(false)
-        // 设置页（画板 s01..s25）是**整屏**覆盖：底部没有 Dock。
+        // 设置页是**整屏**覆盖：底部没有 Dock。
         // 这里必须并进 `hide` —— 单在 showSettings() 里设 GONE 会被 refresh() 里的
         // applyDockVisibility() 立刻改回 VISIBLE（实测两次都被覆盖）。
         // 全局 Dock 只有在**它自己真的画出来**时才顶替桌面这一条。
         // 它因「桌面在前台」/设置页/沉浸 App 收起时如果不画，桌面这条又让位，
-        // 整屏就一条 Dock 都没有（第245轮实机：点一次「立即切换」后底部全空）。
+        // 整屏就一条 Dock 都没有（实机：点一次「立即切换」后底部全空）。
         val globalCovering = globalReserved &&
             runCatching { com.cardesk.launcher.core.dock.GlobalDockService.isShowing() }
                 .getOrDefault(false)
@@ -6742,34 +6742,34 @@ fun toggleCam360() {
         }
         // 自绘状态栏的显隐：——
         // 「隐藏导航页状态栏」打开时，**只在导航页（page==1）隐藏**，第一页仍显示
-        // （第三十二轮起桌面只有两页，没有第三页了）。
+        // （桌面只有两页，没有第三页了）。
         // （原车状态栏的隐藏走 `prefs.hideStatus` → policy_control，不影响这一条。）
-        // 第三十七轮：「隐藏导航页状态栏」这个开关的**默认值改成 false**（见 `Prefs.hideNavStatus`），
+        // 「隐藏导航页状态栏」这个开关的**默认值改成 false**（见 `Prefs.hideNavStatus`），
         // 所以现在两页都显示状态栏 —— 用户要求「桌面第二页也需要显示状态栏」。
         val hideBar = page == PAGE_NAV && prefs.hideNavStatus
         val barVis = if (hideBar) View.GONE else View.VISIBLE
         if (statusBar.visibility != barVis) statusBar.visibility = barVis
-        // 第八十二轮：翻页圆点搬进了**状态栏那一行**的中间，
+        // 翻页圆点搬进了**状态栏那一行**的中间，
         // 所以状态栏被隐藏时圆点也要一起隐藏 —— 否则它会孤零零浮在屏幕顶部。
         if (::dots.isInitialized && dots.visibility != barVis) {
             dots.visibility = barVis
         }
-        // —— 顶部让位（第四十四轮：紧凑）——
+        // 顶部让位（紧凑）——
         //
         // 是「导航页整体下移 110px 给状态栏让位」
         // （用在 的 `topMargin`）。
         //
-        // 第四十三轮改成了「导航页顶到屏幕顶 + 状态栏透明浮层」，
-        // 用户反馈「内容不要顶到屏幕顶」，第四十四轮选定**紧凑**形态：
+        // 成了「导航页顶到屏幕顶 + 状态栏透明浮层」，
+        // 用户反馈「内容不要顶到屏幕顶」，选定**紧凑**形态：
         // 导航页整体下移到**状态栏那一行的底部**（`ROW_TOP + ROW_H` = 17 + 43 = 60），
         // 状态栏正好贴着内容的上沿 —— 既不顶到屏幕顶，中间也没有空白带。
         //
         // 状态栏**隐藏**时回到 8（贴顶，完全沉浸，与 一致）。
         //
-        // 第四十九轮按设计板 `s02-nav` 重排：导航页内容是一张 **left 44 / top 73 /
+        // 重排：导航页内容是一张 **left 44 / top 73 /
         // 宽 1832** 的卡片（底边贴 Dock 顶下沿 940，距 Dock 顶 28）。
         //
-        // 第五十二轮：状态栏缩到 2/3，内容基线 110 → 73，卡片高度跟着长高。
+        // 状态栏缩到 2/3，内容基线 110 → 73，卡片高度跟着长高。
         // 导航页的顶距只取决于 prefs.hideNavStatus（与当前在首页还是导航页无关），
         // 这样离屏预热的导航页始终与进场后的最终高度一致，切页不再触发 VirtualDisplay.resize。
         val navTop = if (prefs.hideNavStatus) {
@@ -6777,7 +6777,7 @@ fun toggleCam360() {
         } else {
             com.cardesk.launcher.ui.pages.NavPage.NAV_CONTENT_TOP
         }
-        // 高度跟着顶部一起算：底部对齐 Dock 上沿（1080 − 112 = 968，第192轮 Dock 高 112 贴底）。
+        // 高度跟着顶部一起算：底部对齐 Dock 上沿（1080 − 112 = 968，Dock 高 112 贴底）。
         val navHeight = DOCK_TOP_Y - navTop
         (navPage.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
             if (lp.topMargin != navTop || lp.height != navHeight) {
@@ -6827,7 +6827,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 启动状态栏连接状态采样（第138轮）。
+     * 启动状态栏连接状态采样。
      *
      * 采样在**后台线程**（2 秒一轮），**变了才**回调主线程。
      * 第一次采样是立刻做的（不等 2 秒）—— 状态栏一上来就该是准的，
@@ -6846,16 +6846,16 @@ fun toggleCam360() {
 
     private fun refresh() {
         if (!::statusBar.isInitialized) return
-        // 实车闪屏诊断（第三百零三轮）：心跳放在日夜检查**之前**——
+        // 实车闪屏诊断：心跳放在日夜检查**之前**——
         // 即便这轮触发了整桌重建（applyDayNightIfChanged 返回 true），
         // 计数与心跳也已经发生，节奏不会被「return」吞掉。
         diagRefreshCount++
         maybeDiagHeartbeat()
         if (applyDayNightIfChanged()) return
-        // 第222轮：视频壁纸的亮度（画面在独立图层上，只能直接拷视频的 Surface）。
+        // 视频壁纸的亮度（画面在独立图层上，只能直接拷视频的 Surface）。
         sampleVideoBackdropIfNeeded()
         val now = Date()
-        // 第220轮：**车控信号不再在主线程上读**。
+        // **车控信号不再在主线程上读**。
         //
         // 这一行以前是 `currentVehicleInfo()` ——
         // 它内部要走完 5 档车门降级链 + 3 档车窗降级链 + 行程 / 传感器 / 驾驶模式，
@@ -6886,7 +6886,7 @@ fun toggleCam360() {
         // 艺术家行默认值是空串，不要塞自造占位文案
         scenePage.mediaArtist = track?.artist?.ifBlank { "" } ?: ""
         scenePage.mediaSource = sourceLabel
-        // 第125轮：来源图标（真实 App 图标优先，取不到用自绘符号）。
+        // 来源图标（真实 App 图标优先，取不到用自绘符号）。
         scenePage.mediaSourceId = currentSourceId(track)
         updateMediaSourceIcon(scenePage.mediaSourceId)
         scenePage.mediaArtwork = track?.artwork
@@ -6898,7 +6898,7 @@ fun toggleCam360() {
         // fraction = 播放位置 / 总时长，总时长不可用时画 0（只留轨道）。
         scenePage.mediaPositionMs = track?.positionMs ?: 0L
         scenePage.mediaDurationMs = track?.durationMs ?: 0L
-        // 媒体浮窗（设计板 s13-float）开着的时候，卡片内容跟着会话走。
+        // 媒体浮窗开着的时候，卡片内容跟着会话走。
         floatLayer?.updateMediaFloat(
             track = scenePage.mediaTitle,
             artist = scenePage.mediaArtist,
@@ -6910,7 +6910,7 @@ fun toggleCam360() {
         scenePage.weatherDistrict = weatherDistrict
         scenePage.weatherSky = weatherSky
         scenePage.weatherTemp = weatherTemp
-        // 状态栏中置的「位置 + 天气」（第四轮新增）：
+        // 状态栏中置的「位置 + 天气」：
         // 城市优先用天气链路的实时值，没有就回落到定位链路落盘的城市（`weather_fix_city`）；
         // 温度没有天气数据时用车外温度兜底（与场景页天气卡同一口径）。
         statusBar.setLocationWeather(
@@ -6941,21 +6941,21 @@ fun toggleCam360() {
             it.carModel = prefs.carModel
             it.bind(info)
         }
-        // 第136轮：车门 / 盖未关 → 桌面弹窗提示（全关自动关、可手动关）。
+        // 车门 / 盖未关 → 桌面弹窗提示（全关自动关、可手动关）。
         syncDoorAlert(info)
         // 引导卡每秒重算一次 —— 红绿灯读秒要按秒往下走，
         // 信号超时（超过 TTL 没收到新帧）也要在这一轮里消失。
-        // 第 100 轮：**每轮都刷**，巡航卡没有 navGuideRaw 也要能更新/过期。
+        // **每轮都刷**，巡航卡没有 navGuideRaw 也要能更新/过期。
         applyNavGuide()
-        // 车模编号跟着设置走（第三十三轮：**接到第一页胎压卡的自绘图模**上）。
+        // 车模编号跟着设置走（**接到第一页胎压卡的自绘图模**上）。
         scenePage.carModel = prefs.carModel
         navPage.carModel = prefs.carModel
-        // 第155轮：胎压**数值字号**跟着设置走
+        // 胎压**数值字号**跟着设置走
         // （设置页滑杆 → `prefs.deskTpmsValueSp` → 场景页胎压卡）。
         // 这个滑杆在 `onProgressChanged` 里就会触发 `onApply` → `refresh()`，
         // 所以拖动过程中数字会实时变大变小。
         scenePage.tpmsValueSp = prefs.deskTpmsValueSp
-        // 第111轮：右侧固定「车况卡」的显隐跟着偏好走。
+        // 右侧固定「车况卡」的显隐跟着偏好走。
         // 设置页开关 → `prefs.carStatusCardVisible` → 这里 → 场景页。
         scenePage.showCarStatusCard = prefs.carStatusCardVisible
         scenePage.carStatusCardCompact = prefs.carStatusCardCompact
@@ -6965,19 +6965,19 @@ fun toggleCam360() {
         scenePage.carStatusBottomIndex = prefs.carStatusBottomIndex
         scenePage.cardFreePositions = prefs.cardFreePositions
         com.cardesk.launcher.core.ambient.AmbientLightController.onDayNightChanged(context, pal.night)
-        // 第148轮：「歌曲图片当卡片背景」的开关跟着偏好走。
+        // 「歌曲图片当卡片背景」的开关跟着偏好走。
         //
         // 设置页开关和「点封面图」操作的是**同一个键**（`prefs.navCoverBackdropEnabled`），
         // 所以这里每轮灌一遍就够 —— 谁改都行，下一轮立刻生效。
         navPage.coverBackdropEnabled = prefs.navCoverBackdropEnabled
-        // 第114轮：首页中央大字歌词的**整体缩放**跟着设置走
+        // 首页中央大字歌词的**整体缩放**跟着设置走
         // （设置页滑杆 → `prefs.sceneLyricScalePct` → 这里 → 场景页）。
         scenePage.lyricScale = prefs.sceneLyricScalePct / 100f
         scenePage.lyricLineGapScale = prefs.sceneLyricLineGapPct / 100f
-        // 第138轮：位置调整（水平 / 垂直偏移，设计 px）。
+        // 位置调整（水平 / 垂直偏移，设计 px）。
         scenePage.lyricOffsetX = prefs.sceneLyricOffsetX.toFloat()
         scenePage.lyricOffsetY = prefs.sceneLyricOffsetY.toFloat()
-        // 第117轮：布局同理（设置页「歌词布局」→ `prefs.sceneLyricLayout` → 场景页）。
+        // 布局同理（设置页「歌词布局」→ `prefs.sceneLyricLayout` → 场景页）。
         scenePage.lyricLayout = com.cardesk.launcher.core.media.LyricLayout.fromKey(prefs.sceneLyricLayout)
         // 首页中央大字歌词：受「显示首页大字歌词」开关控制，且导航栏歌词槽开启时自动让位（同一首歌只显示一处）。
         scenePage.showCenterLyric = prefs.sceneLyricEnabled && !slotBarShowsLyric()
@@ -6991,7 +6991,7 @@ fun toggleCam360() {
         navPage.playing = playing
         navPage.positionText = formatTime(track?.positionMs ?: 0L)
         navPage.durationText = formatTime(track?.durationMs ?: 0L)
-        // —— 第195轮：收藏按钮 / 播放模式按钮 ——
+        // 收藏按钮 / 播放模式按钮 ——
         //
         // `musicPackage` + `actionProbe` 一起决定这两个按钮**显不显示**：
         // 已知包查能力表，未知包看运行时探测（会话发了心形评分 / 暴露了播放模式）。
@@ -7000,7 +7000,7 @@ fun toggleCam360() {
         navPage.actionProbe = MusicController.get().actionProbe
         navPage.favoriteState = MusicController.get().favoriteState
         navPage.playModeState = MusicController.get().playModeState
-        // 第207轮：首页音乐卡也用**同一份**收藏态与能力判据，
+        // 首页音乐卡也用**同一份**收藏态与能力判据，
         // 两处显示必须一致（不然首页显示未收藏、导航页显示已收藏）。
         scenePage.musicPackage = track?.pkg
         scenePage.actionProbe = MusicController.get().actionProbe
@@ -7074,7 +7074,7 @@ fun toggleCam360() {
     private fun drawerShowing(): Boolean = ::drawerPage.isInitialized && drawerPage.parent != null
 
     /**
-     * 第206轮：**双指横滑在 `dispatchTouchEvent` 这一层观察并接管**。
+     * **双指横滑在 `dispatchTouchEvent` 这一层观察并接管**。
      *
      * 为什么不放在 [onInterceptTouchEvent]：模拟器实测（instrumentation）
      * 双指事件派发到 decorView 时，`onInterceptTouchEvent` 只收到 DOWN，
@@ -7097,7 +7097,7 @@ fun toggleCam360() {
     /**
      * 双指手势跟踪。
      *
-     * 第207轮修的三个问题（真机实测「双指滑不动」）：
+     * 修的三个问题（真机实测「双指滑不动」）：
      *
      * 1. **接管之后不再更新中位点** ——
      *    以前 [MotionEvent.ACTION_MOVE] 分支开头就 `if (twoFingerTaken) return`，
@@ -7137,7 +7137,7 @@ fun toggleCam360() {
             MotionEvent.ACTION_MOVE -> {
                 if (!twoFinger) return twoFingerTaken
                 if (ev.pointerCount < 2) return twoFingerTaken
-                // ★ 第207轮：**接管之后也要继续更新**中位点与间距 ——
+                // ★ **接管之后也要继续更新**中位点与间距 ——
                 //   否则抬手时算出来的位移永远停在「刚过接管线」那一点。
                 twoFingerMid = midX(ev)
                 twoFingerMidY = midY(ev)
@@ -7202,7 +7202,7 @@ fun toggleCam360() {
                 edgeIntercepted = false
                 edgeDownY = designY(ev.y)
                 threeFinger = false
-                // 第206轮：**单指不再翻页**（单指留给画中画里拖地图），
+                // **单指不再翻页**（单指留给画中画里拖地图），
                 // 翻页主手势改成双指横滑，见 twoFinger。
                 singleTracking = false
                 singleIntercepted = false
@@ -7213,9 +7213,9 @@ fun toggleCam360() {
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // 三指横滑换页（与
-                // ；第三十二轮把方向改成**横向**
+                // ；把方向改成**横向**
                 //
-                // 第八十二轮：**多指一律作废单指判定**。
+                // **多指一律作废单指判定**。
                 // 单指横滑的位移是按「第 1 根手指的落点」算的，
                 // 一旦变成双指/三指，位移会跳变，容易误判成一次翻页。
                 singleTracking = false
@@ -7235,7 +7235,7 @@ fun toggleCam360() {
                     singleTracking = false
                     return true
                 }
-                // 第三十七轮：**单指横滑**换页（主手势）。
+                // **单指横滑**换页（主手势）。
                 //
                 // 判定放在 `onInterceptTouchEvent` 里：位移超过接管阈值后才把事件抢回来，
                 // 子视图（底部卡片拖拽、画中画点位、Dock 媒体卡滑动）在此之前都还能正常响应。
@@ -7244,7 +7244,7 @@ fun toggleCam360() {
                 // Android 只有在「有子视图消费了 ACTION_DOWN」时才会继续回调
                 // `onInterceptTouchEvent` 处理后续 MOVE；没有任何子视图消费按下时
                 // （例如导航页右侧音乐卡的空白自绘区）这一层**根本收不到 MOVE**，
-                // 翻页就永远不触发。第八十二轮把最终判定挪到 [onTouchEvent]，
+                // 翻页就永远不触发。把最终判定挪到 [onTouchEvent]，
                 // 两条路径（子视图消费 / 没人消费）就都能翻页了。
                 if (singleTracking && ev.pointerCount == 1) {
                     singleDx = designX(ev.x) - singleDownX
@@ -7265,7 +7265,7 @@ fun toggleCam360() {
     /**
      * 根视图自己的触摸处理：单指横滑翻页的**最终判定**在这里。
      *
-     * **第八十二轮改这里的原因**（模拟器实测出来的）：
+     * **这里的原因**（模拟器实测出来的）：
      * 以前翻页判定挂在 `singleIntercepted` 上，而 `singleIntercepted`
      * 只在 [onInterceptTouchEvent] 里才可能被置位。可 Android 只有在
      * **有子视图消费了 ACTION_DOWN** 时才会继续把 MOVE 派发到
@@ -7290,7 +7290,7 @@ fun toggleCam360() {
             MotionEvent.ACTION_DOWN -> {
                 // 能收到 DOWN，说明**没有任何子视图消费了这次按下**
                 // （否则事件根本到不了根视图），这次横滑由自己从头到尾处理。
-                // 第206轮：单指不再翻页，翻页走双指（见 intercept 的 twoFinger）。
+                // 单指不再翻页，翻页走双指（见 intercept 的 twoFinger）。
                 singleTracking = false
                 singleIntercepted = false
                 singleDownX = designX(ev.x)
@@ -7309,7 +7309,7 @@ fun toggleCam360() {
                 // [onInterceptTouchEvent]（事件从一开始就直接进 onTouchEvent）。
                 // 实测：翻到第二页后在同一位置三指按下，intercept 分支完全没执行，
                 // threeFinger 恒为 false，三指右滑翻不回来。
-                // 这正是第 206 轮双指手势搬进 dispatchTouchEvent 时修过的同一个坑，
+                // 这正是双指手势搬进 dispatchTouchEvent 时修过的同一个坑，
                 // 三指这条路径当时漏了。
                 if (ev.pointerCount >= 3) {
                     twoFinger = false
@@ -7330,7 +7330,7 @@ fun toggleCam360() {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                // 第三十七轮：单指横滑换页收尾
+                // 单指横滑换页收尾
                 if (singleTracking) {
                     singleTracking = false
                     val step = PageGesture.singleFingerStep(singleDx, singleDy, SINGLE_FINGER_PX)
@@ -7345,7 +7345,7 @@ fun toggleCam360() {
                     singleIntercepted = false
                     return true
                 }
-                // 三指横滑换页收尾（第三十二轮：竖滑 → 横滑）
+                // 三指横滑换页收尾（竖滑 → 横滑）
                 if (threeFinger) {
                     threeFinger = false
                     val dx = threeFingerMid - threeFingerX
@@ -7411,7 +7411,7 @@ fun toggleCam360() {
         return kotlin.math.sqrt(dx * dx + dy * dy)
     }
 
-    /** 三指手势用的中间 X（第三十二轮：换页改成左右三指滑动）。 */
+    /** 三指手势用的中间 X（换页改成左右三指滑动）。 */
     private fun midX(ev: MotionEvent): Float {
         val n = ev.pointerCount.coerceAtMost(3)
         if (n <= 0) return designX(ev.x)
@@ -7423,7 +7423,7 @@ fun toggleCam360() {
     /**
      * 两指的中位点 Y（设计坐标）。
      *
-     * 第207轮：纵向位移必须和横向位移**同源** ——
+     * 纵向位移必须和横向位移**同源** ——
      * 横向用两指中位点，纵向也用两指中位点；
      * 以前纵向用的是第一根手指的 Y，两指不在同一水平线上时纵向分量会莫名很大。
      */
@@ -7454,7 +7454,7 @@ fun toggleCam360() {
             return true
         }
         if (drawerShowing()) {
-            // 第152轮：抽屉里的浮层（长按弹出的应用菜单 / 重命名 / 禁用确认）
+            // 抽屉里的浮层（长按弹出的应用菜单 / 重命名 / 禁用确认）
             // **优先于**抽屉本身关闭。
             //
             // 不这样分级的话，「长按打开菜单 → 按返回」会连抽屉一起关掉，
@@ -7479,7 +7479,7 @@ fun toggleCam360() {
             removeAnimated(dialog) { if (taskList === dialog) taskList = null }
             return true
         }
-        // 第五十四轮：叠在配置面板上的应用选择器要先收
+        // 叠在配置面板上的应用选择器要先收
         quickAppPicker?.let { dialog ->
             removeAnimated(dialog) { if (quickAppPicker === dialog) quickAppPicker = null }
             return true
@@ -7504,7 +7504,7 @@ fun toggleCam360() {
             closeSettings()
             return true
         }
-        // 第九十五轮补丁：最近任务面板也是全屏浮层，BACK 要先收掉它（否则会一直叠在桌面/设置下面）。
+        // 补丁：最近任务面板也是全屏浮层，BACK 要先收掉它（否则会一直叠在桌面/设置下面）。
         if (recentTasksPage != null) {
             closeRecents()
             return true
@@ -7522,7 +7522,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 收藏态 / 播放模式变了（第一九五轮）。
+     * 收藏态 / 播放模式变了。
      *
      * 这两个状态**不是**曲目的一部分（歌没换，收藏态变了），
      * 所以不能塞进 `onMediaChanged` —— 单独一个监听，收到就整页刷新。
@@ -7548,10 +7548,10 @@ fun toggleCam360() {
             mediaLyricFallback = MusicController.get().lyricState
             if (timeline != null && index >= 0) {
                 val lines = timeline.lines.map { it.text }
-                // 第三十三轮：第二页组合卡的播放器显示 **5 句**（上 2 + 当前 + 下 2），
+                // 第二页组合卡的播放器显示 **5 句**（上 2 + 当前 + 下 2），
                 // 整窗居中（expandedLyricWindow）。
                 navPage.setLyricWindow(lines, index)
-                // 第 113 轮：首页中央大字歌词也改成 **5 句**
+                // 首页中央大字歌词也改成 **5 句**
                 // （上 2 / 上 1 / 当前 / 下 1 / 下 2），字号分三档。
                 // 取句跟导航页共用 `LyricWindow.window` —— 同一份实现，两边不会错位。
                 scenePage.setLyricWindow(lines, index)
@@ -7559,7 +7559,7 @@ fun toggleCam360() {
                 scenePage.lyricPrev = navPage.lyricPrev
                 scenePage.lyricCurrent = navPage.lyricCurrent
                 scenePage.lyricNext = navPage.lyricNext
-                // 第四轮：当前句带**擦除高亮**
+                // 当前句带**擦除高亮**
                 // 比例随播放位置往前推（`wipe` 由 `LyricTimeline.wipeFraction` 算出）。
                 navPage.lyricWipe = wipe
                 scenePage.lyricWipe = wipe
@@ -7579,7 +7579,7 @@ fun toggleCam360() {
     }
 
     /**
-     * 桌面**第一帧**真正画出来的那一刻（启动分段打点，第191轮）。
+     * 桌面**第一帧**真正画出来的那一刻（启动分段打点，）。
      *
      * 为什么在这里打、而不是在某个子 View 的 `onDraw` 里：
      * `DockBarView` 是**共享**的 —— 全局 Dock（悬浮窗）是另一个实例，
@@ -7595,7 +7595,7 @@ fun toggleCam360() {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         MusicController.get().addListener(mediaListener)        // 导航引导数据源跟着窗口生命周期起停
-        // 第195轮：收藏态 / 播放模式变了也要刷（用户可能在播放器自己的界面里收藏了）。
+        // 收藏态 / 播放模式变了也要刷（用户可能在播放器自己的界面里收藏了）。
         MusicController.get().addActionStateListener(actionStateListener)
         navGuideSource?.start()
         // 窗口重新 attach：海拔采集在 detach 时停掉了，这里恢复（start 幂等）。
@@ -7619,14 +7619,14 @@ fun toggleCam360() {
         com.cardesk.launcher.core.HomeKeyRuntime.interceptorActive = homeKeyInterceptor?.active == true
         com.cardesk.launcher.core.HomeKeyRuntime.interceptorStatus =
             homeKeyInterceptor?.statusText ?: "未启动"
-        // 第138轮：状态栏连接类图标（蜂窝 / WiFi / 热点 / 蓝牙）按**真实状态**显示。
+        // 状态栏连接类图标（蜂窝 / WiFi / 热点 / 蓝牙）按**真实状态**显示。
         // 采样器跟窗口可见周期起停 —— 后台时不用采（车机本来就在省电）。
         if (activityVisible) {
             startSystemStatusSampling()
         }
-        // 第220轮：**车控信号采样**也在后台线程上跑（主线程不再做 30~60 次同步 binder）。
+        // **车控信号采样**也在后台线程上跑（主线程不再做 30~60 次同步 binder）。
         com.cardesk.launcher.vehicle.VehicleSignalSampler.start(context)
-        // 第九十三轮：窗口重建（后台回来 / 重新 addView）时把定时刷新重新挂上 ——
+        // 窗口重建（后台回来 / 重新 addView）时把定时刷新重新挂上 ——
         // onDetachedFromWindow() 里 removeCallbacksAndMessages(null) 会把它清掉。
         if (servicesStarted) {
             handler.removeCallbacks(ticker)
@@ -7635,7 +7635,7 @@ fun toggleCam360() {
                 handler.postDelayed(ticker, 1000L)
             }
         }
-        // 第211轮：**壁纸轮播心跳**也跟窗口可见周期走 ——
+        // **壁纸轮播心跳**也跟窗口可见周期走 ——
         // 它现在挂在类里的 `handler` 上，detach 时被 `removeCallbacksAndMessages(null)` 一起清掉了，
         // 所以重新 attach 时要再挂上（否则桌面切到后台再回来，轮播就不动了）。
         // 先 `removeCallbacks` 去重 —— attach 可能被调多次。
@@ -7643,18 +7643,18 @@ fun toggleCam360() {
         if (activityVisible) {
             handler.postDelayed(carouselTicker, 1000L)
         }
-        // 「向高德索要区域信息」也挪到 startServices()（第九十三轮冷启动修复）：
+        // 「向高德索要区域信息」也挪到 startServices（冷启动修复）：
         // 这是要发广播去问车机/高德的跨进程动作，挂在 onAttachedToWindow 里
         // 就等于排在首帧前面。现在等桌面画出第一帧、服务启动时再要。
     }
 
     override fun onDetachedFromWindow() {
-        // 第三百一十八轮：视频解码 executor 关掉（Activity 销毁，不需要再复用）。
+        // 视频解码 executor 关掉（Activity 销毁，不需要再复用）。
         videoCodecExecutor?.shutdown()
         videoCodecExecutor = null
         MusicController.get().removeListener(mediaListener)
         MusicController.get().removeActionStateListener(actionStateListener)
-        // 第211轮：这一句会**连壁纸轮播心跳一起清掉** ——
+        // 这一句会**连壁纸轮播心跳一起清掉** ——
         // 心跳现在挂在类里的 `handler` 上（原来它自己 new Handler，清不掉）。
         handler.removeCallbacksAndMessages(null)
         handler.removeCallbacks(carouselTicker)
@@ -7672,10 +7672,10 @@ fun toggleCam360() {
         com.cardesk.launcher.core.HomeKeyRuntime.onGoHome = null
         com.cardesk.launcher.core.HomeKeyRuntime.onShowRecents = null
         com.cardesk.launcher.core.HomeKeyRuntime.reset()
-        // 第138轮：连接状态采样一起停（后台线程 + 定时器都收掉）。
+        // 连接状态采样一起停（后台线程 + 定时器都收掉）。
         systemStatusSampler?.stop()
         systemStatusSampler = null
-        // 第220轮：车控信号采样一起停（后台线程 + 定时器都收掉）。
+        // 车控信号采样一起停（后台线程 + 定时器都收掉）。
         com.cardesk.launcher.vehicle.VehicleSignalSampler.stop()
         // 车机昼夜回调不再往已销毁的视图派发
         com.cardesk.launcher.vehicle.AdaptapiDayNight.detach()

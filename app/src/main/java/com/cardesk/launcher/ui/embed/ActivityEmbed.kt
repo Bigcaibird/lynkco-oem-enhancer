@@ -103,7 +103,7 @@ object ActivityEmbed {
     private const val READY_SLOW_TOTAL_MS = 300_000L
 
     /**
-     * 判定 task 归属时最多查多少个最近任务（第224轮）。
+     * 判定 task 归属时最多查多少个最近任务。
      *
      * 与 `PipSurface.MAX_RUNNING_TASKS` 同口径：取最近 50 个足够覆盖
      * 「画中画承载应用 + 桌面 + 几个系统界面」。
@@ -114,7 +114,7 @@ object ActivityEmbed {
     private val starters = java.util.WeakHashMap<View, ReadyStarter>()
 
     /**
-     * 第226轮：**我们自己**建的虚拟屏（`ui/pip/PipMirrorHost.kt`）的 displayId。
+     * **我们自己**建的虚拟屏（`ui/pip/PipMirrorHost.kt`）的 displayId。
      *
      * 窗口透明时画中画改走「自建虚拟屏 + `TextureView` 镜像」，
      * 那块 View 不是 `ActivityView`、没有 `mVirtualDisplay` 字段可探，
@@ -125,7 +125,7 @@ object ActivityEmbed {
      */
     private val hostedDisplayIds = java.util.WeakHashMap<View, Int>()
 
-    /** 登记「这块 View 的承载画面在我们自己建的虚拟屏 [displayId] 上」（第226轮）。 */
+    /** 登记「这块 View 的承载画面在我们自己建的虚拟屏 [displayId] 上」。 */
     fun bindHostedDisplay(view: View, displayId: Int) {
         synchronized(hostedDisplayIds) { hostedDisplayIds[view] = displayId }
         Logx.i(LogTags.NAV_UI, "画中画宿主屏已登记", "display" to displayId)
@@ -353,7 +353,7 @@ object ActivityEmbed {
     // ------------------------------------------------------------------ 启动
 
     /**
-     * 抑制「surface 重建时重新拉起承载应用」**一次**（第139轮）。
+     * 抑制「surface 重建时重新拉起承载应用」**一次**。
      *
      * ## 为什么需要
      *
@@ -490,7 +490,7 @@ object ActivityEmbed {
      *
      * 启动 API 的顺序见类注释：带 displayId 的优先。
      *
-     * ## 第141轮补的一脚：启动之后**把 task 搬到我们的虚拟屏**
+     * ## 补的一脚：启动之后**把 task 搬到我们的虚拟屏**
      *
      * 启动顺序、旗标、Intent **一个字都没改**（车机验证过的路径保持原样）。
      * 只是在启动成功之后补一次「**它到底落在哪个屏上**」的检查：
@@ -552,12 +552,12 @@ object ActivityEmbed {
             PendingIntent.getActivity(ctx, intent.`package`?.hashCode() ?: 0, intent, PIP_PENDING_INTENT_FLAGS)
         }.getOrNull() ?: return false
 
-        // ① 两参重载 `startActivity(PendingIntent, ActivityOptions)`（**优先**，第139轮验过这条路）。
+        // ① 两参重载 `startActivity(PendingIntent, ActivityOptions)`（**优先**，验过这条路）。
         //
         // 关键：**它用的是我们传进去的 options**，所以 options 里**必须带 launchDisplayId**。
-        // 第140轮以前这里传的是 `makeCustomAnimation(ctx, 0, 0)` —— 里面没有 launchDisplayId
+        // 以前这里传的是 `makeCustomAnimation(ctx, 0, 0)` —— 里面没有 launchDisplayId
         // → 一旦某些 ROM 上这个重载真的按我们给的 options 来，
-        // 承载应用就会落到**默认显示器** = **全屏抢屏**（第139轮那个症状的同款）。
+        // 承载应用就会落到**默认显示器** = **全屏抢屏**（那个症状的同款）。
         //
         // 拿不到我们这个 VirtualDisplay 的 id 就不用这条路（宁可换一条，也别把应用丢到主屏）。
         val vid = virtualDisplayIdOf(view)
@@ -641,7 +641,7 @@ object ActivityEmbed {
         private var cancelled = false
 
         /**
-         * 「等太久了，停止轮询」（第六十七轮）。
+         * 「等太久了，停止轮询」。
          *
          * ## 为什么不能直接用 [cancelled]
          *
@@ -669,7 +669,7 @@ object ActivityEmbed {
         private var surfaceCreatedCount = 0
 
         /**
-         * 「下一次 surface 重建不重新拉起承载应用」（第139轮搬家用）。
+         * 「下一次 surface 重建不重新拉起承载应用」（搬家用）。
          *
          * 只生效一次 —— 用掉就清掉，绝不长期挂着。
          */
@@ -696,13 +696,13 @@ object ActivityEmbed {
          * AOSP 的 `ActivityView` 在 surface 重建时**不会**重新创建 VirtualDisplay，
          * 也就不会再次触发 `onActivityViewReady`。
          *
-         * ## 第67轮的写法：重建时**无条件**重新拉起
+         * ## 的写法：重建时**无条件**重新拉起
          *
          * 当时的假设是「surface 重建 ⇒ 承载应用需要重新拉起」。
          * 用的是那套 NEW_TASK 旗标 —— 但实测**并不总是**「拉到前台」：
          * 承载应用会被重新走一遍启动流程，落回它自己的首页。
          *
-         * ## 第224轮：**先判 task 在哪块屏，再决定要不要拉起**
+         * ## **先判 task 在哪块屏，再决定要不要拉起**
          *
          * 用户报「导入视频壁纸后，画中画的高德跑回首页」。实车日志里
          * 每次 `承载面重建，重新拉起承载应用` 之后都跟着一条
@@ -719,7 +719,7 @@ object ActivityEmbed {
          * （判不准不动，是因为误判的代价是「把用户正在用的应用踢回首页」，
          *  漏判有进程看门狗兜底。）
          *
-         * ## 第六十七轮补的一条
+         * ## 补的一条
          *
          * **还没启动过**的时候也要启动 ——
          * 以前这里只处理「已经启动过 → 重建」，
@@ -763,7 +763,7 @@ object ActivityEmbed {
                     "承载面首次就绪",
                     "pkg" to pkg,
                     "times" to surfaceCreatedCount,
-                    // 顺带记下我们这个 VirtualDisplay 的 id（第140轮）：
+                    // 顺带记下我们这个 VirtualDisplay 的 id：
                     // 这是黑屏判据的另一半 —— 拿不到它，判据整条失效。
                     // API 28 上以前恒为 null（ActivityView 持有的是
                     // android.hardware.display.VirtualDisplay，不是 android.view.Display）。
@@ -772,9 +772,9 @@ object ActivityEmbed {
                 handler.post { attempt("surface") }
                 return
             }
-            // —— 第224轮：task 还在我们屏上就不重新拉起 ——
+            // task 还在我们屏上就不重新拉起 ——
             val state = ActivityEmbed.hostTaskState(view, pkg)
-            // —— 第321轮：明确了「task 在别的屏上」→ **搬回来**，不重拉 ——
+            // 明确了「task 在别的屏上」→ **搬回来**，不重拉 ——
             //
             // 这是用户报的那条路径：dock 快捷应用把地图**全屏**拉起（task 落在主屏）
             // → 直接按 dock split 键切到导航页。这时 SurfaceView 销毁又重建，
@@ -782,9 +782,9 @@ object ActivityEmbed {
             // 「按没黑处理」直接返回 → 画中画一直黑，而且没有任何自动恢复。
             //
             // 现在判据有宽度证据 → OFF_OUR_DISPLAY。动作选**搬 task**而不是
-            // `startActivity` 重拉：重拉会把用户正在用的应用踢回首页（第224轮
+            // `startActivity` 重拉：重拉会把用户正在用的应用踢回首页（
             // 用户报的就是这个），而搬家只换屏、不重启进程，画面立刻回来。
-            // 搬不动的话还有黑屏自愈的 RELAUNCH 兜底（第321轮它也会拿到真判据了）。
+            // 搬不动的话还有黑屏自愈的 RELAUNCH 兜底（它也会拿到真判据了）。
             if (state == HostTaskDisplay.State.OFF_OUR_DISPLAY) {
                 Logx.i(
                     LogTags.NAV_UI,
@@ -916,7 +916,7 @@ object ActivityEmbed {
     }
 
     /**
-     * 取承载面所在**窗口**（画面探针采样用，第130轮）。
+     * 取承载面所在**窗口**（画面探针采样用，）。
      *
      * ## 为什么优先从窗口采，而不是从 SurfaceView 的 surface 采
      *
@@ -958,11 +958,11 @@ object ActivityEmbed {
     }
 
     /**
-     * 读一个任务的 **displayId**（第130轮；第224轮修正适用范围）。
+     * 读一个任务的 **displayId**（；修正适用范围）。
      *
      * `ActivityManager.RunningTaskInfo` 的 `displayId` 是隐藏字段（公开 SDK 里没有）→ 反射读。
      *
-     * ## 第224轮实测：**API 28 上这个字段根本不存在**
+     * ## 实测：**API 28 上这个字段根本不存在**
      *
      * 之前这里注释写的是「AOSP 从 API 21 起就有 `TaskInfo.displayId`」——
      * 在 API 28 基准模拟器上实测**不成立**：`RunningTaskInfo` 的字段只有
@@ -987,7 +987,7 @@ object ActivityEmbed {
     }.getOrNull()
 
     /**
-     * 取承载面所在 **VirtualDisplay 的 displayId**（第130轮；第140轮补 API 28）。
+     * 取承载面所在 **VirtualDisplay 的 displayId**（；补 API 28）。
      *
      * ## 为什么需要它
      *
@@ -997,7 +997,7 @@ object ActivityEmbed {
      * 这跟 AOSP 官方 `VirtualDisplay Launcher` 示例判活的方式一致：
      * `task.displayId == virtualDisplay.getDisplayId()`。
      *
-     * ## 第140轮补上的洞：API 28 上这一路以前是**恒空**的
+     * ## 的洞：API 28 上这一路以前是**恒空**的
      *
      * AOSP 9（`android-9.0.0_r1`）的 `android.app.ActivityView`：
      *
@@ -1014,7 +1014,7 @@ object ActivityEmbed {
      * **永远取不到 displayId** → 判据恒为「不知道」
      * → **黑屏自愈那一整级在车机上等于没生效**。
      *
-     * ## 取 displayId 的坑（第130轮实测踩过）
+     * ## 取 displayId 的坑（实测踩过）
      *
      * `ActivityView` 内部有两块「display」：
      * - `mHost.mDisplay` —— **承载面自己所在的那个显示器**（我们桌面的 display 0），
@@ -1030,7 +1030,7 @@ object ActivityEmbed {
      * @return null = 取不到（判据不可用，调用方必须按「不知道」处理）
      */
     fun virtualDisplayIdOf(view: View): Int? {
-        // 0) 第226轮：自己建的虚拟屏（窗口透明时的画中画镜像路线）
+        // 0) 自己建的虚拟屏（窗口透明时的画中画镜像路线）
         synchronized(hostedDisplayIds) { hostedDisplayIds[view] }?.let { return it }
 
         val candidates = ArrayList<VirtualDisplayIdResolver.Candidate>(4)
@@ -1080,7 +1080,7 @@ object ActivityEmbed {
     }
 
     /**
-     * 取承载面的 **VirtualDisplay 对象**（第三百零六轮）。
+     * 取承载面的 **VirtualDisplay 对象**。
      *
      * 取值顺序与 [virtualDisplayIdOf] 完全一致（同一套反射字段），
      * 只是**返回对象本身**，用来问它「你的输出 Surface 还在吗」。
@@ -1111,7 +1111,7 @@ object ActivityEmbed {
     }
 
     /**
-     * 取这个 VirtualDisplay **当前的输出 Surface**（第三百零六轮）。
+     * 取这个 VirtualDisplay **当前的输出 Surface**。
      *
      * `VirtualDisplay.getSurface()` 是公开 API；返回 null 表示这个虚拟屏
      * **根本没有输出面** —— 此时它上面的内容画到哪里都没人看得到，用户看到的就是黑。
@@ -1123,7 +1123,7 @@ object ActivityEmbed {
     }.getOrNull()
 
     /**
-     * 体检：承载面的 VirtualDisplay **现在有没有可用的输出面**（第三百零六轮）。
+     * 体检：承载面的 VirtualDisplay **现在有没有可用的输出面**。
      *
      * @return true = 有且有效；false = **没有输出面**（画面必黑）；null = 判不了
      *         （取不到 VirtualDisplay，例如透明窗口镜像路线）
@@ -1132,7 +1132,7 @@ object ActivityEmbed {
         val vd = virtualDisplayOf(view) ?: return null
         val current = displaySurfaceOf(vd) ?: return false
         if (!current.isValid) return false
-        // 第三百零六轮（第二版）：**光 isValid 不够**。
+        // （第二版）：**光 isValid 不够**。
         //
         // SurfaceView 的 surface 被销毁重建后，旧 Surface 对象在 GC/release 之前
         // 仍然 `isValid() == true`；而 VirtualDisplay 还绑在**旧的那个** surface 上
@@ -1145,7 +1145,7 @@ object ActivityEmbed {
 
     /**
      * 诊断用：VirtualDisplay 绑的 surface 与 SurfaceView 现在的 surface
-     * **是不是同一个对象**（第三百零六轮）。
+     * **是不是同一个对象**。
      *
      * @return null = 取不到；true = 同一个；false = 不是（= 绑的是旧的/别的 surface）
      */
@@ -1157,7 +1157,7 @@ object ActivityEmbed {
     }
 
     /**
-     * 承载面的输出面丢了就**重新绑上**（第三百零六轮，不重启应用）。
+     * 承载面的输出面丢了就**重新绑上**（不重启应用）。
      *
      * ## 这是黑屏的「不流血」修法
      *
@@ -1204,12 +1204,12 @@ object ActivityEmbed {
     }
 
     /**
-     * 承载应用 task 的归属快照（第224轮）。
+     * 承载应用 task 的归属快照。
      *
      * @property state 四态判据（[HostTaskDisplay]）
      * @property ourDisplayId 我们自己的 VirtualDisplay id；null = 取不到
      * @property taskDisplayIds 匹配到承载应用的 task 各自的 displayId（读不到某项时为 null）
-     * @property taskWidthsDp 同上各 task 的显示配置宽（dp，第321轮的宽度证据；读不到为 null）
+     * @property taskWidthsDp 同上各 task 的显示配置宽（dp，的宽度证据；读不到为 null）
      */
     data class HostTaskInfo(
         val state: HostTaskDisplay.State,
@@ -1219,12 +1219,12 @@ object ActivityEmbed {
     )
 
     /**
-     * 查「承载应用的 task 现在在哪块屏上」（第224轮）。
+     * 查「承载应用的 task 现在在哪块屏上」。
      *
      * ## 为什么下沉到这里
      *
      * 这段能力原来在 `PipSurface.isTaskOnOurDisplay()` 里（第130/140轮），
-     * 但第224轮 `ReadyStarter` 也要用同一个判断 —— 两份实现必然分叉。
+     * 但`ReadyStarter` 也要用同一个判断 —— 两份实现必然分叉。
      * 所以统一搬到这里：**判据只有一份**，`PipSurface` 与 `ReadyStarter` 都调它。
      *
      * ## 两个「查不到」的区别
@@ -1234,15 +1234,15 @@ object ActivityEmbed {
      * - 列表非空但没有承载应用的 task → 真的被系统回收了
      *   ⇒ [HostTaskDisplay.State.NOT_FOUND]。
      *
-     * ## 第224轮补：API 28 没有 `RunningTaskInfo.displayId`
+     * ## 补：API 28 没有 `RunningTaskInfo.displayId`
      *
      * 之前这里直接 `displayIdOfTask()`（反射 `displayId`），而 AOSP 9 的
      * `RunningTaskInfo` **根本没有这个字段**（实测字段清单见 [displayIdOfTask]）——
      * 于是「task 在哪块屏」在车机与基准模拟器上恒为 null，四态永远 UNKNOWN。
      *
-     * ## 第321轮补：宽度作第二套证据（这一条补上后判据才真的可用）
+     * ## 补：宽度作第二套证据（这一条补上后判据才真的可用）
      *
-     * 第224轮把 API 28 上的判据留在安全侧（判不准就不动），代价是
+     * 把 API 28 上的判据留在安全侧（判不准就不动），代价是
      * 「task 真的跑到主屏上」也没人管 —— 用户报的
      * 「dock 全屏打开地图 → 直接切导航页 → 画中画黑屏」正是这个洞：
      * 承载面重建时判成 UNKNOWN → 既不搬也不重拉，黑屏自愈也拿不到证据。
@@ -1273,7 +1273,7 @@ object ActivityEmbed {
             it.baseActivity?.packageName == pkg || it.topActivity?.packageName == pkg
         }
         val displayIds = mine.map { displayIdOfTask(it) }
-        // —— 第321轮：displayId 读不到时补「任务显示配置的宽度」这第二套证据 ——
+        // displayId 读不到时补「任务显示配置的宽度」这第二套证据 ——
         //
         // 上面 displayIds 在本平台（车机 API28 / AOSP 9）**恒为 null**（没有 displayId 字段），
         // 所以四态判据一直恒 UNKNOWN。补上宽度证据后，「task 真的在主屏上」就能被判成

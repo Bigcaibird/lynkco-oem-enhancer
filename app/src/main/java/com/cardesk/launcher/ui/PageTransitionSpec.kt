@@ -6,7 +6,7 @@ package com.cardesk.launcher.ui
  * 这里只放数字，不碰 Android —— `ui/LauncherView.slidePage()` 负责把它们
  * 喂给 `ObjectAnimator`。
  *
- * ## 第191轮：竖滑改横滑，600ms 改 260ms
+ * ## 竖滑改横滑，600ms 改 260ms
  *
  * 之前那套是「竖向滑 ±60px + 交叉淡入 + 缩放 0.98」，600 / 700ms。
  *

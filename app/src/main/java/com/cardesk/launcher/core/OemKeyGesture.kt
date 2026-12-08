@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 第三百一十五轮：**方控广播的手势机**（纯逻辑，不 import Android ⇒ 可 JVM 单测）。
+ * **方控广播的手势机**（纯逻辑，不 import Android ⇒ 可 JVM 单测）。
  *
  * ## 与 [KeyGesture] 的区别
  *

@@ -8,7 +8,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 桌面启动时的「检查一次在线更新」（第九十八轮）。
+ * 桌面启动时的「检查一次在线更新」。
  *
  * 和 [AppUpdate] 的分工：
  * - [AppUpdate] 只负责「拉清单 / 下载 / 安装」，本身不关心什么时候查；

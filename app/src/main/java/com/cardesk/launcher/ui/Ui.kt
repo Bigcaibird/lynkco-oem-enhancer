@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 无 XML 的界面搭建小工具。所有尺寸都按 1920×1080 设计稿像素写。
+ * 无 XML 的界面搭建小工具。所有尺寸都按 1920×1080 像素写。
  */
 object Ui {
 

@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 状态栏连接类图标的**显示规则**（第138轮，**纯逻辑**，可 JVM 单测）。
+ * 状态栏连接类图标的**显示规则**（**纯逻辑**，可 JVM 单测）。
  *
  * ## 之前是什么状态
  *
@@ -57,7 +57,7 @@ object SystemStatusPolicy {
      * 注意：[NO_SIGNAL] 与 [UNKNOWN] 的标记必须**肉眼可区分**，
      * 不能都退化成「四根空条」（见 `StatusIconLayoutTest` / `ShellStatusBar.drawCellular`）。
      *
-     * ## 第三百三十五轮：UNKNOWN 的颜色改了
+     * ## UNKNOWN 的颜色改了
      *
      * 用户反馈「有网络但显示没网络，颜色不好，灰色显得像是没有信号」。
      *
@@ -214,7 +214,7 @@ object SystemStatusPolicy {
      * - 等级 0（实测无信号）→ [SignalState.NO_SIGNAL]；
      * - 其余（等级 1..4）→ [SignalState.NORMAL]。
      *
-     * ## 第三百三十六轮：「读不到」不再等于「没信号」
+     * ## 「读不到」不再等于「没信号」
      *
      * 上一轮的顺序是：
      * ```

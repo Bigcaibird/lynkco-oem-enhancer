@@ -6,7 +6,7 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * 车身状态（车门开闭 / 后备箱）——走 AdaptAPI 的 **ICarFunction** 通道。
  *
- * ## 第七十一轮：按车机端 jar 的实测定案
+ * ## 按车机端 jar 的实测定案
  *
  * 拿到车机端 `ecarx.adapterapi.jar`（只含 `classes.dex`）反汇编后，
  * 「车门车窗为什么读不到」这件事有了**确定答案**，不再靠猜：
@@ -162,7 +162,7 @@ object AdaptapiBody {
      * - 固件支持探针说「不支持」的直接剔除；
      * - 探针判不了（固件没这个方法）就照常都试。
      *
-     * ## 第七十一轮：探针真的开始说话了
+     * ## 探针真的开始说话了
      *
      * 车机端 `isFunctionSupported` 返回的是 `FunctionStatus` 枚举，
      * 之前这里 `as? Boolean` 强转**永远拿到 null**，所以探针等于没有 ——
@@ -217,7 +217,7 @@ object AdaptapiBody {
      * 车门状态的一次读取结果。
      *
      * @param eachClosed 四门各自的开闭（顺序同 [DOOR_ZONES]）；
-     *   **每一项独立** —— 某一扇读不出来时那一项是 null，其余照常（第四十五轮改）
+     * **每一项独立** —— 某一扇读不出来时那一项是 null，其余照常
      * @param allClosed 四门是否全部关闭（返回值）；null = 读不出来
      * @param hood 引擎盖（true = 关）；null = 读不到
      * @param trunk 后备箱（true = 关）；null = 读不到
@@ -251,7 +251,7 @@ object AdaptapiBody {
     /**
      * 读一次车门状态（一次通道调用里把整体值与四个门位都读出来）。
      *
-     * ## 第七十一轮：先问固件「支不支持」，再决定要不要探
+     * ## 先问固件「支不支持」，再决定要不要探
      *
      * 车机端 jar（`ecarx.adapterapi.jar`）里 `CarFunctionValueImpl.getFunctionValue`
      * 的功能号分派表里**根本没有 `BCM_FUNC_DOOR_POS`** ——
@@ -277,7 +277,7 @@ object AdaptapiBody {
         val func = doorFunc()
         // —— 逐门位（每一扇独立：读不到的那一扇留 null，不作废整组）——
         // 剪枝在 [doorZoneProbes] 里做：固件支持探针说「不支持」的区域不会被读。
-        // 探针修好之后（第七十一轮），这台车机上四个门位全部判为「不支持」，
+        // 探针修好之后，这台车机上四个门位全部判为「不支持」，
         // 于是这里**一次都不会去探** —— 诊断包里那 3536 条无效日志就是这么来的。
         val perZone = MutableList<Boolean?>(DOOR_ZONES.size) { null }
         var anyZone = false
@@ -319,7 +319,7 @@ object AdaptapiBody {
         }
         if (!anyZone) {
             // —— 第三档：CarPropertyManager 的 DOOR_POS 属性（降级链的最后一档）——
-            // 第三十六轮核对《车辆运行数据 API 对照表》时补齐：
+            // 核对《车辆运行数据 API 对照表》时补齐：
             // `aggregatePosClosed(373295872)` 走的就是
             // `DOOR_POS`（`0x16400B00`，AOSP 标准属性 id），我们之前没接这一档。
             val viaProp = CarBodySignals.readDoorsViaProperty()
@@ -327,7 +327,7 @@ object AdaptapiBody {
                 Logx.i(LogTags.SIGNAL, "车门状态走 DOOR_POS 属性", "closed" to viaProp.joinToString(","))
                 return DoorState(viaProp, BodyState.aggregateAllClosed(viaProp), hood = hood, trunk = trunk)
             }
-            // —— 这条日志**必须节流**（第七十八轮）——
+            // 这条日志**必须节流**——
             //
             // 之前它每次轮询都打一条 WARN，而轮询是**每秒约十次**的节奏 ——
             // 真机诊断包里「车门状态读不到」刷了 730 条，
@@ -515,7 +515,7 @@ object AdaptapiBody {
     /**
      * 四扇车窗的开闭（**true = 开**），顺序 FL/FR/RL/RR；读不到返回 null。
      *
-     * ## 第七十一轮：改走**浮点通道**，逐扇才有值
+     * ## 改走**浮点通道**，逐扇才有值
      *
      * 车机端 jar 里逐扇车窗只有一个信号：
      * `PaSpeechWinCtrlFrntLe` / `FrntRi` / `ReLe` / `ReRi`，
@@ -539,7 +539,7 @@ object AdaptapiBody {
      * 口径见 [CarSignalMath.interpretWindowPosition]：
      * `0` = 关、`> 0` = 开、`< 0` = 读不出来。
      *
-     * ## 第七十四轮：`0` 有歧义，要靠固件支持与否来分
+     * ## `0` 有歧义，要靠固件支持与否来分
      *
      * 厂商的**浮点**读失败时返回 **`0.0f` 而不是 `-1`**
      * （`status == ABNORMAL` / `data` 越界 / 信号为 null → 一律翻译成 `0.0f`）。

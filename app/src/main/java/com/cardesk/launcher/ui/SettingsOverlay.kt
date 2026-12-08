@@ -66,7 +66,7 @@ import com.cardesk.launcher.vehicle.VinReader
  * - **两块 L2 玻璃浮层**：左导航 x=24、宽 [NAV_W]，右内容 x=420、宽 1476，
  *   两者 y=64..1056（高 992）、间距 24；圆角 [PANEL_RADIUS]，
  *   材质用 [GlassDrawable]（按位置取模糊背景 + 填充 + 1px 描边 + 顶部高光）；
- * - 暗罩 26%（[SHELL_SCRIM_ALPHA]）—— **桌面仍然透出来**（第124轮的要求），
+ * 暗罩 26%（[SHELL_SCRIM_ALPHA]）—— **桌面仍然透出来**（的要求），
  *   所以只有两块面板自己带模糊，不铺整屏 backdrop（那会把桌面卡片全糊掉）；
  * - 左栏：分组标题 14px 弱字 + 条目 18px，选中 = accent 淡底胶囊 + accent 字、无描边；
  *   画板左栏**没有品牌标题**，34px「桌面设置」已删；
@@ -112,7 +112,7 @@ import com.cardesk.launcher.vehicle.VinReader
  * 2. **s08 卡片圆角默认 24**：同上，`CardStyle.DEFAULT_RADIUS = 28`，
  *    要改也落在 `core/CardStyle.kt`。
  * 3. **s11 Dock 圆角默认 32**：`Prefs.dockCornerRadius` 默认 0，且
- *    `DockCornerRadiusDefaultTest` 明写「第190轮起 Dock 圆角默认值应为 0（直角横条）」——
+ * `DockCornerRadiusDefaultTest` 明写「Dock 圆角默认值应为 0（直角横条）」——
  *    改成 32 必须同时改 `core/Prefs.kt` 和那条断言，超出「只改一个文件」的范围。
  * 4. **s11 两栏 vs 一条单元测试**：`SettingsDropdownTest.按钮底边到下一项要真的有空隙_不是零距离`
  *    要求「配置 Dock 快捷应用…」是 `body` 的**直属子节点**且后面还有一行；
@@ -146,7 +146,7 @@ class SettingsOverlay(
     /**
      * 屏幕底部被**别的窗口**吃掉的高度（设计 px）。
      *
-     * ## 为什么需要它（第三百零七轮，用户 m02052）
+     * ## 为什么需要它（用户 m02052）
      *
      * 实车/模拟器上 `GlobalDockService` 的全局 Dock 是一个**独立窗口**
      * （type 2024 导航栏面板，`[0,968][1920,1080]`）——
@@ -174,14 +174,14 @@ class SettingsOverlay(
     var onApply: (() -> Unit)? = null
 
     /**
-     * 「立即切换」（s06）：把当前明暗**真的翻过来**。
+     * 「立即切换」：把当前明暗**真的翻过来**。
      *
      * 画板里这是一个动作按钮，不是「重放设置」。没有接这个钩子时退回 [onApply]。
      */
     var onToggleDayNight: (() -> Unit)? = null
 
     /**
-     * 「默认媒体源」被改（第 125 轮）。
+     * 「默认媒体源」被改。
      *
      * 传来源 id。宿主负责落盘 + 锁定对应的包 + 刷新桌面。
      */
@@ -197,7 +197,7 @@ class SettingsOverlay(
     /**
      * 导航栏槽位配置变了：让宿主把槽位重新读回来并刷到槽位条上。
      *
-     * ## 为什么需要单独一个回调（第154轮）
+     * ## 为什么需要单独一个回调
      *
      * 「恢复默认 15 槽位」只调 [onApply] 是不够的 ——
      * `onApply` → `LauncherView.onSettingsApplied()` 只在「增强导航栏开关」或
@@ -213,7 +213,7 @@ class SettingsOverlay(
     /**
      * 首页中央大字歌词的**缩放**变了：让场景页立刻重画。
      *
-     * 第 114 轮：拖滑杆时桌面在背后就能看到字变大 —— 等每秒 tick 刷新太慢，
+     * 拖滑杆时桌面在背后就能看到字变大 —— 等每秒 tick 刷新太慢，
      * 拖着滑杆却要等一秒才看到反馈，很别扭。
      */
     var onSceneLyricChanged: (() -> Unit)? = null
@@ -221,10 +221,10 @@ class SettingsOverlay(
     /**
      * 预览条用的**真实歌词**（顺序 = 布局的行序：最上 → 最下）。
      *
-     * 第 115 轮：返回 null 就用预览条自带的示例文案。
+     * 返回 null 就用预览条自带的示例文案。
      * 桌面正在放歌时用真实歌词，用户看到的就是自己那首歌变大的效果。
      *
-     * 第 117 轮：要**按布局**取 —— 三行和 KTV 两行显示的句子不一样，
+     * 要**按布局**取 —— 三行和 KTV 两行显示的句子不一样，
      * 预览必须跟桌面显示的那几行一致。
      */
     var lyricPreviewLines: ((com.cardesk.launcher.core.media.LyricLayout) -> List<String>?)? = null
@@ -236,7 +236,7 @@ class SettingsOverlay(
     var onShowStatusApps: (() -> Unit)? = null
 
     /**
-     * 「Dock 快捷应用」配置面板（第五十四轮）。
+     * 「Dock 快捷应用」配置面板。
      *
      * Dock 最右边多了一段快捷应用槽位，槽位内容由用户在这里配
      * （也可以直接长按 Dock 上的槽位进同一个面板）。
@@ -258,7 +258,7 @@ class SettingsOverlay(
     var onShowPipPicker: ((Boolean) -> Unit)? = null
 
     /**
-     * 壁纸被换掉（第五十七轮）。
+     * 壁纸被换掉。
      *
      * 设置页只管落盘（`design_wallpaper_index`），**真正的画面更新**交给桌面：
      * 桌面收到后立刻把 `BackgroundView` 换成新壁纸，用户在设置页里就能看到效果。
@@ -289,27 +289,27 @@ class SettingsOverlay(
     /** 删除夜间自定义壁纸。 */
     var onDeleteCustomNightWallpaper: (() -> Unit)? = null
 
-    /** 壁纸轮播开关变了（第207轮）。 */
+    /** 壁纸轮播开关变了。 */
     var onWallpaperCarouselChange: ((Boolean) -> Unit)? = null
 
-    /** 视频壁纸开关变了（第207轮；true = 开）。 */
+    /** 视频壁纸开关变了（；true = 开）。 */
     var onVideoWallpaperChange: ((Boolean) -> Unit)? = null
 
-    /** 打开系统相册选视频（第207轮：视频壁纸）。 */
+    /** 打开系统相册选视频（视频壁纸）。 */
     var onImportVideoWallpaper: (() -> Unit)? = null
 
     /**
-     * 打开**应用内**的视频选择器（第219轮）。
+     * 打开**应用内**的视频选择器。
      *
      * 实车上系统选择器不可靠（秒退、不带 uri）⇒ 主路径改成我们自己列视频。
      * 系统那条路保留为**备选**（见 [onImportVideoWallpaper]）。
      */
     var onPickVideoWallpaper: (() -> Unit)? = null
 
-    /** 删除已导入的视频壁纸（第207轮）。 */
+    /** 删除已导入的视频壁纸。 */
     var onDeleteVideoWallpaper: (() -> Unit)? = null
 
-    // ---------------------------------------------------------------- 第三百一十八轮：夜间视频
+    // 夜间视频
     /** 点「导入夜间视频…」（应用内视频选择器）。 */
     var onPickNightVideoWallpaper: (() -> Unit)? = null
     /** 点「用系统选择器导入夜间…」。 */
@@ -321,7 +321,7 @@ class SettingsOverlay(
     var onOnlineWallpaperApplied: ((com.cardesk.launcher.core.wallpaperstore.WallpaperKind, Boolean) -> Unit)? = null
 
     /**
-     * 卡片风格改了（第五十八轮）：透明度 / 颜色 / 圆角。
+     * 卡片风格改了：透明度 / 颜色 / 圆角。
      *
      * 设置页只管落盘 + 刷新预览，**全局生效**交给桌面（桌面要重算 token 并刷新画面）。
      */
@@ -334,7 +334,7 @@ class SettingsOverlay(
     var onOverlayOpacityChange: (() -> Unit)? = null
 
     /**
-     * 打开卡片颜色选择器（第五十八轮）。
+     * 打开卡片颜色选择器。
      *
      * 复用现成的 [com.cardesk.launcher.ui.dialogs.ColorPickerDialog]，
      * 选中后桌面会把结果写回 `prefs.cardColor`。
@@ -349,9 +349,9 @@ class SettingsOverlay(
      *
      */
     /**
-     * 左侧导航树（第149轮重排）。
+     * 左侧导航树（重排）。
      *
-     * ## 第149轮改了什么
+     * ## 了什么
      *
      * ① **合并同模块的页面** —— 原来 28 项，现在 21 项：
      *
@@ -447,7 +447,7 @@ class SettingsOverlay(
     private lateinit var bodyScroll: ScrollView
 
     /**
-     * 当前写入目标（画板 s07 / s08 / s11 / s25 是**两栏**页面）。
+     * 当前写入目标。
      *
      * 这些页面的正文不是「一条竖列」而是左右两栏，所以页面代码里通用的
      * 排版件（[section] / [switchRow] / [note] …）必须能写进「某一栏」。
@@ -506,7 +506,7 @@ class SettingsOverlay(
     /** 待「鼓一下」的卡片圆点（卡片标题）。 */
     private var pendingRadioBump: String? = null
 
-    // ---------------------------------------------------------- ADB 调试页（第五十五轮）
+    // ADB 调试页
 
     /** ADB 页最近一次操作的结论（切走再切回来还在）。 */
     private var adbLastAction: String = "打开本页只检查状态；点下方按钮才会更改调试设置。"
@@ -586,12 +586,12 @@ class SettingsOverlay(
     /**
      * 壳层：**两块 L2 玻璃浮层**（左分组导航 + 右内容区）。
      *
-     * 设计稿 s01 的坐标（1920×1080 设计 px）：
+     * 的坐标（1920×1080 设计 px）：
      *   导航 x=24..396（宽 372）、内容 x=420..1896（宽 1476）、两者 y=64..1056（高 992）。
      * 这里按 [Design.W] / [Design.H] 算外边距，不写死 1920：
      * 1920×1080 下与画板逐像素对齐，compact（手机档）时整体收紧。
      *
-     * 取舍：**保留桌面透出**（第124轮定下的要求），
+     * 取舍：**保留桌面透出**（定下的要求），
      * 所以暗罩只压 26%，模糊感全部交给两块面板自己的 [GlassDrawable]。
      */
     private fun build() {
@@ -633,7 +633,7 @@ class SettingsOverlay(
         val gap = if (compact) 16 else SHELL_GAP
         leftWidth = if (compact) 300 else NAV_W
         panelWidth = screenW - side * 2
-        // 第三百零七轮：把「被全局 Dock 窗口吃掉的那一条」从面板高度里减掉，
+        // 把「被全局 Dock 窗口吃掉的那一条」从面板高度里减掉，
         // 否则设置页最后两行（ADB 调试 / 诊断日志）落在盖住区里，看不见也点不到。
         panelHeight = (screenH - top - bottom - bottomReserve.coerceIn(0f, screenH / 3f)).toInt()
         val contentX = side + leftWidth + gap
@@ -681,7 +681,7 @@ class SettingsOverlay(
         navScroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             // 5 组 26 条按用户要求放松行距后，一屏放不下 —— 底部做 48px 渐隐，
-            // 让人一眼看出「下面还有」，而不是以为树就到这里（第247轮）。
+            // 让人一眼看出「下面还有」，而不是以为树就到这里。
             isVerticalFadingEdgeEnabled = true
             overScrollMode = View.OVER_SCROLL_NEVER
         }
@@ -697,7 +697,7 @@ class SettingsOverlay(
         // 不再画 1px 竖线 —— 那根线是「一张整卡切成两半」的旧形态。
         // ---- 右栏：内容区 --------------------------------------------------
         //
-        // 设计稿：页标题 28px 粗体，左边距 30、字形顶在面板内 y≈33；
+        // 页标题 28px 粗体，左边距 30、字形顶在面板内 y≈33；
         // 关闭是右上角一个 56×56 的白色圆角方块 + 「×」，不是文字「关闭」胶囊。
         // 页标题与右上角的关闭方块**同一中心线**：关闭块是 56 高、top 24，
         // 标题原来是个 40 高的框、top 22 —— 加上 28px 字自身基线偏上，
@@ -749,11 +749,11 @@ class SettingsOverlay(
      * ## 为什么叫 `buildNavTree` 而不是 `switchTab`
      *
      * 以前这里还有个「全局 / 系统」两个 tab 的概念（`globalGroups` / `systemGroups` +
-     * 一条计数徽标）。第四十九轮起那条切换条就**不画了**，左栏改成单棵树，
+     * 一条计数徽标）。那条切换条就**不画了**，左栏改成单棵树，
      * 但那两份 list 和两个计数 View 一直留着 —— 它们从来没被 `addView` 进视图树，
      * 是**纯死代码**：每次打开设置页都会白白构造一遍。
      *
-     * 第149轮把它们连同 `tabView()` / `paintTab()` 一起删掉。
+     * 把它们连同 `tabView` / `paintTab` 一起删掉。
      */
     private val activeGroups: List<NavGroup>
         get() = if (!oemEnhancedMode) {
@@ -769,9 +769,9 @@ class SettingsOverlay(
         val groups = activeGroups
         navList.removeAllViews()
         navRows.clear()
-        // 设计板 s05 的树坐标：y 起点 100，组标题后 +28，每个条目 +34，每组结束 +10。
+        // 的树坐标：y 起点 100，组标题后 +28，每个条目 +34，每组结束 +10。
         //
-        // 第六十一轮按用户要求「左边太紧凑」把节奏放松：
+        // 按用户要求「左边太紧凑」把节奏放松：
         //   - 条目行距 34 → [TREE_ITEM_STEP]（行高 [TREE_ITEM_H] + 间隙）；
         //   - 组标题 → 首条目 28 → [TREE_GROUP_STEP]（分组因此一眼能分开）；
         //   - 组尾 → 下一组组标题 10 → [TREE_GROUP_END]。
@@ -834,7 +834,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 重建「车辆信息」页（第179轮）。
+     * 重建「车辆信息」页。
      *
      * 「车况卡视角」行的可见性取决于**当前车模编号对应的资产**与「写实车模」开关；
      * 用户在本页里改车模/开关时立刻重建，避免出现「已经切成纯俯视车、这一行还挂着」。
@@ -844,7 +844,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 重建「歌词」页（第138轮）。
+     * 重建「歌词」页。
      *
      * 「位置复位」把偏移清零之后，**滑杆的读数与滑块位置得跟着回到 0** ——
      * 滑杆只在用户自己拖的时候刷新读数，光改偏好它是不知道的。
@@ -866,7 +866,7 @@ class SettingsOverlay(
         }
         // 「启动后」只属于「启动切换」页
         // 「开源与声明」不在导航组里，标题固定
-        // 第149轮：合并掉的那几个 key 仍然**保留路由**（外部深链 / 旧快捷入口
+        // 合并掉的那几个 key 仍然**保留路由**（外部深链 / 旧快捷入口
         // 可能还在用它们），但它们已经不在导航树里了 —— 所以标题要单独给，
         // 否则深链进来会看到一片空白标题。
         val label = when (key) {
@@ -879,7 +879,7 @@ class SettingsOverlay(
         }
         pageTitle.text = label
         // 离开上一页：把这一页挂的监听 / 定时器摘掉
-        // （第七十轮：氛围灯页订阅了实时频谱）
+        // （氛围灯页订阅了实时频谱）
         pageTeardown?.invoke()
         pageTeardown = null
         body.removeAllViews()
@@ -1002,7 +1002,7 @@ class SettingsOverlay(
     /**
      * 一个分区的标题。
      *
-     * ## 第149轮的 UI 优化
+     * ## 的 UI 优化
      *
      * 以前是 `22f textFaint` + `topMargin 8` —— 在 1920 宽的车机屏上，
      * 这个字号配上最弱的那档颜色，**几乎看不见**。
@@ -1037,12 +1037,12 @@ class SettingsOverlay(
      * 一行说明文字。
      *
      * **返回这个 TextView**：有些说明会跟着用户的选择变
-     * （比如第117轮的「歌词布局」—— 切到 KTV 两行时，
+     * （比如的「歌词布局」—— 切到 KTV 两行时，
      * 说明要从「上一句 / 当前句 / 下一句」改成「当前句在上、下一句在下」）。
      * 那种地方要能**就地改文案**，不能只在建页时写一次。
      */
     private fun note(text: String, parent: LinearLayout = hostCol): TextView {
-        // 第150轮：说明行打上标记，测试才能从视图树里把它挑出来
+        // 说明行打上标记，测试才能从视图树里把它挑出来
         // （见 [SettingsCopyTest]）—— 精简文案后要能盯住「别又加回来」。
         val tv = Ui.text(context, text, 16f, pal.textDim).apply {
             setLineSpacing(8f, 1f)
@@ -1055,10 +1055,10 @@ class SettingsOverlay(
     /**
      * 一行**原始数据**（不是「说明文字」）—— **不打** [NOTE_MARK]。
      *
-     * ## 第221轮：为什么日志预览不该打说明文字的标记
+     * ## 为什么日志预览不该打说明文字的标记
      *
      * [NOTE_MARK] 的含义是「这是一行**说明文案**，要对着白名单核」
-     * （第150轮把设置页里的啰嗦文案删干净后立的规矩）。
+     * （把设置页里的啰嗦文案删干净后立的规矩）。
      *
      * 而「最近日志」那一段显示的是**日志原文**——它是数据，不是文案：
      *
@@ -1115,7 +1115,7 @@ class SettingsOverlay(
         )
         if (!subtitle.isNullOrEmpty()) {
             textBox.addView(
-                // 第150轮：副标题打上标记，测试才能把它从视图树里挑出来
+                // 副标题打上标记，测试才能把它从视图树里挑出来
                 // （见 [SettingsCopyTest]）—— 精简文案后要能盯住「别又加回来」。
                 Ui.text(context, subtitle, ROW_SUB, pal.textDim).apply { tag = SUBTITLE_MARK },
                 LinearLayout.LayoutParams(-1, -2).also { it.topMargin = 4 },
@@ -1165,7 +1165,7 @@ class SettingsOverlay(
      *
      * @param valueColor 指定取值颜色；不传时按 [ok] 走（绿 / 弱文字）。
      *
-     * @return 取值那个 TextView（第五十五轮：ADB 页要在操作后**原地刷新**取值，
+     * @return 取值那个 TextView（ADB 页要在操作后**原地刷新**取值，
      *         所以这里把视图交出去，而不是只往 body 里塞。
      */
     private fun kvRow(
@@ -1290,7 +1290,7 @@ class SettingsOverlay(
         if (labelTaken > 0) {
             holder.addView(labelBox, FrameLayout.LayoutParams(labelTaken, -1, Gravity.CENTER_VERTICAL))
         }
-        // 画板的 chips **一律右对齐到正文右内边**（s01/s02/s05/s06/s11/s25 都是这个形态）。
+        // 画板的 chips **一律右对齐到正文右内边**。
         //
         // 以前把 seg 直接塞进 HorizontalScrollView，内容从滚动区左边开始排 ——
         // 于是 3 个选项的一行也贴着左边界，和画板差了整整 800px。
@@ -1310,7 +1310,7 @@ class SettingsOverlay(
         }
         segBox.addView(seg, LinearLayout.LayoutParams(-2, -2))
         scroll.addView(segBox, ViewGroup.LayoutParams(-1, -2))
-        // 第125轮：**初始就滚到选中项**。
+        // **初始就滚到选中项**。
         //
         // 「默认媒体源」有 9 个选项、选中的是第 7 个（通用音乐）——
         // 不滚过去的话，打开设置页看到的是 QQ音乐/网易云一排**没高亮**的 chip，
@@ -1338,7 +1338,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 分段控件（设计板 `.seg`）：**容器透明**，每个选项自己是一颗胶囊。
+     * 分段控件：**容器透明**，每个选项自己是一颗胶囊。
      *
      * 画板 s07「轮播间隔」/ s23「平台判定」都是这个形态：
      * 未选中 = 一层软白（[Skin.surfaceSoft]）+ 无描边，选中 = accent 12% 底 + accent 描边。
@@ -1355,7 +1355,7 @@ class SettingsOverlay(
             orientation = LinearLayout.HORIZONTAL
             // 容器**不画底**：选项之间留 8px 空隙，靠各自的胶囊分界。
             background = Ui.round(TRANSPARENT, PILL, 0f, TRANSPARENT)
-            // 第151轮：打标记，测试要能断言「哪一页还在用 chip 行」。
+            // 打标记，测试要能断言「哪一页还在用 chip 行」。
             tag = CHIP_SEG_MARK
         }
         val views = ArrayList<TextView>()
@@ -1392,7 +1392,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 分段项两态（设计板 `.seg span`）：
+     * 分段项两态：
      * - 选中：**accent 12% 底 + 1px accent 描边 + accent 字**；
      * - 未选中：软白底（[Skin.surfaceSoft]）+ 无描边 + 次级文字。
      *
@@ -1489,7 +1489,7 @@ class SettingsOverlay(
      * @param selectedIndex 当前选中的下标；越界 = 没选中（显示「未选择」）。
      */
     /**
-     * 媒体源选择浮层（画板 11，第245轮）。
+     * 媒体源选择浮层（画板 11，）。
      *
      * 画板 11 是一枚 **361×625 的紧凑浮层**，三处入口共用同一套版式：
      * 设置页 s05「默认媒体源」、首页音乐卡的来源行（弹在卡片**上方**）、
@@ -1727,7 +1727,7 @@ class SettingsOverlay(
 
         val valueText = Ui.text(context, options.getOrNull(selectedIndex) ?: "未选择", 16f, pal.text).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            // 第151轮：打标记，测试才能从视图树里把「当前值」挑出来
+            // 打标记，测试才能从视图树里把「当前值」挑出来
             // （见 [SettingsCopyTest]）。
             tag = DROPDOWN_VALUE_MARK
         }
@@ -1761,7 +1761,7 @@ class SettingsOverlay(
             setPadding(0, 6, 0, 6)
         }
         hostCol.addView(panel, LinearLayout.LayoutParams(-1, -2).also {
-            // 第151轮：面板**底部**也要留间距 ——
+            // 面板**底部**也要留间距 ——
             // 不留的话展开的列表会直接贴住下面那一行（跟 actionButton 那个毛病一样）。
             // GONE 时这个 margin 不生效，收起状态不占任何空间。
             it.bottomMargin = 20
@@ -1784,7 +1784,7 @@ class SettingsOverlay(
             val item = Ui.text(context, text, 16f, pal.textDim).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(24, 0, 24, 0)
-                // 第151轮：打标记，测试才能从视图树里把「展开后的选项」挑出来。
+                // 打标记，测试才能从视图树里把「展开后的选项」挑出来。
                 tag = DROPDOWN_OPTION_MARK
                 isClickable = true
                 // 按压反馈：选项是展开列表里唯一能点的东西。
@@ -1968,13 +1968,13 @@ class SettingsOverlay(
             readout.postDelayed({ nudging = false }, MotionSpec.VALUE_DURATION)
         }
         // 标签 220 够放下「卡片透明度」这类 5 字标签；剩下的宽度都给滑杆
-        // （原来给 300，s08 左栏 541 里滑杆只剩 150px，几乎拖不动）。
+        // 。
         holder.addView(caption, LinearLayout.LayoutParams(SLIDER_LABEL_W, -1))
         val bar = SeekBar(context).apply {
             this.max = ((max - min) / step).coerceAtLeast(0)
             progress = ((value - min) / step).coerceIn(0, this.max)
             progressTintList = android.content.res.ColorStateList.valueOf(pal.accent)
-            // 第245轮（用户反馈「滑杆看不见/压在字上」）：轨道底色要给出来。
+            // （用户反馈「滑杆看不见/压在字上」）：轨道底色要给出来。
             // 不给时 SeekBar 用系统默认灰，在近白面板上几乎看不见 ——
             // 圆角为 0 的那一档（进度 0）就只剩一个白点悬在空白里。
             progressBackgroundTintList =
@@ -2041,7 +2041,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 动作按钮（设计板的「白条 / 实底条」）：圆角 [BUTTON_RADIUS]、高 64。
+     * 动作按钮：圆角 [BUTTON_RADIUS]、高 64。
      *
      * @param primary accent 实底（主操作，如「检查更新」「导出诊断包」）
      * @param danger 危险色实底（恢复/删除类）
@@ -2056,7 +2056,7 @@ class SettingsOverlay(
      * 字号 / 圆角 / 填充 / 按压反馈 —— 两处若各写一份，画板那种「白条」很快就不一致了。
      */
     private fun makeButton(text: String, primary: Boolean, danger: Boolean, full: Boolean): TextView =
-        // 第五十一轮：实底按钮上的文字用 `--accentInk`（日间白 / 夜间深青），
+        // 实底按钮上的文字用 `--accentInk`（日间白 / 夜间深青），
         // 之前写死夜间的 `0xFF08101C`，日间在青绿实底上几乎看不清。
         Ui.text(
             context,
@@ -2067,7 +2067,7 @@ class SettingsOverlay(
         ).apply {
             gravity = if (full) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
             setPadding(BUTTON_PAD, 14, BUTTON_PAD, 14)
-            // 第151轮：打标记，测试要能盯住「按钮底边有没有留间距」
+            // 打标记，测试要能盯住「按钮底边有没有留间距」
             //（见 [SettingsButtonGapTest]）—— 不打标记就只能靠源码断言，
             // 那是查不出「间距够不够」的。
             tag = ACTION_BUTTON_MARK
@@ -2164,7 +2164,7 @@ class SettingsOverlay(
     }
 
     /**
-     * **两栏**正文（画板 s07 / s08 / s11 / s25 都是左右两栏）。
+     * **两栏**正文。
      *
      * 左栏给固定宽（画板量出来的那一档），右栏吃掉剩下的宽度，中间 [gap]。
      * 两栏各自是一个纵向 LinearLayout，用 [inColumn] 把通用的排版件写进去，
@@ -2201,7 +2201,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 胶囊标签（画板 s05「已安装 / 未安装 / 兜底来源」、s23 状态位都是这个形态）。
+     * 胶囊标签。
      *
      * 形态：**满圆角 + 同色 12% 软底 + 同色字**，高 [PILL_TAG_H]。
      * 颜色一律由调用方从调色板派生（[Palette.ok] / [Palette.textDim] / [Palette.accent] …），
@@ -2267,7 +2267,7 @@ class SettingsOverlay(
 
     /** 启动切换。 */
     private fun bootBody() {
-        // 第155轮：「自动导航投屏」这一项**删掉了**。
+        // 「自动导航投屏」这一项**删掉了**。
         // 它写的 `start_navi_cast_enabled` 全仓没有任何代码读 —— 开机流程里
         // 没有任何导航投屏动作，这个开关从设下那天起就是纯装饰。
         // 跟「桌面开机启动」「胎压数字字号」不同，那两项现在有实现了（见下），
@@ -2298,7 +2298,7 @@ class SettingsOverlay(
             val from = prefs.flag(KEY_BRIDGE_ENABLED)
             prefs.setFlag(KEY_BRIDGE_ENABLED, it)
             logSetting(KEY_BRIDGE_ENABLED, "方控桥接开关", from, it)
-            // 第八十七轮：桥不跟着开关即时启停的话，用户会以为「开了没反应」
+            // 桥不跟着开关即时启停的话，用户会以为「开了没反应」
             MusicController.get().syncBridgePreference()
         }
         // 画板 s03 开关下面有一行说明（验收报告 P2-6：实现里缺了这行）。
@@ -2308,7 +2308,7 @@ class SettingsOverlay(
 
     /** 按键增强。 */
     /**
-     * 「按键增强」页（画板 `s02-keys.png`）。
+     * 「按键增强」页。
      *
      * ## 行高是画板的紧凑档，不是 128
      *
@@ -2347,7 +2347,7 @@ class SettingsOverlay(
                 keySlot("长按", prefs.voiceLongAction, { prefs.voiceLongAction = it }, prefs.voiceLongMode) {
                     prefs.voiceLongMode = it
                 }
-                // 第三百一十五轮：车机方控走**广播**（不是 KeyEvent），真车上又没法用 adb
+                // 车机方控走**广播**（不是 KeyEvent），真车上又没法用 adb
                 // 模拟按键（shell 没权限）。所以这一页自己带一块「按键通路」自检：
                 // 显示最近一次收到的按键，并能往执行端灌一次单击 / 长按，
                 // 用来在车上确认「配置 → 手势 → 动作」这条链是通的。
@@ -2374,7 +2374,7 @@ class SettingsOverlay(
                     renderKeysContent()
                 }
 
-                // 第三百一十七轮：Home 键双击。
+                // Home 键双击。
                 //
                 // 车机上 Home 键短按回桌面是系统行为，双击默认开**车机自己的**最近任务。
                 // 这里把双击改成打开本项目的最近任务页；接管状态与最近一次 Home 事件都
@@ -2691,7 +2691,7 @@ class SettingsOverlay(
 
     /** 桌面自启（case "autostart"）。 */
     private fun autostartBody() {
-        // 第155轮：这个开关**接上实现**了。
+        // 这个开关**接上实现**了。
         //
         // 之前它写进 `desktop_boot_autostart` 就没人读 —— 但其实**功能一直存在**：
         // BootReceiver 开机时会显式拉一次桌面（兜底那些不主动 re-launch HOME 的车机），
@@ -2706,7 +2706,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 启动与开机（第149轮：把「桌面自启」并进来）。
+     * 启动与开机（把「桌面自启」并进来）。
      *
      * ## 为什么合并
      *
@@ -2747,7 +2747,7 @@ class SettingsOverlay(
         // 画板 s06 在开关行和卡片之间有一行分区标签「同步方式」
         // （验收报告：实现里这三张卡直接贴在开关下面，没有这行标签）。
         section("同步方式")
-        // 三个来源**并排**（画板 s06 是三张卡片横着排）。
+        // 三个来源**并排**。
         // 竖着堆三行的话，选一次要滚过半屏才能比出另外两个的差别。
         val modeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         cardChoice(
@@ -2861,7 +2861,7 @@ class SettingsOverlay(
         holder.addView(radio, LinearLayout.LayoutParams(32, -2))
         if (host != null) {
             host.addView(holder, LinearLayout.LayoutParams(0, CARD_CHOICE_H, 1f).also {
-                // 卡片之间 20 的间隙（画板 s06：456 + 21 + 456 + 21 + 462 ≈ 1416）。
+                // 卡片之间 20 的间隙。
                 if (host.childCount > 0) it.leftMargin = CARD_CHOICE_GAP
             })
         } else {
@@ -2888,7 +2888,7 @@ class SettingsOverlay(
         Logx.event(LogTags.SETTING, "打开时间选择器", "title" to title, "current" to minutes)
         val overlay = FrameLayout(context)
         val scrim = View(context).apply {
-            // 第五十一轮：遮罩跟随主题，不再写死 60% 黑。
+            // 遮罩跟随主题，不再写死 60% 黑。
             setBackgroundColor(Skin.SCRIM)
             isClickable = true
         }
@@ -2912,7 +2912,7 @@ class SettingsOverlay(
 
         scrim.setOnClickListener { dismissPicker() }
         sheet.addView(Ui.text(context, title, 26f, pal.text, bold = true), LinearLayout.LayoutParams(-1, 44))
-        // 第150轮：去掉了原来那句「24 小时制 · 点按箭头调整」的说明文字 ——
+        // 去掉了原来那句「24 小时制 · 点按箭头调整」的说明文字 ——
         // 滚轮本身的样式已经说明了一切。腾出来的间距补在滚轮上面，别让标题和滚轮贴死。
         val wheels = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2999,9 +2999,9 @@ class SettingsOverlay(
     }
 
     /**
-     * 壁纸设置（第五十七轮新增页）。
+     * 壁纸设置（页）。
      *
-     * 第四十九轮「浮屿」把壁纸压成了纯色底，用户明确要求
+     * 「浮屿」把壁纸压成了纯色底，用户明确要求
      * 「默认壁纸不要用纯色的，用风景、拟物类的」——
      * 这一页就是挑风景的入口：上面一张大预览，下面 9 张缩略图（点一下立刻换）。
      *
@@ -3009,7 +3009,7 @@ class SettingsOverlay(
      * 所以「缩略图里长什么样，桌面上就是什么样」。
      */
     /**
-     * 壁纸设置（画板 `s07-wallpaper.png`）：**两栏**。
+     * 壁纸设置：**两栏**。
      *
      * 左栏（598 宽）= 当前壁纸大预览 + 自定义壁纸（空框 / 预览 + 导入 / 使用 / 删除）；
      * 右栏（784 宽）= 9 张预设壁纸的 3×3 网格 + 壁纸轮播 + 视频壁纸。
@@ -3832,7 +3832,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 卡片风格（第五十八轮新增页）：**透明度 / 颜色 / 圆角**。
+     * 卡片风格（页）：**透明度 / 颜色 / 圆角**。
      *
      * 这一页改的是**全局 token**：
      * - **透明度** → 卡面 + 卡内两层一起变透明（壁纸透得出来）；
@@ -3845,12 +3845,12 @@ class SettingsOverlay(
     // ------------------------------------------------------------- 桌面卡片（C2）
 
     /**
-     * 桌面卡片布局（第九十五轮 C2）：每张卡的宽度档位与显隐。
+     * 桌面卡片布局（C2）：每张卡的宽度档位与显隐。
      *
      * 顺序拖拽仍在桌面上长按拖动；这里只调整宽度和显隐，改完立即落盘并重排。
      */
     /**
-     * 桌面卡片（第149轮：把「卡片风格」并进来）。
+     * 桌面卡片（把「卡片风格」并进来）。
      *
      * ## 为什么合并
      *
@@ -3860,7 +3860,7 @@ class SettingsOverlay(
      * 顺序：样式在前（上面），布局在后（下面）。
      */
     /**
-     * 「桌面卡片」页（画板 `s08-cards.png`）：**两栏固定版式**。
+     * 「桌面卡片」页：**两栏固定版式**。
      *
      * 左栏（541 宽）= 预览 + 卡片透明度 + 卡片圆角 + 卡片颜色 + 「恢复跟随主题颜色」；
      * 右栏（841 宽）= 每张卡一行的宽度档位 / 显示开关 + 卡片库 + 「恢复默认布局」。
@@ -3887,7 +3887,7 @@ class SettingsOverlay(
      */
     private fun cardsBody() {
         val store = com.cardesk.launcher.core.CardLayout.PrefsStore(prefs)
-        // 第179轮：胎压卡已从桌面下线（CardLayout.REMOVED），设置页也不再列它。
+        // 胎压卡已从桌面下线（CardLayout.REMOVED），设置页也不再列它。
         val layout = com.cardesk.launcher.core.CardLayout.active(
             com.cardesk.launcher.core.CardLayout.normalize(
                 store.load() ?: com.cardesk.launcher.core.CardLayout.DEFAULT,
@@ -4162,7 +4162,7 @@ class SettingsOverlay(
         if (pkg.isBlank()) "未设置" else (appLabelOf(pkg) ?: pkg)
 
     /**
-     * Dock 快捷应用（第五十四轮）。
+     * Dock 快捷应用。
      *
      * Dock 最右边是一段快捷应用槽位（默认 3 个），这里进配置面板挑应用；
      * 也可以直接**长按 Dock 上的某个槽位**进同一个面板。
@@ -4204,7 +4204,7 @@ class SettingsOverlay(
 
     /** 360 环影。 */
     private fun pageCamera360() {
-        // 第154轮：下面「视角延迟 / 按键视角」是**跟着总开关条件渲染**的
+        // 下面「视角延迟 / 按键视角」是**跟着总开关条件渲染**的
         // （关着就 return，不画）。可总开关原来只写偏好、不重建本页，
         // 于是用户拨开开关，眼前什么都没变 —— 得切走再切回才看得到子项，
         // 很容易被当成「这一页坏了」。
@@ -4236,7 +4236,7 @@ class SettingsOverlay(
             prefs.camera360KeyView = to
             logSetting("camera360_key_view_v2", "按键视角", from, to)
         }
-        // 第三百一十轮：下面这些视角/联动项**真的有执行端**了 ——
+        // 下面这些视角/联动项**真的有执行端**了 ——
         // `vehicle/Camera360Link` 订阅挡位与雷达信号，按这里的配置决定「开环影 + 切哪个视角」。
         // 以前它们只写偏好、无人读，所以整段被收起来过；现在补回并接到执行端。
         //
@@ -4464,7 +4464,7 @@ class SettingsOverlay(
     }
 
     /**
-     * ADB 调试页（第五十五轮）。
+     * ADB 调试页。
      *
      * 原来这一页只有一个「自动 ADB」开关（写 `adb_enabled` 一个键）。
      * 这一轮把「领克 05 调试工具 2.0」逆出来的**完整无线 ADB 链路**整合进来
@@ -4677,14 +4677,14 @@ class SettingsOverlay(
     /**
      * 桌面歌词（case "desktoplyric"）。
      *
-     * ## 为什么单独开一页（第一百三十七轮）
+     * ## 为什么单独开一页
      *
      * 以前这些设置和仪表歌词、壁纸、胎压、车模挤在同一个页面里
      * （当时那个页面的导航名字叫「仪表歌词」，内容却大半是桌面歌词），
      * 仪表歌词的真正入口还藏在页面最底下那个「打开布局参数对话框…」按钮里 ——
      * **入口名字和内容对不上**，用户根本不知道去哪找。
      *
-     * 第一百三十七轮起拆成三页，各归各位：
+     * 拆成三页，各归各位：
      * - 「桌面歌词」= 这一页（桌面**自己**屏幕上显示的歌词）；
      * - 「仪表歌词」= [pageClusterLyric]（**投到副屏**的歌词）；
      * - 「车辆信息」= [pageCarInfo]（胎压 / 车模 / 数据源）。
@@ -4832,7 +4832,7 @@ class SettingsOverlay(
                     preview?.lineGapScale = v / 100f
                     onSceneLyricChanged?.invoke()
                 }
-                // 第138轮：位置调整（水平 / 垂直偏移，设计 px）。
+                // 位置调整（水平 / 垂直偏移，设计 px）。
                 //
                 // 为什么用**设计像素**而不是百分比：歌词的位置是「相对整块留白」的，
                 // 用户想挪的是「往左 60 个像素」这种绝对量；而且整层会按
@@ -4874,7 +4874,7 @@ class SettingsOverlay(
                     logSettingDebug("scene_lyric_offset_x", "首页中央歌词水平位置", fromX, 0)
                     logSettingDebug("scene_lyric_offset_y", "首页中央歌词垂直位置", fromY, 0)
                     onSceneLyricChanged?.invoke()
-                    // 第138轮：重建本页，让两个滑杆的读数与滑块回到 0。
+                    // 重建本页，让两个滑杆的读数与滑块回到 0。
                     refreshLyricPage()
                 }
                 // BUG-20261205-01：歌词时间偏移微调，适配不同蓝牙/车机音频通路延迟。
@@ -5034,7 +5034,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 重建「投射目标」的屏幕列表（第一百三十七轮）。
+     * 重建「投射目标」的屏幕列表。
      *
      * 列表项就是这台车机**真正暴露给应用**的屏 ——
      * 不是「车机物理上有几块屏」，而是「Android 侧能看到几块」。
@@ -5130,7 +5130,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 歌词颜色那一行的取值文案（第一百三十七轮）。
+     * 歌词颜色那一行的取值文案。
      *
      * 没挑过颜色（`0`）时显示「跟随日夜 · #xxxxxx」——
      * 把**当前这套日夜会用的实际色值**一起写出来。
@@ -5141,14 +5141,14 @@ class SettingsOverlay(
         val c = if (slot == 0) prefs.clusterLyricMainColor else prefs.clusterLyricSubColor
         if (c != 0) return String.format("#%06X", c and 0xFFFFFF)
         // 用**投射服务同一个解析器**算当前是白天还是晚上 ——
-        // 否则这里显示的色值和实际投到仪表上的可能对不上（第一百三十七轮）。
+        // 否则这里显示的色值和实际投到仪表上的可能对不上。
         val night = com.cardesk.launcher.core.NightResolver.resolve(prefs, context)
         val effective = if (slot == 0) ClusterLyricColors.main(night) else ClusterLyricColors.sub(night)
         return "跟随日夜 · " + String.format("#%06X", effective and 0xFFFFFF)
     }
 
     /**
-     * 取色器选完颜色后刷新「歌词颜色」两行的标签（第一百三十七轮）。
+     * 取色器选完颜色后刷新「歌词颜色」两行的标签。
      *
      * 取色器是**另一个弹层**（桌面那边开的），选完回到设置页时
      * 这两行的标签还是旧的色值，得主动刷一遍。
@@ -5169,11 +5169,11 @@ class SettingsOverlay(
      */
     private fun pageCarInfo() {
         section("胎压")
-        // 第155轮：这个滑杆**接上实现**了 —— `prefs.deskTpmsValueSp` 现在真的
+        // 这个滑杆**接上实现**了 —— `prefs.deskTpmsValueSp` 现在真的
         // 喂给第一页胎压卡的渲染（`ScenePage.drawTireCard` → `scenePage.tpmsValueSp`），
         // 拖动时桌面上的胎压数字会实时变大变小。
         //
-        // 之前它是写进偏好就没人读（第154轮审计标成「暂不可用」）。
+        // 之前它是写进偏好就没人读（审计标成「暂不可用」）。
         sliderRow("胎压数字字号", prefs.deskTpmsValueSp, 10, 48, " px") {
             val from = prefs.deskTpmsValueSp
             prefs.deskTpmsValueSp = it
@@ -5191,7 +5191,7 @@ class SettingsOverlay(
             // 这里直接走「设置已应用」链路，关上设置页就是新车模，不用等。
             onApply?.invoke()
         }
-        // 写实车模（第163轮）：离线烘焙图 + 纯 Canvas 合成（`core/car3d`）。
+        // 写实车模：离线烘焙图 + 纯 Canvas 合成（`core/car3d`）。
         // 关掉立刻回到自绘俯视车模；资产缺失/解码失败时无论开关如何都会静默回退。
         section("写实车模")
         // 标题跟随当前车模（资产里的 name），切到 03/05 时不要还写「领克 01」。
@@ -5226,7 +5226,7 @@ class SettingsOverlay(
                 "3D 模型：$attribution"
             }
         )
-        // 车漆颜色（第166轮）：深灰 / 白 / 黑，切换立即重绘（chipRow 改完会调 onApply → refresh）。
+        // 车漆颜色：深灰 / 白 / 黑，切换立即重绘（chipRow 改完会调 onApply → refresh）。
         val paintLabels = listOf("深灰", "白", "黑")
         val paintIds = com.cardesk.launcher.core.car3d.Car3dSettings.PAINTS
         val currentPaint = paintIds.indexOf(com.cardesk.launcher.core.car3d.Car3dSettings.paint)
@@ -5237,9 +5237,9 @@ class SettingsOverlay(
             com.cardesk.launcher.core.car3d.Car3dSettings.setPaint(prefs, to)
             logSetting(com.cardesk.launcher.core.car3d.Car3dSettings.KEY_PAINT, "车漆颜色", from, to)
         }
-        // 车况卡视角（第166轮）：3/4 侧视 ↔ 俯视，切换立即重绘（chipRow 改完会调 onApply）。
+        // 车况卡视角：3/4 侧视 ↔ 俯视，切换立即重绘（chipRow 改完会调 onApply）。
         //
-        // 第179轮：三台车都改成纯俯视 32 态后，这个设置**没有意义**（卡固定俯视），
+        // 三台车都改成纯俯视 32 态后，这个设置**没有意义**（卡固定俯视），
         // 用户拍板把整行隐藏；写实车模总开关关掉时也不该出现。判定用资产驱动
         // （topDownOnly），03/05 与 01 一样走隐藏，将来若回到多视角资产会自动恢复。
         val assetDir = com.cardesk.launcher.core.CarModels.assetDir(prefs.carModel)
@@ -5285,7 +5285,7 @@ class SettingsOverlay(
             note("当前：车模资产不含${missingViews.joinToString("、")}图，选中会先按 3/4 侧视显示")
         }
         }  // showViewRow
-        // 第三百一十轮：车模图支持远端资源包；第三百一十二轮起 APK 不再内置车模图
+        // 车模图支持远端资源包；APK 不再内置车模图
         // （首次安装/断网先用自绘俯视车模，启动时后台自动补齐，补齐后免重启换写实图）。
         //
         // 放在「写实车模」这一页，是因为它改的就是写实车模用的那套图；
@@ -5348,7 +5348,7 @@ class SettingsOverlay(
 
     /** Dock 状态栏（case "dock"）+ 增强导航栏 / 槽位。 */
     /**
-     * Dock 与导航栏（第149轮：把「Dock 快捷应用」并进来）。
+     * Dock 与导航栏（把「Dock 快捷应用」并进来）。
      *
      * ## 为什么合并
      *
@@ -5635,7 +5635,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 全局 Dock 的悬浮窗授权引导（第八十七轮）。
+     * 全局 Dock 的悬浮窗授权引导。
      *
      * ## 为什么要跳系统页而不是直接 `requestPermissions`
      *
@@ -5713,7 +5713,7 @@ class SettingsOverlay(
      */
 
     /**
-     * 原厂设置目录（case "oemsettings"，第九十五轮 C4）。
+     * 原厂设置目录（case "oemsettings"，C4）。
      *
      * 「默认设置」只打开 Android 系统设置；这一页把**车机原厂的设置页**也列出来：
      * 驾驶模式、蓝牙、热点、显示/声音等都在 `com.ecarx.settings` 里，没有统一 action，
@@ -5927,7 +5927,7 @@ class SettingsOverlay(
     }
 
     /**
-     * 媒体源（第149轮：从「系统诊断」页里**独立出来**）。
+     * 媒体源（从「系统诊断」页里**独立出来**）。
      *
      * ## 为什么从系统诊断页搬出来
      *
@@ -5940,11 +5940,11 @@ class SettingsOverlay(
      *
      * ## 内容
      *
-     * - 「默认来源」：桌面启动时锁定哪个 App（第125轮就有；**第151轮改成下拉**）；
-     * - 「启动后自动播放」：**第149轮新增** —— 桌面起来后把它拉起来并播放；
+     * 「默认来源」：桌面启动时锁定哪个 App（就有；**成下拉**）；
+     * 「启动后自动播放」： —— 桌面起来后把它拉起来并播放；
      * - 「媒体来源（固定 9 个）」：这 9 个分别装没装（纯状态展示）。
      */
-    private fun pageMedia() {        // 第151轮：「默认来源」从 **chip 行**改成**下拉**。
+    private fun pageMedia() {        // 「默认来源」从 **chip 行**改成**下拉**。
         //
         // 为什么：9 个选项挤在一排 chip 里，选中项（默认是「通用音乐」）在**中间**，
         // 打开设置页根本看不出当前选的是谁 —— 得横向滚动去找那个高亮的。
@@ -5957,7 +5957,7 @@ class SettingsOverlay(
         // 媒体来源标题 462 / 首行 498）；旧实现整体高 30~90px，这里用三段定高占位补齐。
         hostCol.addView(View(context), LinearLayout.LayoutParams(1, 30))
         // 画板 s05 这一行是**紧凑行（62）**、标签直接叫「默认媒体源」，
-        // 上面不再套一层同名 section —— 第 2 轮验收实测多出来的 127px 就是那层标题 + 128 行高。
+        // 上面不再套一层同名 section —— 实测多出来的 127px 就是那层标题 + 128 行高。
         mediaPopupRow(
             "默认媒体源",
             sources,
@@ -5974,7 +5974,7 @@ class SettingsOverlay(
             onDefaultMediaSource?.invoke(src.id)
         }
 
-        // 第149轮：桌面启动完成后唤起默认媒体源 App 并让它播放。
+        // 桌面启动完成后唤起默认媒体源 App 并让它播放。
         //
         // 默认**关** —— 开机弹出一个音乐 App 挺打扰，而且默认源是「通用音乐」时
         // 根本没有对应的 App 可拉（`MediaAppLauncher.shouldLaunch` 会挡住）。
@@ -6051,7 +6051,7 @@ class SettingsOverlay(
             )
             // 画板 s05 每行右侧**只有**状态胶囊（已安装 / 未安装 / 兜底来源），
             // 没有「选取来源」按钮 —— 选默认源走上方的「默认媒体源」下拉。
-            // （我上一轮加过一个「选取来源」胶囊，属自造控件，第 3 轮复核点名，已删。）
+            // （我上一轮加过一个「选取来源」胶囊，属自造控件，复核点名，已删。）
             holder.addView(
                 pillTag(badge, color),
                 FrameLayout.LayoutParams(-2, PILL_TAG_H, Gravity.END or Gravity.CENTER_VERTICAL),
@@ -6336,7 +6336,7 @@ class SettingsOverlay(
         val status = Ui.text(context, "", 17f, pal.textDim).apply { setLineSpacing(6f, 1f) }
         hostCol.addView(status, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = 8 })
 
-        // —— 二维码（第六十七轮）：手机扫一下就能打开，不用手动敲地址 ——
+        // 二维码：手机扫一下就能打开，不用手动敲地址 ——
         //
         // 原来只给一行 `http://192.168.x.x:18765/?t=<token>` 文本，
         // 用户得在电脑上把它敲进去 —— IP + 端口 + token，敲错一个字符就白搭。
@@ -6391,7 +6391,7 @@ class SettingsOverlay(
                 ?.sortedByDescending { it.lastModified() }
                 .orEmpty()
             section("共享目录文件（${files.size} 个）", listBox)
-            // 第六十九轮：目录路径**始终**显示 ——
+            // 目录路径**始终**显示 ——
             // 传输目录搬到了公共 Download 目录，用户得一眼看到文件存哪儿
             note("保存路径：$rootPath", listBox)
             if (files.isEmpty()) {
@@ -6574,7 +6574,7 @@ class SettingsOverlay(
     }
 
     /**
- * 云端应用库（第八十四轮新增）。
+ * 云端应用库。
  *
  * ## 它解决什么
  *
@@ -6665,7 +6665,7 @@ class SettingsOverlay(
         /**
          * 一个应用一张卡：序号 + 名称/文件名/大小/日期/SHA + 状态 + 按钮。
          *
-         * 第八十四轮那版只有「文件名 + 一行 meta」，几个包都是 `.apk` 结尾时
+         * 那版只有「文件名 + 一行 meta」，几个包都是 `.apk` 结尾时
          * 很难分辨谁是谁（用户反馈「不清晰」）—— 这里把能区分的字段都摊开，
          * 序号和状态也让「下载中/已安装」一眼可见。
          */
@@ -6743,11 +6743,11 @@ class SettingsOverlay(
     }
 
     /**
- * 在线更新（第六十九轮重写，第八十三轮换源）。
+ * 在线更新（重写，换源）。
  *
  * 原来这一页让用户手填一个 APK 地址（`prefs.updateUrl`）—— 填错就更新不了，
  * 地址变了还得重填；接着改成读 GitHub Release；
- * 第八十三轮改成读 **Cloudflare R2 自定义域**上的更新清单
+ * 成读 **Cloudflare R2 自定义域**上的更新清单
  * （`file.chuxi.bid/cardesk/latest.json`，格式见 `core/update/R2Release.kt`）——
  * 车机在国内访问 `api.github.com` 又慢又不稳，R2 走 Cloudflare 自己的 CDN。
  *
@@ -6756,7 +6756,7 @@ class SettingsOverlay(
  */
     private fun pageUpdate() {
         section("更新通道")
-        // 第三百零九轮：更新分两条通道 —— 正式版 / 开发版。
+        // 更新分两条通道 —— 正式版 / 开发版。
         // 选哪条就查哪条清单（R2 上是两份独立清单、两套包），
         // 正式版用户不会被开发版的更新弹窗打扰，反之亦然。
         val channels = listOf(
@@ -6810,7 +6810,7 @@ class SettingsOverlay(
     }
 
     /**
- * 氛围灯（第七十轮新增）。
+ * 氛围灯。
  *
  * 这一页做两件事：
  *
@@ -6916,7 +6916,7 @@ class SettingsOverlay(
         }
 
         // ————————————————————————————————————————————————
-        // 第八十八轮 V2：动感引擎
+        // V2：动感引擎
         // ————————————————————————————————————————————————
         section("动感引擎")
         chipRow(
@@ -7230,7 +7230,7 @@ class SettingsOverlay(
                 statusReadout.text = text
             }
         }
-        // 第七十九轮 P0：**注册与退订必须成对**。
+        // P0：**注册与退订必须成对**。
         //
         // `addListener` 内部会立刻回调一次 `onAmbientStatus`（要改 TextView），
         // 万一那一步抛异常，监听器**已经进集合**了、而退订的 teardown 还没挂上
@@ -7434,7 +7434,7 @@ class SettingsOverlay(
             "daynight", "dualpip", "dock", "overlays",
             "oemsettings", "native", "diagnostics",
         )
-        // ------------------------------------------------ 壳层几何（设计板 s01）
+        // 壳层几何
         //
         // 画板实测（1920×1080）：导航 x=24..396（宽 372）、内容 x=420..1896、
         // 两块面板 y=64..1056，面板之间 24px 空隙。
@@ -7509,7 +7509,7 @@ class SettingsOverlay(
         const val MEDIA_DEFAULT_ROW_H = 62
 
         /**
-         * 紧凑行高（画板 s02 按键增强 106 / 112、s07 轮播区 76、s11 右栏 78）。
+         * 紧凑行高。
          *
          * 这些页面的画板行高**不是 128**：s02 底部那块「按键通路」自检区
          * 之所以被面板裁掉，就是因为六行 128 把 884px 的视口撑爆了。
@@ -7517,7 +7517,7 @@ class SettingsOverlay(
          */
         const val ROW_H_COMPACT = 106
 
-        /** 更紧凑的一档（s07 / s11 右栏，画板 76~78）。 */
+        /** 更紧凑的一档。 */
         const val ROW_H_TIGHT = 78
 
         /** 媒体源浮层内容视图的标记（测试与 [hidePopup] 都靠它认）。 */
@@ -7535,13 +7535,13 @@ class SettingsOverlay(
         /** 浮层每行高（与 SourceMenuLayer 的 ITEM_H 一致）。 */
         const val MEDIA_POPUP_ROW_H = 64
 
-        /** 滑杆行标签宽度（s08/s11 两栏布局下给滑杆留出可拖长度）。 */
+        /** 滑杆行标签宽度。 */
         const val SLIDER_LABEL_W = 220
 
         /** 滑杆行读数宽度（「100%」「24 px」这类 4~6 字）。 */
         const val SLIDER_READOUT_W = 110
 
-        /** 两栏正文之间的横向空隙（画板 s08：左栏到 991、右栏起 1025）。 */
+        /** 两栏正文之间的横向空隙。 */
         const val COLUMN_GAP = 34
 
         /** s20：画板左栏 450..940（宽 490），两栏间隙 20。 */
@@ -7562,7 +7562,7 @@ class SettingsOverlay(
         /** s08「卡片库」里那两颗窄按钮的高度（画板 42；受 [BUTTON_PAD] 上下内边距约束取 56）。 */
         const val CARD_LIB_BTN_H = 56
 
-        // ---- s02 按键增强 ------------------------------------------------------
+        // s02 按键增强 ------------------------------------------------------
 
         /** 顶部「启用按键增强」开关行（画板 93）。 */
         const val KEY_SWITCH_ROW_H = 96
@@ -7573,7 +7573,7 @@ class SettingsOverlay(
         /** 「目标驾驶模式」那行（画板 113，多一行副标题）。 */
         const val KEY_MODE_ROW_H = 110
 
-        // ---- s05 媒体源 --------------------------------------------------------
+        // s05 媒体源 --------------------------------------------------------
 
         /** 两列里左栏的宽度：画板胶囊右边缘在 x1135（正文左 450 ⇒ 685）。 */
         const val MEDIA_COL_W = 685
@@ -7581,7 +7581,7 @@ class SettingsOverlay(
         /** 一个来源行的高度（画板行距 59；胶囊 30 高，留上下呼吸）。 */
         const val MEDIA_ROW_H = 56
 
-        // ---- s06 日夜模式 ------------------------------------------------------
+        // s06 日夜模式 ------------------------------------------------------
 
         /** 三张「同步方式」卡片的高度（画板 y316..406 = 90，不是 96）。 */
         const val CARD_CHOICE_H = 90
@@ -7623,7 +7623,7 @@ class SettingsOverlay(
         const val RESTART_BTN_W = 320
         const val RESTART_BTN_H = 64
 
-        // ---- s09 歌词 ----------------------------------------------------------
+        // s09 歌词 ----------------------------------------------------------
 
         /** 左栏（首页中央歌词）栏宽：画板预览卡 x450..1068。 */
         const val LYRIC_COL_W = 618
@@ -7634,7 +7634,7 @@ class SettingsOverlay(
         /** 歌词预览条高度（画板 618×175；留 180 让三行字放得下）。 */
         const val LYRIC_PREVIEW_H = 180
 
-        // ---- s07 壁纸 ----------------------------------------------------------
+        // s07 壁纸 ----------------------------------------------------------
 
         /** 左栏（当前 / 自定义壁纸）栏宽：面板内 x450..1048。 */
         const val WALLPAPER_COL_W = 598
@@ -7675,7 +7675,7 @@ class SettingsOverlay(
         /** 选择行的标签列宽（「轮播间隔」这种 4 个字的标签要放得下）。 */
         const val CHIP_LABEL_W = 300
 
-        /** 胶囊标签高度（画板 s05「已安装」约 30）。 */
+        /** 胶囊标签高度。 */
         const val PILL_TAG_H = 30
 
         /** 胶囊标签字号。 */
@@ -7762,7 +7762,7 @@ class SettingsOverlay(
          *
          * ## 为什么要有这个
          *
-         * 第150轮把设置页里啰嗦的功能描述、需求解释全删了，
+         * 把设置页里啰嗦的功能描述、需求解释全删了，
          * 只留状态、风险警告、法律声明这几类。
          * 但「删掉」很容易，「别又加回来」很难 ——
          * 光看源码里的 [note] 调用没法一眼数清还剩哪些说明文字。
@@ -7779,7 +7779,7 @@ class SettingsOverlay(
          */
         val SUBTITLE_MARK = Any()
 
-        // ------------------------------------------------ 下拉选择（第151轮）
+        // 下拉选择
 
         /**
          * 下拉行的「当前值」标记。
@@ -7803,7 +7803,7 @@ class SettingsOverlay(
         /**
          * 操作按钮（[actionButton]）的标记。
          *
-         * 第151轮用它守住「按钮底边要留间距」——
+         * 用它守住「按钮底边要留间距」——
          * 之前按钮底边直接贴住下一行的标题，看着像压在上面。
          */
         val ACTION_BUTTON_MARK = Any()
@@ -7811,7 +7811,7 @@ class SettingsOverlay(
         /** 局域网传输页的二维码边长（设计 px）。 */
         const val QR_SIZE_PX = 300
 
-        // -------------------------------------------------- 开源与声明（第六十八轮）
+        // 开源与声明
 
         /** 项目仓库地址（「开源与声明」页 + 「打开项目主页」用同一个）。 */
         const val REPO_URL = "https://github.com/Bigcaibird/cardesk"
@@ -8030,7 +8030,7 @@ private class BoardSwitch(context: Context) : View(context) {
 }
 
 /**
- * 「车况卡视角」设置行是否显示（第179轮）。
+ * 「车况卡视角」设置行是否显示。
  *
  * 只有「写实车模开着」且「当前车型资产不是纯俯视」时才有意义：
  * 纯俯视资产下卡片固定俯视，三视角切换无效，整行隐藏（用户拍板）。

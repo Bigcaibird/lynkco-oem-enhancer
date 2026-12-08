@@ -31,14 +31,14 @@ data class TrackInfo(
     /**
      * **播放器自己带的歌词**（的 metadata / description extras 里带的 LRC）。
      *
-     * 第四十一轮新增：这类歌词跟播放的是同一份，权威性最高，
+     * 这类歌词跟播放的是同一份，权威性最高，
      * 有就用它，不联网。空串 = 播放器没带（大多数车机都不带）。
      */
     val playerLyric: String = "",
     /**
      * **播放器自报的「当前正在唱的那一句」**。
      *
-     * 第七十八轮新增。
+     * 。
      *
      * ## 为什么需要它
      *
@@ -55,7 +55,7 @@ data class TrackInfo(
      * 也就是说：**「现在唱到哪一句」的权威答案就在播放器手里**，
      * 我们却丢掉了它，只靠联网查来的 LRC 时间轴去猜 —— 版本或分段一对不上就错位。
      *
-     * 参照实现（uni-launcher）也是这个口径：
+     * 参照实现也是这个口径：
      * `liveLine.isNotEmpty ? liveLine : lrc[active]`（有播放器自报的就用自报的）。
      *
      * 空串 = 这个来源不报当前句（普通播放器），或者这一帧拿不到。
@@ -67,7 +67,7 @@ data class TrackInfo(
  * 一行歌词及其时间戳（ms）。
  *
  * @param words **逐字时间**（空 = 这行没有逐字数据，擦除回退行级线性）。
- *   第八十一轮新增：行级线性擦除把「擦完」绑死在「下一行开始」上，
+ * 行级线性擦除把「擦完」绑死在「下一行开始」上，
  *   歌手提前唱完时高亮还在半路 ⇒ 用户看到的「这句还没擦完就跳下一句」。
  *   有逐字时间就按字推进（见 [wipeFractionByWord]）。
  */
@@ -107,7 +107,7 @@ class LyricTimeline(val lines: List<LyricLine>) {
     /**
      * 这份时间轴里**有没有逐字时间**。
      *
-     * 第八十一轮新增：取词渠道竞速时，「带逐字数据的候选」优先 ——
+     * 取词渠道竞速时，「带逐字数据的候选」优先 ——
      * 逐字擦除比行级线性准得多（歌手唱完当场到 100%）。
      */
     val hasWordTiming: Boolean get() = lines.any { it.words.isNotEmpty() }
@@ -121,7 +121,7 @@ class LyricTimeline(val lines: List<LyricLine>) {
      * 直接改它会把缓存也改了 —— 下一次换歌复用同一份缓存时就带着
      * 上一次的「当前句」，越用越乱。
      *
-     * 第七十八轮新增：用来把「播放器自报的当前句」盖到时间轴的当前行上，
+     * 用来把「播放器自报的当前句」盖到时间轴的当前行上，
      * **只改当前行**，上一句 / 下一句仍按 LRC 时间轴走
      * （擦除进度 wipe 也是按时间轴算的，不能动）。
      */
@@ -138,7 +138,7 @@ class LyricTimeline(val lines: List<LyricLine>) {
      *
      * 末行的跨度取**剩余时长**（曲目总长），总长不可用时退化为 +5000ms
      *
-     * ## 第八十一轮：优先按**逐字**推进
+     * ## 优先按**逐字**推进
      *
      * 这一行带逐字时间（[LyricLine.words] 非空）时走 [wipeFractionByWord]：
      * 按「唱完的字数 + 当前字的部分进度」算，擦除边界跟着**实际演唱**走。
@@ -160,7 +160,7 @@ class LyricTimeline(val lines: List<LyricLine>) {
 /**
  * LRC 解析：`[mm:ss.xx]text`，支持一行多个时间戳。
  *
- * **第三十三轮**（这是「歌词不同步」的一个真凶）
+ * （这是「歌词不同步」的一个真凶）
  *
  * 解析是
  *
@@ -176,7 +176,7 @@ class LyricTimeline(val lines: List<LyricLine>) {
  *
  * 这里照口径改：剥掉元数据标签（**含 offset**，不参与时间戳计算）。
  *
- * ## 第八十一轮：`<n,n,n>` **不再直接剥掉**
+ * ## `<n,n,n>` **不再直接剥掉**
  *
  * 以前这里是 `replaceAll("<\\d+,\\d+,\\d+>", "")` —— 把行首的逐字时间标签
  * 当垃圾删掉。现在**保留**它，交给 [LyricWordTiming]：
@@ -186,7 +186,7 @@ class LyricTimeline(val lines: List<LyricLine>) {
  * - 切出来的片段交给 [LyricWordTiming.attach] 做**语义自校准**
  *   （绝对 / 相对行首两种口径，按全篇数据投票定，判不出来就丢弃、回退行级）。
  *
- * 动机：第八十一轮用户反馈「**一句歌词还没擦除完就到下一句**」——
+ * 动机：用户反馈「**一句歌词还没擦除完就到下一句**」——
  * 行级线性擦除把「唱完」绑死在「下一行开始」上，只有拿到逐字时间才修得动。
  *
  * ## 另一条逐字通道：酷狗 KRC
@@ -208,7 +208,7 @@ object LrcParser {
     fun parse(raw: String?): LyricTimeline {
         if (raw.isNullOrBlank()) return LyricTimeline(emptyList())
         // ① 剥掉元数据标签（含 offset，口径：**不应用偏移**）
-        // ② 逐字时间标签**不再直接剥掉** —— 第八十一轮起要拿它做逐字擦除，
+        // ② 逐字时间标签**不再直接剥掉** —— 要拿它做逐字擦除，
         //    语义由 [LyricWordTiming] 用数据自证（详见那里的 KDoc）。
         val cleaned = META_TAG.replace(raw, "")        // 行与它的逐字片段要**成对**排序，所以先存 pair。
         val pairs = ArrayList<Pair<LyricLine, LyricWordTiming.Parsed?>>(64)
@@ -243,7 +243,7 @@ object LrcParser {
     }
 
     /**
-     * LRC 头里的**元数据**（第126轮新增）。
+     * LRC 头里的**元数据**。
      *
      * `[ti:歌名]` / `[ar:歌手]` / `[al:专辑]` —— 这三个标签是**歌名 / 歌手最可靠的来源**：
      * 它们一定跟着歌词一起来，而各家音乐 App 在 `data` 里用的字段名各不相同。
@@ -561,7 +561,7 @@ object MediaText {
          */
         val artworkUri: String = "",
         /**
-         * 播放器自带的歌词（第四十一轮新增）。
+         * 播放器自带的歌词。
          *
          * **没有**这条通道（它读 `MediaDescription` 只取 title / subtitle）
          * 这里作为增强补上；只有能解析出带时间戳的 LRC 才认。
@@ -604,7 +604,7 @@ object MediaText {
     /**
      * 从原始 `METADATA_KEY_TITLE` 里认出「当前正在唱的歌词行」。
      *
-     * 第七十八轮新增（纯函数，便于 JVM 单测）。
+     * （纯函数，便于 JVM 单测）。
      *
      * ## 背景
      *

@@ -1,17 +1,17 @@
 package com.cardesk.launcher.core
 
 /**
- * 换肤重建（切日夜 / 换主题）时，**旧的画中画承载面该怎么处理**（第139轮）。
+ * 换肤重建（切日夜 / 换主题）时，**旧的画中画承载面该怎么处理**。
  *
  * ## 背景：这一条老路走过两次弯路
  *
- * - **第十二轮**：换肤重建前**不释放**旧承载面 →
+ * 换肤重建前**不释放**旧承载面 →
  *   旧 `ActivityView` + `VirtualDisplay` 泄漏，而且新承载面黑屏
  *   （高德的 task 还挂在旧 VirtualDisplay 上）。
  *   当时的修法是「重建前先 `release` 旧承载面」。
- * - **第139轮**（用户报的现象）：**切日夜时高德从画中画变成全屏**。
+ * （用户报的现象）：**切日夜时高德从画中画变成全屏**。
  *
- * 根因就在第十二轮那一步：`release` 会**销毁旧的 VirtualDisplay**，
+ * 根因就在那一步：`release` 会**销毁旧的 VirtualDisplay**，
  * 而**挂在它上面的承载应用 task 会被系统搬到主显示器**
  * （Android 9 的 `ActivityStackManager` 就是这么处理的；
  * AOSP 的 VirtualDisplay Launcher 示例也是靠 `moveTaskToDisplay`

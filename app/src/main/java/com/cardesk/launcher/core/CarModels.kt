@@ -26,7 +26,7 @@ package com.cardesk.launcher.core
  * 轮廓按分段构造（贝塞尔车头 + 直线侧腰 + 贝塞尔车尾 + 探出车身的四个轮子），
  * 并按车型给两套参数。
  *
- * **第四轮起**：车模的坐标全部挪到 [CarTopGeometry] / [CarTopGeometryFactory]，
+ * 车模的坐标全部挪到 [CarTopGeometry] / [CarTopGeometryFactory]，
  * 本文件只保留「车型编号 ↔ 车身类型」的映射（[bodyOf]），
  * 避免同一个车形有两套参数来源。
  *
@@ -130,13 +130,13 @@ object CarModels {
      * 返回 `null` / 目录不存在都表示「这台车没有烘焙图」，运行时静默回退
      * [CarTopPainter] 自绘车模，**不会崩、也不会每次重试 IO**（见 `core/car3d/Car3dAssets.kt`）。
      *
-     * 第163轮（占位阶段）：六个车型**全部**指向 `lynk01` 的占位资产，
+     * （占位阶段）：六个车型**全部**指向 `lynk01` 的占位资产，
      * 这样 preview 截图、真机演示都能看到 3D 效果。真实烘焙图按车型逐个替换后，
      * 这里改成 `MODEL_01 -> "lynk01"` / `MODEL_05 -> "lynk05"` / `MODEL_03 -> "lynk03"`，
      * 没烘焙的车型返回 `null` 即可（自动回退 2D）。
      */
     /**
-     * 车型编号 → `car3d/<dir>/` 资源包目录名（第168轮：01/05 已各自烘焙）。
+     * 车型编号 → `car3d/<dir>/` 资源包目录名（01/05 已各自烘焙）。
      *
      * 还没烘焙的车型先回退 `lynk01`（领克 01 是主资产，形状最接近），
      * 缺目录时由 [com.cardesk.launcher.core.car3d.Car3dAssets.effectiveDir] 再兜底一次。

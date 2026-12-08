@@ -10,7 +10,7 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * 开机后把桌面拉起来。作为 HOME 应用的兜底：部分车机不主动 re-launch HOME。
  *
- * 第五十五轮顺带承担了「自动 ADB」的自启执行：
+ * 顺带承担了「自动 ADB」的自启执行：
  * 设置页那两个开关以前只**记录状态**（勾上就写一下 `adb_enabled`），
  * 注释里说「重启后由 BootReceiver 再尝试」，但 BootReceiver 根本没做。
  * 现在真正接上了，执行端在 [com.cardesk.launcher.core.AdbAutoStart]：
@@ -22,7 +22,7 @@ import com.cardesk.launcher.core.log.Logx
  * 一次开机只成功执行一次；桌面冷启动（`LauncherView`）也调同一个入口，
  * 因为部分车机冷启动不发 `BOOT_COMPLETED`。
  *
- * 第155轮：拉桌面这件事本身**由设置页的「桌面开机启动」管**了
+ * 拉桌面这件事本身**由设置页的「桌面开机启动」管**了
  * （以前是无条件拉，设置项只写盘没人读 —— 功能一直存在，只是没有开关管它）。
  *
  * ## 注意：全局 Dock 不受这个开关影响
@@ -49,7 +49,7 @@ class BootReceiver : BroadcastReceiver() {
             "bootMs" to android.os.SystemClock.elapsedRealtime(),
         )
         val prefs = Prefs(context.applicationContext)
-        // 第155轮：「桌面开机启动」这个开关终于接上了实现。
+        // 「桌面开机启动」这个开关终于接上了实现。
         //
         // 之前这里**无条件**拉桌面（兜底那些不主动 re-launch HOME 的车机），
         // 而设置页那个开关只写盘没人读 —— 功能一直存在，只是没有开关管它。
@@ -79,7 +79,7 @@ class BootReceiver : BroadcastReceiver() {
                 "bootMs" to android.os.SystemClock.elapsedRealtime(),
             )
         }
-        // 全局 Dock（第八十七轮）：开机就要常驻。
+        // 全局 Dock：开机就要常驻。
         // 不能只靠「桌面启动时顺手拉」—— 车机冷启动后用户可能直接开导航，
         // 桌面进程（以及它里面的服务）要等用户回 HOME 才会起来，那时 Dock 早就缺位了；
         // 这里直接 startForegroundService，独立于桌面 Activity。
@@ -91,7 +91,7 @@ class BootReceiver : BroadcastReceiver() {
         runCatching {
             com.cardesk.launcher.vehicle.IssAutoStart.apply(context, com.cardesk.launcher.vehicle.IssAutoStart.TRIGGER_BOOT)
         }.onFailure { Logx.w(LogTags.VEHICLE, "开机自动关闭启停失败", it) }
-        // 第135轮：开机自动切换驾驶模式。
+        // 开机自动切换驾驶模式。
         //
         // 这个开关以前**只存不执行**（设置页写、没人读），用户报「功能无效」。
         // 执行端在这里补上；桌面启动那条路（LauncherView）也调同一个入口，
@@ -106,7 +106,7 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     /**
-     * 开机把「仪表歌词投射」服务拉起来（第一百三十三轮）。
+     * 开机把「仪表歌词投射」服务拉起来。
      *
      * ## 为什么桌面起来之后还要再拉一次
      *

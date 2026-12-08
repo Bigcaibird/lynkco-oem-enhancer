@@ -10,7 +10,7 @@ import android.graphics.drawable.Drawable
 import com.cardesk.launcher.core.media.MediaActions
 
 /**
- * 音乐卡「收藏 / 播放模式」两个按钮的**图标**（第 195 轮）。
+ * 音乐卡「收藏 / 播放模式」两个按钮的**图标**。
  *
  * ## 为什么不用文字符号
  *

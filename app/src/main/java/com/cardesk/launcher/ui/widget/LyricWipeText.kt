@@ -24,7 +24,7 @@ import com.cardesk.launcher.core.media.LyricWipeState
  * 这里的实现保持同样的几何，但用一次 `drawText` + 两次 `clipRect` 完成，
  * 免去里「先 `super.onDraw` 再画一遍」的重复绘制。
  *
- * 第三十九轮（4385）加了**跑马灯**：歌词放大后长句容易超宽，
+ * （4385）加了**跑马灯**：歌词放大后长句容易超宽，
  * 这时不再 `ellipsize` 截断，而是整句按 [com.cardesk.launcher.core.media.LyricMarquee] 平移。
  */
 object LyricWipeText {
@@ -47,7 +47,7 @@ object LyricWipeText {
      * @param scrollable 走**跑马灯**模式：不再省略，文字左对齐并按 [marqueeOffset] 平移
      * @param marqueeOffset 跑马灯偏移（<=0）；0 = 文字左边缘贴容器左边，负值 = 向左移
      * @param leftX **左对齐**时的文字左边缘 x（<=0 表示不左对齐，按 [cx] 居中）。
-     *        第119轮 KTV 式两行是「错落阶梯」，每一行都从自己的左边缘起排，
+     * KTV 式两行是「错落阶梯」，每一行都从自己的左边缘起排，
      *        不是居中 —— 擦除高亮也得跟着从左边画。
      * @param haloColor **描边色**（`0` = 不描边）。字形外圈先套一圈这个颜色，
      *        用来把字从**任意底色**里「拔」出来 —— 仪表歌词压在地图上时全靠它。
@@ -180,7 +180,7 @@ object LyricWipeText {
  * - **当前句**（[wipeEnabled] = true）：带**擦除高亮**
  * - **其余句**（[wipeEnabled] = false）：整行纯色。
  *
- * 第三十九轮（4385）两种模式都支持**跑马灯**：文字比容器宽时整句水平滚动，
+ * （4385）两种模式都支持**跑马灯**：文字比容器宽时整句水平滚动，
  * 而不是被 `ellipsize` 截掉半句。
  */
 class WipeLyricTextView(context: Context) : View(context) {
@@ -217,14 +217,14 @@ class WipeLyricTextView(context: Context) : View(context) {
             invalidate()
         }
 
-    /** 已唱到部分的颜色（第五十一轮：默认跟随主题的强调色，不再写死夜间浅蓝）。 */
+    /** 已唱到部分的颜色（默认跟随主题的强调色，不再写死夜间浅蓝）。 */
     var activeColor: Int = Skin.ACCENT
         set(value) {
             field = value
             invalidate()
         }
 
-    /** 未唱到部分的颜色（第五十一轮：跟随主题的弱文字色）。 */
+    /** 未唱到部分的颜色（跟随主题的弱文字色）。 */
     var inactiveColor: Int = Skin.TEXT_SOFT
         set(value) {
             field = value
@@ -238,7 +238,7 @@ class WipeLyricTextView(context: Context) : View(context) {
             invalidate()
         }
 
-    /** 纯色模式下的文字颜色（[wipeEnabled] = false 时用；第五十一轮跟随主题）。 */
+    /** 纯色模式下的文字颜色（[wipeEnabled] = false 时用；跟随主题）。 */
     var plainColor: Int = Skin.TEXT
         set(value) {
             field = value

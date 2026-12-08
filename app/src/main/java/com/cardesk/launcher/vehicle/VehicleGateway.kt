@@ -43,7 +43,7 @@ interface VehicleGateway {
     /**
      * 写一个「**选择型**」功能属性（驾驶模式这类**全局选择项**）。
      *
-     * ## 为什么要有这一条（第一百三十五轮）
+     * ## 为什么要有这一条
      *
      * 对标 App 写驾驶模式的降级顺序（反编译
      * `DriveModeController.writeDriveModeAdaptApi`）是：
@@ -95,7 +95,7 @@ interface VehicleGateway {
     /**
      * 读一个功能属性的**自定义（浮点）值**。
      *
-     * ## 为什么要有这一条（第七十一轮）
+     * ## 为什么要有这一条
      *
      * 车机端 `ICarFunction` 有两条取值通道：
      *
@@ -125,7 +125,7 @@ interface VehicleGateway {
     /**
      * 固件**是否支持**这个功能号 / 区域。
      *
-     * ## 为什么要有这一条（第六十六轮）
+     * ## 为什么要有这一条
      *
      * 真机上四个门位全部返回 `raw=255`（= `-1`），jar 里的提示串是
      * `is not supported for getFunctionValue BCM_FUNC_WINDOW_POS, returns -1`。
