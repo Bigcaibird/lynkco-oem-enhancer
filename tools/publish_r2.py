@@ -122,8 +122,21 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def load_target_prefix(target):
+    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "targets", f"{target}.env")
+    if not os.path.isfile(env_path):
+        sys.exit(f"未找到车机目标配置：{env_path}")
+    with open(env_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("OEM_UPDATE_PREFIX="):
+                return line.split("=", 1)[1].strip().strip('"').strip("'").strip("/")
+    return "oem-enhancer"
+
+
 def main():
     ap = argparse.ArgumentParser(description="上传 LynkScape OEM 增强版 APK 与清单到 Cloudflare R2")
+    ap.add_argument("--target", default="820a", help="车机目标（对应 targets/<target>.env，如 820a / e03）")
     ap.add_argument("--account-id", default="889bd2a63b8928674c13e38148873176")
     ap.add_argument("--bucket", default="file")
     ap.add_argument("--apk", required=True, help="要上传的 APK")
@@ -134,12 +147,13 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
+    base_prefix = load_target_prefix(args.target)
     if args.channel == "preview":
-        args.key_prefix = args.key_prefix or "oem-enhancer/preview"
-        args.manifest_key = args.manifest_key or "oem-enhancer/preview/latest.json"
+        args.key_prefix = args.key_prefix or f"{base_prefix}/preview"
+        args.manifest_key = args.manifest_key or f"{base_prefix}/preview/latest.json"
     else:
-        args.key_prefix = args.key_prefix or "oem-enhancer"
-        args.manifest_key = args.manifest_key or "oem-enhancer/latest.json"
+        args.key_prefix = args.key_prefix or base_prefix
+        args.manifest_key = args.manifest_key or f"{base_prefix}/latest.json"
 
     jobs = [
         (f"{args.key_prefix}/{os.path.basename(args.apk)}", args.apk, "application/vnd.android.package-archive"),

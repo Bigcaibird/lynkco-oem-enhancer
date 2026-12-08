@@ -32,6 +32,14 @@ val defaultVersionName = versionProps.getProperty("versionName")?.trim().orEmpty
 val versionCodeOverride = (project.findProperty("cardeskVersionCode") as String?)?.toIntOrNull() ?: defaultVersionCode
 val versionNameOverride = (project.findProperty("cardeskVersionName") as String?)?.trim().orEmpty().ifEmpty { defaultVersionName }
 
+// 多车机原厂桌面目标配置（由 targets/<target>.env 通过 build-oem-enhanced-launcher.sh 传入）
+val oemTarget = (project.findProperty("oemTarget") as String?)?.trim().orEmpty().ifEmpty { "820a" }
+val oemUpdatePrefix = (project.findProperty("oemUpdatePrefix") as String?)?.trim()?.trim('/').orEmpty().ifEmpty { "oem-enhancer" }
+val oemDockHeightDp = (project.findProperty("oemDockHeightDp") as String?)?.toIntOrNull() ?: 112
+val oemDockRroAsset = (project.findProperty("oemDockRroAsset") as String?)?.trim() ?: "oem-dock-glass-overlay.apk"
+val oemDockRroPkg = (project.findProperty("oemDockRroPkg") as String?)?.trim() ?: "com.cardesk.oemdock.glass.overlay"
+val oemDockRroVersion = (project.findProperty("oemDockRroVersion") as String?)?.toIntOrNull() ?: 3
+
 android {
     namespace = "com.cardesk.launcher"
     // compileSdk / targetSdk 与原车既有构建口径一致
@@ -66,6 +74,16 @@ android {
         // 第一百三十三轮：仪表歌词投射的**真机式**验证需要 instrumented 测试
         // （要真的建一块副屏、真的往上面加窗口）。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "OEM_TARGET", "\"$oemTarget\"")
+        buildConfigField("String", "OEM_UPDATE_PREFIX", "\"$oemUpdatePrefix\"")
+        buildConfigField("int", "OEM_DOCK_HEIGHT_DP", "$oemDockHeightDp")
+        buildConfigField("String", "OEM_DOCK_RRO_ASSET", "\"$oemDockRroAsset\"")
+        buildConfigField("String", "OEM_DOCK_RRO_PKG", "\"$oemDockRroPkg\"")
+        buildConfigField("int", "OEM_DOCK_RRO_VERSION", "$oemDockRroVersion")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     // 平台签名（AOSP platform 测试密钥，与车机平台签名同一指纹）
