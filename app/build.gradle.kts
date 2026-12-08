@@ -5,10 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 构建参数：支持通过 -P 覆盖包名、平台签名目录、版本号及多车机目标配置
-val pkgOverride = (project.findProperty("cardeskPackage") as String?)?.trim().orEmpty()
+// 构建参数：支持通过 -P 覆盖目标包名、平台签名目录、版本号及多车机目标配置
+val oemPackage = (project.findProperty("oemPackage") as String?)?.trim().orEmpty().ifEmpty { "ecarx.launcher3" }
 
-val platformKeyFile = (project.findProperty("cardeskPlatformKeyDir") as String?)
+val platformKeyFile = (project.findProperty("oemPlatformKeyDir") as String?)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
     ?.let { rootProject.file(it).resolve("cardesk-platform.jks") }
@@ -20,8 +20,8 @@ val versionProps = Properties().apply {
 }
 val defaultVersionCode = versionProps.getProperty("versionCode")?.trim()?.toIntOrNull() ?: 4390
 val defaultVersionName = versionProps.getProperty("versionName")?.trim().orEmpty().ifEmpty { "2.0.0" }
-val versionCodeOverride = (project.findProperty("cardeskVersionCode") as String?)?.toIntOrNull() ?: defaultVersionCode
-val versionNameOverride = (project.findProperty("cardeskVersionName") as String?)?.trim().orEmpty().ifEmpty { defaultVersionName }
+val versionCodeOverride = (project.findProperty("oemVersionCode") as String?)?.toIntOrNull() ?: defaultVersionCode
+val versionNameOverride = (project.findProperty("oemVersionName") as String?)?.trim().orEmpty().ifEmpty { defaultVersionName }
 
 // 多车机目标配置（由 targets/<target>.env 通过 build-oem-enhanced-launcher.sh 传入）
 val oemTarget = (project.findProperty("oemTarget") as String?)?.trim().orEmpty().ifEmpty { "820a" }
@@ -37,7 +37,7 @@ android {
     compileSdk = 29
 
     defaultConfig {
-        applicationId = pkgOverride.ifEmpty { "com.cardesk.launcher" }
+        applicationId = oemPackage
         minSdk = 26
         targetSdk = 29
         versionCode = versionCodeOverride
@@ -75,9 +75,9 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
         }
         create("system") {
-            // 继承 release 配置；需要调试时可传 -PcardeskDebuggable=true
+            // 继承 release 配置；需要调试时可传 -PoemDebuggable=true
             initWith(getByName("release"))
-            val debuggableOverride = (project.findProperty("cardeskDebuggable") as String?)?.toBoolean() == true
+            val debuggableOverride = (project.findProperty("oemDebuggable") as String?)?.toBoolean() == true
             isDebuggable = debuggableOverride
             signingConfig = if (platformKeyFile.exists()) {
                 signingConfigs.getByName("platform")
@@ -85,7 +85,7 @@ android {
                 signingConfigs.getByName("debug")
             }
             applicationIdSuffix = ""
-            versionNameSuffix = (project.findProperty("cardeskSystemSuffix") as String?) ?: "-system"
+            versionNameSuffix = (project.findProperty("oemSystemSuffix") as String?) ?: "-oem"
         }
     }
 
@@ -107,23 +107,6 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "3g"
-        }
-    }
-}
-
-androidComponents {
-    onVariants(selector().withBuildType("system")) { variant ->
-        val replacement = pkgOverride.isEmpty()
-        if (replacement) {
-            variant.applicationId.set("com.ecarx.qq.tool")
-        }
-        variant.outputs.forEach { output ->
-            output.versionCode.set(
-                if (replacement) maxOf(versionCodeOverride, 4354) else versionCodeOverride,
-            )
-            if (replacement && versionNameOverride.isEmpty()) {
-                output.versionName.set("2.0.0")
-            }
         }
     }
 }
