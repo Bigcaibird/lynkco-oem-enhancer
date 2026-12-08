@@ -106,12 +106,14 @@ object OemCardEnhancer {
     private var activePipPkg: String? = null
     private var pendingResumeWake: Runnable? = null
     private var pendingSceneMount: Runnable? = null
+    private var pendingSplitPageMount: Runnable? = null
     private var pendingLocationSync: Runnable? = null
     private var pendingEditExitSync: Runnable? = null
     private var workspaceInEditMode: Boolean = false
     private var navSplitScreenId: Long = 1L
     private var scrollHookedWorkspaceHash: Int = 0
     private const val SCENE_PAGE_SCREEN_ID = 9001L
+    private const val SPLIT_HOME_SCREEN_ID = 9002L
     private const val TAG_VEHICLE_PAGE_OVERLAY = "cardesk_oem_vehicle_detail_page"
     private const val TAG_DOOR_ALERT_OVERLAY = "cardesk_oem_door_alert_dialog"
 
@@ -145,12 +147,22 @@ object OemCardEnhancer {
             val provider = readFieldAny(widgetInfo, "providerName", "OooOOo") as? ComponentName
                 ?: readFieldByType(widgetInfo, ComponentName::class.java) ?: return
             val pkg = provider.packageName
-            if (isNavWidgetPackage(pkg)) {
-                writeIntFieldAny(widgetInfo, 0, "cellX", "OooO0o0")
-                writeIntFieldAny(widgetInfo, 0, "cellY", "OooO0o")
-                writeIntFieldAny(widgetInfo, 3, "spanX", "OooO0oO")
-                writeIntFieldAny(widgetInfo, 2, "spanY", "OooO0oo")
-                Log.i(TAG, "expanded nav split container layout: cellX=0,cellY=0,spanX=3,spanY=2")
+            when {
+                isNavWidgetPackage(pkg) &&
+                    OemTargetProfile.targetId != "e03" &&
+                    navSplitScreenId != SPLIT_HOME_SCREEN_ID -> {
+                    writeIntFieldAny(widgetInfo, 0, "cellX", "OooO0o0")
+                    writeIntFieldAny(widgetInfo, 0, "cellY", "OooO0o")
+                    writeIntFieldAny(widgetInfo, 3, "spanX", "OooO0oO")
+                    writeIntFieldAny(widgetInfo, 2, "spanY", "OooO0oo")
+                    Log.i(TAG, "expanded nav split container layout: cellX=0,cellY=0,spanX=3,spanY=2")
+                }
+                OemWidgetKind.fromComponent(provider) == OemWidgetKind.AMAP_PIP -> {
+                    writeIntFieldAny(widgetInfo, 2, "spanX", "OooO0oO")
+                    writeIntFieldAny(widgetInfo, 2, "spanY", "OooO0oo")
+                    Log.i(TAG, "ensured standalone Amap PIP widget span: spanX=2,spanY=2")
+                }
+                else -> Unit
             }
         }.onFailure {
             Log.w(TAG, "prepareWidgetLayout failed", it)
@@ -181,12 +193,16 @@ object OemCardEnhancer {
                 customKind != null -> {
                     attachCustomLibraryCard(hostView, hostCtx, activity, customKind)
                 }
-                isNavWidgetPackage(pkg) -> {
+                isNavWidgetPackage(pkg) &&
+                    OemTargetProfile.targetId != "e03" &&
+                    navSplitScreenId != SPLIT_HOME_SCREEN_ID -> {
                     if (screenId >= 0L) navSplitScreenId = screenId
                     attachSplitHomeCard(hostView, hostCtx)
                     if (activity != null) scheduleMountWallpaperScenePage(activity)
                 }
-                (isWeatherWidgetPackage(pkg) || isMediaSlotPackage(pkg)) && screenId == navSplitScreenId -> {
+                (isWeatherWidgetPackage(pkg) || isMediaSlotPackage(pkg)) &&
+                    navSplitScreenId != SPLIT_HOME_SCREEN_ID &&
+                    screenId == navSplitScreenId -> {
                     removeWidgetHostView(hostView, pkg)
                 }
             }
@@ -373,6 +389,12 @@ object OemCardEnhancer {
             addMethod.invoke(cellLayout, sceneHost, 0, 0, lp, true)
             activeScenePageRef = WeakReference(sceneHost)
 
+            if (OemTargetProfile.targetId == "e03") {
+                ensureSplitHomePageIfMissing(activity)
+            } else {
+                scheduleMountSplitHomePageIfMissing(activity)
+            }
+
             // 将第 1 页（壁纸卡片页）设为默认首页并切到第 1 页
             runCatching {
                 writeIntField(workspace, "mDefaultPage", 0)
@@ -384,6 +406,83 @@ object OemCardEnhancer {
             Log.i(TAG, "mounted CarDesk ScenePage at page-0 (screen=$SCENE_PAGE_SCREEN_ID, pages=${workspace.childCount})")
         }.onFailure {
             Log.w(TAG, "ensureWallpaperScenePage failed", it)
+        }
+    }
+
+    /**
+     * 当目标车机（如 E03）初始桌面未绑定 `ecarx.naviservice` 导航卡时，
+     * 自动在第 1 屏壁纸页右侧插入独立第 2 屏（`SPLIT_HOME_SCREEN_ID = 9002L`），
+     * 完整承载 `[高德画中画 | 长按拖拽分割条 | 媒体播放卡]`，确保 E03 与 820A 体验一致。
+     */
+    private fun scheduleMountSplitHomePageIfMissing(activity: Activity) {
+        pendingSplitPageMount?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            pendingSplitPageMount = null
+            ensureSplitHomePageIfMissing(activity)
+        }
+        pendingSplitPageMount = r
+        mainHandler.postDelayed(r, 2500L)
+    }
+
+    private fun ensureSplitHomePageIfMissing(activity: Activity) {
+        runCatching {
+            if (activePipRef?.get() != null) return
+            val decor = activity.window.decorView as? ViewGroup ?: return
+            val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return
+            val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)
+                ?: return
+            val existingIdx = (getIdx.invoke(workspace, SPLIT_HOME_SCREEN_ID) as? Int) ?: -1
+            if (existingIdx >= 0) return
+
+            val sceneIdx = (getIdx.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? Int) ?: -1
+            val insertIdx = if (sceneIdx >= 0) sceneIdx + 1 else minOf(1, workspace.childCount)
+            findMethodAny(
+                workspace.javaClass,
+                arrayOf("insertNewWorkspaceScreen", "o000oo0"),
+                Long::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            )?.invoke(workspace, SPLIT_HOME_SCREEN_ID, insertIdx) ?: return
+
+            val cellLayout = findMethodAny(workspace.javaClass, arrayOf("getScreenWithId", "oooo00o"), Long::class.javaPrimitiveType)
+                ?.invoke(workspace, SPLIT_HOME_SCREEN_ID) as? ViewGroup ?: return
+            cellLayout.setPadding(0, 0, 0, 0)
+            runCatching { cellLayout.javaClass.getMethod("disableDragTarget").invoke(cellLayout) }
+            val countX = (cellLayout.javaClass.getMethod("getCountX").invoke(cellLayout) as? Int) ?: 3
+            val countY = (cellLayout.javaClass.getMethod("getCountY").invoke(cellLayout) as? Int) ?: 2
+            val lpCls = Class.forName(OemTargetProfile.cellLayoutParamsClassName, false, workspace.javaClass.classLoader)
+            val lp = lpCls.getConstructor(
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+            ).newInstance(0, 0, countX, countY)
+            runCatching { lpCls.getField("canReorder").setBoolean(lp, false) }
+            runCatching { lpCls.getField("isFullscreen").setBoolean(lp, true) }
+
+            // 外层 FrameLayout 不设 String tag，避免 Workspace.mapOverItems 强转 ItemInfo 崩溃
+            val container = FrameLayout(activity).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                setPadding(dpInt(activity, 45), dpInt(activity, 74), dpInt(activity, 45), dpInt(activity, 176))
+                clipChildren = false
+                clipToPadding = false
+            }
+            val addMethod = findMethodAny(
+                cellLayout.javaClass,
+                arrayOf("addViewToCellLayout", "OooO0OO"),
+                View::class.java,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                lpCls,
+                Boolean::class.javaPrimitiveType,
+            ) ?: return
+            addMethod.invoke(cellLayout, container, 0, 0, lp, true)
+            attachSplitHomeCard(container, activity)
+            navSplitScreenId = SPLIT_HOME_SCREEN_ID
+            hookWorkspaceScrollForPip(workspace)
+            syncPipWithWorkspace(workspace)
+            Logx.i(LogTags.HOME, "自动挂载独立第2屏高德画中画分栏页", "screenId" to SPLIT_HOME_SCREEN_ID, "insertIdx" to insertIdx)
+        }.onFailure {
+            Logx.w(LogTags.HOME, "自动挂载独立第2屏画中画分栏页失败", it)
         }
     }
 
@@ -462,6 +561,7 @@ object OemCardEnhancer {
             if (!pip.hasContent) {
                 if (target != null) {
                     Log.i(TAG, "lazy-launching Amap PIP on entering page-$pipPage: pkg=$target")
+                    Logx.i(LogTags.HOME, "进入画中画页懒加载高德", "page" to pipPage, "pkg" to target)
                     pip.show(target, "高德地图")
                 } else {
                     pip.showPlaceholder("未检测到高德地图车机版")
@@ -782,7 +882,7 @@ object OemCardEnhancer {
 
     // ------------------------------------------------------------------ 第1屏统一分栏：高德画中画 | 长按调节条 | 媒体播放卡片
 
-    private fun attachSplitHomeCard(hostView: AppWidgetHostView, ctx: Context) {
+    private fun attachSplitHomeCard(hostView: ViewGroup, ctx: Context) {
         if (hostView.findViewWithTag<View>(TAG_PIP_OVERLAY) != null) return
         ensureBackendStarted(ctx.applicationContext)
 
@@ -1007,7 +1107,9 @@ object OemCardEnhancer {
             ),
         )
         // 隐藏原厂静态导航 Widget 的白底 RemoteViews，避免刷新或切回时糊住 SurfaceView
-        keepOverlayOnTop(hostView, splitRow, hideSiblings = true)
+        if (hostView is AppWidgetHostView) {
+            keepOverlayOnTop(hostView, splitRow, hideSiblings = true)
+        }
 
         activePipRef?.get()?.let { old ->
             if (old !== pip) runCatching { old.release("oem_pip_replaced") }
@@ -1557,8 +1659,8 @@ object OemCardEnhancer {
             tag = kind.viewTag
         }
 
-        // 与原厂卡片（Driver Score / Car Manager / My Car）保持像素级一致的四周边距（20dp，570×790）
-        val inset = dpInt(ctx, 20)
+        // 1×2 卡片与原厂卡片保持 20dp 像素级齐平；2×2 高德画中画使用更紧凑的 10dp 边距以放大地图视野
+        val inset = dpInt(ctx, if (kind == OemWidgetKind.AMAP_PIP) 10 else 20)
         hostView.addView(
             card,
             FrameLayout.LayoutParams(
