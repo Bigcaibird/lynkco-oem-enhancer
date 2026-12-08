@@ -92,15 +92,12 @@ class R2:
     def put_file(self, bucket, key, path, content_type):
         with open(path, "rb") as f:
             data = f.read()
-        code, body = self.request("PUT", f"/{bucket}/{quote(key)}", payload=data, headers={"Content-Type": content_type})
-        if code in (200, 201):
-            return code, body
         curl = shutil.which("curl")
-        if code == 0 and curl:
+        if curl:
             url = f"https://{self.host}/{bucket}/{quote(key)}"
             auth, amzdate, ph = self._sign("PUT", f"/{bucket}/{quote(key)}", "", data, {"Content-Type": content_type})
             cmd = [
-                curl, "-sS", "--retry", "3", "--max-time", "600",
+                curl, "-sS", "--retry", "3", "--connect-timeout", "20", "--max-time", "180",
                 "-X", "PUT",
                 "-H", f"Authorization: {auth}",
                 "-H", f"x-amz-date: {amzdate}",
@@ -113,8 +110,26 @@ class R2:
             res = subprocess.run(cmd, capture_output=True, text=True)
             lines = res.stdout.strip().splitlines()
             http_code = int(lines[-1]) if lines and lines[-1].isdigit() else 0
-            return http_code, res.stdout.encode()
-        return code, body
+            if http_code in (200, 201):
+                return http_code, res.stdout.encode()
+        return self.request("PUT", f"/{bucket}/{quote(key)}", payload=data, headers={"Content-Type": content_type})
+
+    def get_bytes(self, bucket, key):
+        curl = shutil.which("curl")
+        if curl:
+            url = f"https://{self.host}/{bucket}/{quote(key)}"
+            auth, amzdate, ph = self._sign("GET", f"/{bucket}/{quote(key)}", "", b"", {})
+            cmd = [
+                curl, "-sS", "--retry", "2", "--connect-timeout", "20", "--max-time", "120",
+                "-H", f"Authorization: {auth}",
+                "-H", f"x-amz-date: {amzdate}",
+                "-H", f"x-amz-content-sha256: {ph}",
+                url,
+            ]
+            res = subprocess.run(cmd, capture_output=True)
+            if res.returncode == 0 and res.stdout:
+                return 200, res.stdout
+        return self.request("GET", f"/{bucket}/{quote(key)}")
 
 
 def sha256_of(path):
@@ -222,7 +237,7 @@ def main():
         if code not in (200, 201):
             sys.exit(f"上传失败 {key}: HTTP {code} {body[:200]}")
         # 回读校验
-        rc, rbody = r2.request("GET", f"/{args.bucket}/{quote(key)}")
+        rc, rbody = r2.get_bytes(args.bucket, key)
         if rc != 200 or hashlib.sha256(rbody).hexdigest() != sha256_of(path):
             sys.exit(f"回读校验失败 {key}: HTTP {rc}")
         print(f"    OK: https://file.chuxi.bid/{key}")
