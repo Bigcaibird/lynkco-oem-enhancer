@@ -1674,6 +1674,13 @@ class MusicController private constructor() {
         val t = track ?: return
         val timeline = lyric
         if (timeline == null || timeline.isEmpty) {
+            val liveOnly = playerCurrentLine
+            if (liveOnly.isNotEmpty()) {
+                val single = LyricTimeline(listOf(LyricLine(0L, liveOnly)))
+                lyricLiveText = liveOnly
+                listeners.forEach { it.onLyricChanged(single, 0, 0f) }
+                return
+            }
             if (lyricState.isNotEmpty()) {
                 listeners.forEach { it.onLyricChanged(null, -1, 0f) }
             }

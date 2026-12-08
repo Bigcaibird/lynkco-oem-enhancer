@@ -600,11 +600,30 @@ object OemCardEnhancer {
                 Camera360Link.start(appCtx, prefs)
                 IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
+                ensureNotificationListenerEnabled(appCtx)
                 ensureOemDockGlassOverlay(appCtx)
                 Log.i(TAG, "OEM vehicle & media enhancement backend started")
             }.onFailure {
                 Log.e(TAG, "start backend failed", it)
             }
+        }
+    }
+
+    /**
+     * 静默将本应用的 `MediaNotificationListener` 加入 `enabled_notification_listeners` 白名单（保留原车监听项），
+     * 确保原车自带爱趣听（`com.tencent.wecarflow`）等音源的会话与通知级歌词兜底通路畅通。
+     */
+    private fun ensureNotificationListenerEnabled(appCtx: Context) {
+        runCatching {
+            val comp = "${appCtx.packageName}/com.cardesk.launcher.core.media.MediaNotificationListener"
+            val cur = Settings.Secure.getString(appCtx.contentResolver, "enabled_notification_listeners").orEmpty()
+            val items = cur.split(':').map { it.trim() }.filter { it.isNotEmpty() }
+            if (items.any { it.equals(comp, ignoreCase = true) }) return@runCatching
+            val updated = (items + comp).joinToString(":")
+            Settings.Secure.putString(appCtx.contentResolver, "enabled_notification_listeners", updated)
+            Log.i(TAG, "enabled MediaNotificationListener in secure settings: $comp")
+        }.onFailure {
+            Log.w(TAG, "ensureNotificationListenerEnabled failed", it)
         }
     }
 
@@ -1376,15 +1395,23 @@ object OemCardEnhancer {
 
         override fun onLyricChanged(timeline: LyricTimeline?, index: Int, wipe: Float) {
             post {
-                if (timeline == null || timeline.isEmpty || index !in timeline.lines.indices) {
-                    lyricPrevView.text = ""
-                    lyricMainView.text = ""
-                    lyricNextView.text = ""
+                if (timeline != null && !timeline.isEmpty) {
+                    if (index in timeline.lines.indices) {
+                        lyricPrevView.text = timeline.lines.getOrNull(index - 1)?.text ?: ""
+                        lyricMainView.text = timeline.lines[index].text
+                        lyricNextView.text = timeline.lines.getOrNull(index + 1)?.text ?: ""
+                    } else {
+                        // 歌曲前奏或爱趣听刚起播（positionMs=0 尚未到第一句时间戳）：先展示首句预告，避免空白
+                        lyricPrevView.text = ""
+                        lyricMainView.text = timeline.lines[0].text
+                        lyricNextView.text = timeline.lines.getOrNull(1)?.text ?: ""
+                    }
                     return@post
                 }
-                lyricPrevView.text = timeline.lines.getOrNull(index - 1)?.text ?: ""
-                lyricMainView.text = timeline.lines[index].text
-                lyricNextView.text = timeline.lines.getOrNull(index + 1)?.text ?: ""
+                val fallback = MusicController.get().lyricState
+                lyricPrevView.text = ""
+                lyricMainView.text = fallback
+                lyricNextView.text = ""
             }
         }
 
