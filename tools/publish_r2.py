@@ -117,10 +117,18 @@ class R2:
     def get_bytes(self, bucket, key):
         curl = shutil.which("curl")
         if curl:
+            # 优先走公开 CDN 回读（同时验证公网可达性与 SHA-256，且比 S3 管理端点快得多）
+            cdn_url = f"https://file.chuxi.bid/{quote(key)}?t={int(time.time())}"
+            res = subprocess.run(
+                [curl, "-fsSL", "--retry", "2", "--connect-timeout", "15", "--max-time", "120", cdn_url],
+                capture_output=True,
+            )
+            if res.returncode == 0 and res.stdout:
+                return 200, res.stdout
             url = f"https://{self.host}/{bucket}/{quote(key)}"
             auth, amzdate, ph = self._sign("GET", f"/{bucket}/{quote(key)}", "", b"", {})
             cmd = [
-                curl, "-sS", "--retry", "2", "--connect-timeout", "20", "--max-time", "120",
+                curl, "-fsS", "--retry", "2", "--connect-timeout", "20", "--max-time", "120",
                 "-H", f"Authorization: {auth}",
                 "-H", f"x-amz-date: {amzdate}",
                 "-H", f"x-amz-content-sha256: {ph}",
