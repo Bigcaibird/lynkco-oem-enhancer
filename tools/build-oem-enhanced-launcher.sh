@@ -429,12 +429,11 @@ for child in comp_root:
 
 tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
-# --- 2. 注入 Launcher.smali 生命周期钩子 (onResume / onPause / onDestroy) ---
+# --- 2. 注入 Launcher.smali 生命周期钩子 (onResume / onPause / onDestroy / onNewIntent) ---
 launcher_smali = os.path.join(oem_dir, "smali", "ecarx", "launcher3", "Launcher.smali")
 with open(launcher_smali, "r", encoding="utf-8") as f:
     l_text = f.read()
 
-# 在已有 onDestroy 的 return-void 前调用 onLauncherDestroy
 destroy_pattern = r"(\.method protected onDestroy\(\)V[\s\S]*?)(\n\s+return-void\n\.end method)"
 assert re.search(destroy_pattern, l_text), "onDestroy not found in Launcher.smali"
 l_text = re.sub(
@@ -444,7 +443,17 @@ l_text = re.sub(
     count=1,
 )
 
-extra_methods = """
+resume_pattern = r"(\.method protected onResume\(\)V[\s\S]*?)(\n\s+return-void\n\.end method)"
+if re.search(resume_pattern, l_text):
+    l_text = re.sub(
+        resume_pattern,
+        r"\1\n\n    invoke-static {p0}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onLauncherResume(Landroid/app/Activity;)V\2",
+        l_text,
+        count=1,
+    )
+    resume_method = ""
+else:
+    resume_method = """
 .method protected onResume()V
     .locals 0
 
@@ -454,7 +463,9 @@ extra_methods = """
 
     return-void
 .end method
+"""
 
+extra_methods = resume_method + """
 .method protected onPause()V
     .locals 0
 
@@ -478,42 +489,48 @@ extra_methods = """
 with open(launcher_smali, "w", encoding="utf-8") as f:
     f.write(l_text.rstrip() + "\n" + extra_methods)
 
-# --- 3. 注入 LauncherImpl$32.smali（bindAppWidget 回调）末尾钩子 ---
+# --- 3. 注入 bindAppWidget 回调 Runnable（820A: LauncherImpl$32.smali / E03: oO00OOo0.smali） ---
 smali_dir = os.path.join(oem_dir, "smali", "ecarx", "launcher3")
 target_runnable = None
 for fname in os.listdir(smali_dir):
-    if fname.startswith("LauncherImpl$") and fname.endswith(".smali"):
-        fpath = os.path.join(smali_dir, fname)
-        with open(fpath, "r", encoding="utf-8") as f:
-            txt = f.read()
-        if "add widget id=" in txt and "val$item:Lecarx/launcher3/LauncherAppWidgetInfo;" in txt:
-            target_runnable = (fpath, fname, txt)
-            break
+    if not fname.endswith(".smali"):
+        continue
+    if hook_profile == "820a_launcher3" and not fname.startswith("LauncherImpl$"):
+        continue
+    fpath = os.path.join(smali_dir, fname)
+    with open(fpath, "r", encoding="utf-8") as f:
+        txt = f.read()
+    if "add widget id=" not in txt:
+        continue
+    if hook_profile == "820a_launcher3" and "val$item:Lecarx/launcher3/LauncherAppWidgetInfo;" in txt:
+        target_runnable = (fpath, fname, txt, "this$0:Lecarx/launcher3/LauncherImpl;", "val$item:Lecarx/launcher3/LauncherAppWidgetInfo;")
+        break
+    if hook_profile == "e03_launcher" and "OooO00o:Lecarx/launcher3/o0o0000;" in txt and "OooO0Oo:Lecarx/launcher3/oO0O0Oo0;" in txt:
+        target_runnable = (fpath, fname, txt, "OooO0Oo:Lecarx/launcher3/oO0O0Oo0;", "OooO00o:Lecarx/launcher3/o0o0000;")
+        break
 
-assert target_runnable is not None, "Could not locate bindAppWidget Runnable smali"
-r_path, r_name, r_text = target_runnable
+assert target_runnable is not None, f"Could not locate bindAppWidget Runnable smali for {hook_profile}"
+r_path, r_name, r_text, impl_field, item_field = target_runnable
 cls_desc = f"Lecarx/launcher3/{r_name[:-6]};"
 
-# 1) 在 run() 开头（.locals 之后）调用 prepareWidgetLayout(val$item)，扩展导航卡占满左侧空白列
 run_idx = r_text.rfind(".method public run()V")
 assert run_idx != -1, f"run() not found in {r_name}"
 locals_match = re.search(r"\.locals\s+\d+\n", r_text[run_idx:])
 assert locals_match is not None, f".locals not found in {r_name}.run()"
 pre_insert_pos = run_idx + locals_match.end()
 pre_hook = (
-    f"\n    iget-object v0, p0, {cls_desc}->val$item:Lecarx/launcher3/LauncherAppWidgetInfo;\n\n"
+    f"\n    iget-object v0, p0, {cls_desc}->{item_field}\n\n"
     f"    invoke-static {{v0}}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->prepareWidgetLayout(Ljava/lang/Object;)V\n"
 )
 r_text = r_text[:pre_insert_pos] + pre_hook + r_text[pre_insert_pos:]
 
-# 2) 在 run() 方法最后一个 return-void 之前调用 OemCardEnhancer.onBindAppWidget(this$0, val$item)
 run_idx = r_text.rfind(".method public run()V")
 ret_idx = r_text.rfind("return-void", run_idx)
 assert ret_idx != -1, f"return-void not found in {r_name}"
 
 hook_call = (
-    f"    iget-object v0, p0, {cls_desc}->this$0:Lecarx/launcher3/LauncherImpl;\n\n"
-    f"    iget-object v1, p0, {cls_desc}->val$item:Lecarx/launcher3/LauncherAppWidgetInfo;\n\n"
+    f"    iget-object v0, p0, {cls_desc}->{impl_field}\n\n"
+    f"    iget-object v1, p0, {cls_desc}->{item_field}\n\n"
     f"    invoke-static {{v0, v1}}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onBindAppWidget(Ljava/lang/Object;Ljava/lang/Object;)V\n\n    "
 )
 r_text = r_text[:ret_idx] + hook_call + r_text[ret_idx:]
@@ -525,7 +542,9 @@ apppane_smali = os.path.join(smali_dir, "AppPane.smali")
 with open(apppane_smali, "r", encoding="utf-8") as f:
     ap_text = f.read()
 
-move_back_re = re.compile(r"invoke-virtual \{p0, [vp]\d+\}, Lecarx/launcher3/AppPane;->moveTaskToBack\(Z\)Z")
+move_back_re = re.compile(
+    r"invoke-virtual \{p0, [vp]\d+\}, (?:Lecarx/launcher3/AppPane|Landroid/app/Activity);->moveTaskToBack\(Z\)Z"
+)
 assert move_back_re.search(ap_text), "moveTaskToBack not found in AppPane.smali"
 ap_text = move_back_re.sub(
     "invoke-static {p0}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->returnToOemHome(Landroid/app/Activity;)Z",
@@ -551,19 +570,33 @@ workspace_smali = os.path.join(smali_dir, "Workspace.smali")
 with open(workspace_smali, "r", encoding="utf-8") as f:
     ws_text = f.read()
 
-edit_method_re = re.compile(
-    r"(\.method updateEditMode\(\)V\s+\.locals )6(.*?"
-    r"invoke-virtual \{v2, v4\}, Lecarx/launcher3/ShortcutAndWidgetContainer;->getChildAt\(I\)Landroid/view/View;\s+"
-    r"move-result-object v5\s+)"
-    r"(check-cast v5, Lecarx/launcher3/Workspace\$IAllItemsOperator;\s+"
-    r"invoke-interface \{v5, v0\}, Lecarx/launcher3/Workspace\$IAllItemsOperator;->setEditMode\(Z\)V)"
-    r"(.*?:cond_1\s+)(return-void)",
-    re.S,
-)
-assert edit_method_re.search(ws_text), "updateEditMode IAllItemsOperator cast not found in Workspace.smali"
+if hook_profile == "820a_launcher3":
+    edit_iface = "Lecarx/launcher3/Workspace$IAllItemsOperator;"
+    edit_method_re = re.compile(
+        r"(\.method updateEditMode\(\)V\s+\.locals )6(.*?"
+        r"invoke-virtual \{v2, v4\}, Lecarx/launcher3/ShortcutAndWidgetContainer;->getChildAt\(I\)Landroid/view/View;\s+"
+        r"move-result-object v5\s+)"
+        r"(check-cast v5, Lecarx/launcher3/Workspace\$IAllItemsOperator;\s+"
+        r"invoke-interface \{v5, v0\}, Lecarx/launcher3/Workspace\$IAllItemsOperator;->setEditMode\(Z\)V)"
+        r"(.*?:cond_1\s+)(return-void)",
+        re.S,
+    )
+else:
+    edit_iface = "Lecarx/launcher3/h3;"
+    edit_method_re = re.compile(
+        r"(\.method o00OO00O\(\)V\s+\.locals )6(.*?"
+        r"invoke-virtual \{v2, v4\}, Landroid/view/ViewGroup;->getChildAt\(I\)Landroid/view/View;\s+"
+        r"move-result-object v5\s+)"
+        r"(check-cast v5, Lecarx/launcher3/h3;\s+"
+        r"invoke-interface \{v5, v0\}, Lecarx/launcher3/h3;->setEditMode\(Z\)V)"
+        r"(.*?:cond_1\s+)(return-void)",
+        re.S,
+    )
+
+assert edit_method_re.search(ws_text), f"updateEditMode cast not found in Workspace.smali ({hook_profile})"
 ws_text = edit_method_re.sub(
     r"\g<1>7\g<2>"
-    "instance-of v6, v5, Lecarx/launcher3/Workspace$IAllItemsOperator;\n\n"
+    f"instance-of v6, v5, {edit_iface}\n\n"
     "    if-eqz v6, :cond_skip_edit\n\n"
     r"    \g<3>"
     "\n\n    :cond_skip_edit"
@@ -576,26 +609,45 @@ ws_text = edit_method_re.sub(
 with open(workspace_smali, "w", encoding="utf-8") as f:
     f.write(ws_text)
 
-# --- 3e. 注入 LauncherImpl.completeAddAppWidget() 钩子，使从原车「+ 添加卡片」新增的卡片立刻挂载实时视图 ---
-launcher_impl_smali = os.path.join(smali_dir, "LauncherImpl.smali")
-with open(launcher_impl_smali, "r", encoding="utf-8") as f:
-    li_text = f.read()
+# --- 3e. 注入 completeAddAppWidget() 钩子，使从原车「+ 添加卡片」新增的卡片立刻挂载实时视图 ---
+if hook_profile == "820a_launcher3":
+    launcher_impl_smali = os.path.join(smali_dir, "LauncherImpl.smali")
+    with open(launcher_impl_smali, "r", encoding="utf-8") as f:
+        li_text = f.read()
 
-add_widget_hook_re = re.compile(
-    r"(\.method completeAddAppWidget\(IJJLandroid/appwidget/AppWidgetHostView;Lecarx/launcher3/LauncherAppWidgetProviderInfo;\)V[\s\S]*?"
-    r"invoke-virtual \{v0, v1, v3\}, Lecarx/launcher3/LauncherImpl;->addWidgetToAutoAdvanceIfNeeded\(Landroid/view/View;Landroid/appwidget/AppWidgetProviderInfo;\)V\s+)"
-    r"(\.line \d+\s+iget-object v1, v0, Lecarx/launcher3/LauncherImpl;->mWorkspace:Lecarx/launcher3/Workspace;\s+invoke-virtual \{v1\}, Lecarx/launcher3/Workspace;->addWidgetPlus\(\)V)",
-)
-assert add_widget_hook_re.search(li_text), "completeAddAppWidget addWidgetPlus anchor not found in LauncherImpl.smali"
-li_text = add_widget_hook_re.sub(
-    r"\1invoke-static {v0, v13}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onBindAppWidget(Ljava/lang/Object;Ljava/lang/Object;)V\n\n    \2",
-    li_text,
-    count=1,
-)
-with open(launcher_impl_smali, "w", encoding="utf-8") as f:
-    f.write(li_text)
+    add_widget_hook_re = re.compile(
+        r"(\.method completeAddAppWidget\(IJJLandroid/appwidget/AppWidgetHostView;Lecarx/launcher3/LauncherAppWidgetProviderInfo;\)V[\s\S]*?"
+        r"invoke-virtual \{v0, v1, v3\}, Lecarx/launcher3/LauncherImpl;->addWidgetToAutoAdvanceIfNeeded\(Landroid/view/View;Landroid/appwidget/AppWidgetProviderInfo;\)V\s+)"
+        r"(\.line \d+\s+iget-object v1, v0, Lecarx/launcher3/LauncherImpl;->mWorkspace:Lecarx/launcher3/Workspace;\s+invoke-virtual \{v1\}, Lecarx/launcher3/Workspace;->addWidgetPlus\(\)V)",
+    )
+    assert add_widget_hook_re.search(li_text), "completeAddAppWidget addWidgetPlus anchor not found in LauncherImpl.smali"
+    li_text = add_widget_hook_re.sub(
+        r"\1invoke-static {v0, v13}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onBindAppWidget(Ljava/lang/Object;Ljava/lang/Object;)V\n\n    \2",
+        li_text,
+        count=1,
+    )
+    with open(launcher_impl_smali, "w", encoding="utf-8") as f:
+        f.write(li_text)
+else:
+    launcher_impl_smali = os.path.join(smali_dir, "oO0O0Oo0.smali")
+    with open(launcher_impl_smali, "r", encoding="utf-8") as f:
+        li_text = f.read()
 
-# --- 3f. 将自身包名 ecarx.launcher3 加入 LauncherModel.WIDGET_PACKAGE_WHITE_LIST，放行 6 张自研卡片进入原车卡片库 ---
+    e03_add_re = re.compile(
+        r'(const-string v2, "desktop_widget_module_add_click"[\s\S]*?'
+        r'invoke-virtual \{v2\}, Lecarx/launcher3/Workspace;->o0000O0\(\)V\s+)'
+        r'(\.line \d+\s+iget-object v1, v1, Lecarx/launcher3/o0o0000;->OooOo0O:Landroid/appwidget/AppWidgetHostView;)'
+    )
+    assert e03_add_re.search(li_text), "completeAddAppWidget anchor not found in E03 oO0O0Oo0.smali"
+    li_text = e03_add_re.sub(
+        r"\1invoke-static {v0, v1}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onBindAppWidget(Ljava/lang/Object;Ljava/lang/Object;)V\n\n    \2",
+        li_text,
+        count=1,
+    )
+    with open(launcher_impl_smali, "w", encoding="utf-8") as f:
+        f.write(li_text)
+
+# --- 3f. 若原厂存在 LauncherModel.WIDGET_PACKAGE_WHITE_LIST，则放行 ecarx.launcher3 自研卡片 ---
 launcher_model_smali = os.path.join(smali_dir, "LauncherModel.smali")
 with open(launcher_model_smali, "r", encoding="utf-8") as f:
     lm_text = f.read()
@@ -605,17 +657,19 @@ wl_anchor = (
     '    const-string v1, "ecarx.autosecure"\n\n'
     '    invoke-virtual {v0, v1}, Ljava/util/HashSet;->add(Ljava/lang/Object;)Z'
 )
-assert wl_anchor in lm_text, "WIDGET_PACKAGE_WHITE_LIST anchor not found in LauncherModel.smali"
-lm_text = lm_text.replace(
-    wl_anchor,
-    wl_anchor
-    + '\n\n    sget-object v0, Lecarx/launcher3/LauncherModel;->WIDGET_PACKAGE_WHITE_LIST:Ljava/util/HashSet;\n\n'
-    + '    const-string v1, "ecarx.launcher3"\n\n'
-    + '    invoke-virtual {v0, v1}, Ljava/util/HashSet;->add(Ljava/lang/Object;)Z',
-    1,
-)
-with open(launcher_model_smali, "w", encoding="utf-8") as f:
-    f.write(lm_text)
+if wl_anchor in lm_text:
+    lm_text = lm_text.replace(
+        wl_anchor,
+        wl_anchor
+        + '\n\n    sget-object v0, Lecarx/launcher3/LauncherModel;->WIDGET_PACKAGE_WHITE_LIST:Ljava/util/HashSet;\n\n'
+        + '    const-string v1, "ecarx.launcher3"\n\n'
+        + '    invoke-virtual {v0, v1}, Ljava/util/HashSet;->add(Ljava/lang/Object;)Z',
+        1,
+    )
+    with open(launcher_model_smali, "w", encoding="utf-8") as f:
+        f.write(lm_text)
+elif hook_profile == "820a_launcher3":
+    raise AssertionError("WIDGET_PACKAGE_WHITE_LIST anchor not found in LauncherModel.smali")
 
 # --- 4. 更新 apktool.yml 与 AndroidManifest.xml 的 versionCode / versionName ---
 yml_path = os.path.join(oem_dir, "apktool.yml")

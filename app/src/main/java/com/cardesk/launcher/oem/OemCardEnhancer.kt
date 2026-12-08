@@ -142,13 +142,14 @@ object OemCardEnhancer {
     fun prepareWidgetLayout(widgetInfo: Any?) {
         if (widgetInfo == null) return
         runCatching {
-            val provider = readField(widgetInfo, "providerName") as? ComponentName ?: return
+            val provider = readFieldAny(widgetInfo, "providerName", "OooOOo") as? ComponentName
+                ?: readFieldByType(widgetInfo, ComponentName::class.java) ?: return
             val pkg = provider.packageName
             if (isNavWidgetPackage(pkg)) {
-                writeIntField(widgetInfo, "cellX", 0)
-                writeIntField(widgetInfo, "cellY", 0)
-                writeIntField(widgetInfo, "spanX", 3)
-                writeIntField(widgetInfo, "spanY", 2)
+                writeIntFieldAny(widgetInfo, 0, "cellX", "OooO0o0")
+                writeIntFieldAny(widgetInfo, 0, "cellY", "OooO0o")
+                writeIntFieldAny(widgetInfo, 3, "spanX", "OooO0oO")
+                writeIntFieldAny(widgetInfo, 2, "spanY", "OooO0oo")
                 Log.i(TAG, "expanded nav split container layout: cellX=0,cellY=0,spanX=3,spanY=2")
             }
         }.onFailure {
@@ -167,9 +168,11 @@ object OemCardEnhancer {
             if (activity != null) {
                 launcherActivityRef = WeakReference(activity)
             }
-            val provider = readField(widgetInfo, "providerName") as? ComponentName ?: return
-            val hostView = readField(widgetInfo, "hostView") as? AppWidgetHostView ?: return
-            val screenId = (readField(widgetInfo, "screenId") as? Long) ?: -1L
+            val provider = readFieldAny(widgetInfo, "providerName", "OooOOo") as? ComponentName
+                ?: readFieldByType(widgetInfo, ComponentName::class.java) ?: return
+            val hostView = readFieldAny(widgetInfo, "hostView", "OooOo0O") as? AppWidgetHostView
+                ?: readFieldByType(widgetInfo, AppWidgetHostView::class.java) ?: return
+            val screenId = (readFieldAny(widgetInfo, "screenId", "OooO0Oo") as? Long) ?: -1L
             val hostCtx: Context = activity ?: hostView.context.applicationContext
             val pkg = provider.packageName
             Log.i(TAG, "onBindAppWidget: provider=$provider screenId=$screenId hostCtxPkg=${hostCtx.packageName}")
@@ -204,7 +207,8 @@ object OemCardEnhancer {
             launcherImpl.javaClass.getMethod("getActivity").invoke(launcherImpl) as? Activity
         }.getOrNull()
         if (fromMethod != null) return fromMethod
-        return readField(launcherImpl, "mContext") as? Activity
+        return (readFieldAny(launcherImpl, "mContext", "o00ooo", "o00o0O") as? Activity)
+            ?: readFieldByType(launcherImpl, Activity::class.java)
     }
 
     @JvmStatic
@@ -215,6 +219,7 @@ object OemCardEnhancer {
         restoreOemSystemBars(activity)
         ensureBackendStarted(activity.applicationContext)
         ensureWallpaperBackdrop(activity)
+        scheduleMountWallpaperScenePage(activity)
         activeWallpaperRef?.get()?.onHostResume()
         schedulePipResumeWake(activity)
         activeVehicleCardRef?.get()?.refreshNow()
@@ -322,7 +327,8 @@ object OemCardEnhancer {
         runCatching {
             val decor = activity.window.decorView as? ViewGroup ?: return
             val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return
-            val getIdx = workspace.javaClass.getMethod("getPageIndexForScreenId", Long::class.javaPrimitiveType)
+            val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)
+                ?: return
             val existingIdx = (getIdx.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? Int) ?: -1
             if (existingIdx >= 0) {
                 val existing = findScenePageHost(workspace)
@@ -332,13 +338,14 @@ object OemCardEnhancer {
                 return
             }
             // 将壁纸卡片页插入第 1 页（index=0），原高德画中画页顺延为第 2 页（index=1），车控页为第 3 页（index=2）
-            workspace.javaClass.getMethod(
-                "insertNewWorkspaceScreen",
+            findMethodAny(
+                workspace.javaClass,
+                arrayOf("insertNewWorkspaceScreen", "o000oo0"),
                 Long::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType,
-            ).invoke(workspace, SCENE_PAGE_SCREEN_ID, 0)
-            val cellLayout = workspace.javaClass.getMethod("getScreenWithId", Long::class.javaPrimitiveType)
-                .invoke(workspace, SCENE_PAGE_SCREEN_ID) as? ViewGroup ?: return
+            )?.invoke(workspace, SCENE_PAGE_SCREEN_ID, 0) ?: return
+            val cellLayout = findMethodAny(workspace.javaClass, arrayOf("getScreenWithId", "oooo00o"), Long::class.javaPrimitiveType)
+                ?.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? ViewGroup ?: return
             cellLayout.setPadding(0, 0, 0, 0)
             runCatching { cellLayout.javaClass.getMethod("disableDragTarget").invoke(cellLayout) }
             val countX = (cellLayout.javaClass.getMethod("getCountX").invoke(cellLayout) as? Int) ?: 3
@@ -354,14 +361,15 @@ object OemCardEnhancer {
             runCatching { lpCls.getField("isFullscreen").setBoolean(lp, true) }
 
             val sceneHost = OemScenePageHost(activity)
-            val addMethod = cellLayout.javaClass.getMethod(
-                "addViewToCellLayout",
+            val addMethod = findMethodAny(
+                cellLayout.javaClass,
+                arrayOf("addViewToCellLayout", "OooO0OO"),
                 View::class.java,
                 Int::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType,
                 lpCls,
                 Boolean::class.javaPrimitiveType,
-            )
+            ) ?: return
             addMethod.invoke(cellLayout, sceneHost, 0, 0, lp, true)
             activeScenePageRef = WeakReference(sceneHost)
 
@@ -1831,7 +1839,41 @@ object OemCardEnhancer {
         return null
     }
 
-    private fun writeIntField(target: Any, name: String, value: Int) {
+    private fun readFieldAny(target: Any, vararg names: String): Any? {
+        for (n in names) {
+            val v = readField(target, n)
+            if (v != null) return v
+        }
+        return null
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> readFieldByType(target: Any, type: Class<T>): T? {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null && cls != Any::class.java) {
+            for (f in cls.declaredFields) {
+                if (type.isAssignableFrom(f.type)) {
+                    runCatching {
+                        f.isAccessible = true
+                        val v = f.get(target)
+                        if (v != null && type.isInstance(v)) return v as T
+                    }
+                }
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
+
+    private fun findMethodAny(cls: Class<*>, names: Array<String>, vararg params: Class<*>?): java.lang.reflect.Method? {
+        for (n in names) {
+            val m = runCatching { cls.getMethod(n, *params) }.getOrNull()
+            if (m != null) return m
+        }
+        return null
+    }
+
+    private fun writeIntField(target: Any, name: String, value: Int): Boolean {
         var cls: Class<*>? = target.javaClass
         while (cls != null) {
             val c = cls
@@ -1839,9 +1881,16 @@ object OemCardEnhancer {
             if (f != null) {
                 f.isAccessible = true
                 f.setInt(target, value)
-                return
+                return true
             }
             cls = c.superclass
+        }
+        return false
+    }
+
+    private fun writeIntFieldAny(target: Any, value: Int, vararg names: String) {
+        for (n in names) {
+            if (writeIntField(target, n, value)) return
         }
     }
 }
