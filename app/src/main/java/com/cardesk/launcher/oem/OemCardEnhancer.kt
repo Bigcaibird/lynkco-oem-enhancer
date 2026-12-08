@@ -419,6 +419,11 @@ object OemCardEnhancer {
      */
     private fun syncPipWithWorkspace(workspace: ViewGroup) {
         val pip = activePipRef?.get() ?: return
+        // 第 1 页壁纸卡片页尚未插入前不提前拉起高德，避免刚建面就被 insertNewWorkspaceScreen 推到屏外 x=1973
+        if (findScenePageHost(workspace) == null) {
+            pip.setContentVisible(false)
+            return
+        }
         if (workspaceInEditMode) {
             pip.setContentVisible(false)
             return
@@ -954,19 +959,8 @@ object OemCardEnhancer {
         if (amapPkg == null) {
             pip.showPlaceholder("未检测到高德地图车机版")
         }
-        // 等第 1 页壁纸卡片页插入并落位后，再按当前页决定是否立即启动高德画中画，
-        // 避免冷启动在屏外建 SurfaceView 导致图层坐标卡在 x=1973 黑屏。
-        mainHandler.postDelayed({
-            val activity = launcherActivityRef?.get() ?: (ctx as? Activity)
-            val decor = activity?.window?.decorView as? ViewGroup
-            val workspace = decor?.let { findViewByClassName(it, "ecarx.launcher3.Workspace") as? ViewGroup }
-            if (workspace != null) {
-                syncPipWithWorkspace(workspace)
-            } else if (amapPkg != null) {
-                pip.setContentVisible(true)
-                pip.show(amapPkg, "高德地图")
-            }
-        }, 1100L)
+        // 不在此处提前定时启动高德；等 ensureWallpaperScenePage() 将第 1 页壁纸页挂载完毕并注册
+        // hookWorkspaceScrollForPip() 后，由 syncPipWithWorkspace() 在用户进入第 2 页时按真实屏内坐标懒加载。
     }
 
     @JvmStatic
