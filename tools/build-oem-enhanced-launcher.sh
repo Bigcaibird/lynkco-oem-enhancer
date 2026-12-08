@@ -124,13 +124,64 @@ cat > "$WORK/oem/res/layout/oem_card_widget_placeholder.xml" <<'EOF'
     android:layout_height="match_parent" />
 EOF
 
+python3 - "$WORK/oem/res" <<'PYEOF'
+import os, re, sys
+
+res_dir = sys.argv[1]
+w_re = re.compile(r'name="workspace_cell_width">\s*([0-9.]+)dp\s*</dimen>')
+h_re = re.compile(r'name="workspace_cell_height">\s*([0-9.]+)dp\s*</dimen>')
+
+generated = 0
+for entry in sorted(os.listdir(res_dir)):
+    if not (entry == "values" or entry.startswith("values-")):
+        continue
+    dimens = os.path.join(res_dir, entry, "dimens.xml")
+    if not os.path.isfile(dimens):
+        continue
+    txt = open(dimens, encoding="utf-8").read()
+    mw = w_re.search(txt)
+    mh = h_re.search(txt)
+    if not (mw and mh):
+        continue
+    w = float(mw.group(1))
+    h = float(mh.group(1))
+    # +2dp / +4dp 余量防止 1.5x/2x 密度取整后整数除法掉 1 格
+    w1 = int(round(w)) + 2
+    w2 = int(round(w * 2)) + 4
+    h2 = int(round(h * 2)) + 4
+    out = os.path.join(res_dir, entry, "oem_widget_dimens.xml")
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources>\n'
+            f'    <dimen name="oem_widget_1x_w">{w1}dp</dimen>\n'
+            f'    <dimen name="oem_widget_2x_w">{w2}dp</dimen>\n'
+            f'    <dimen name="oem_widget_2y_h">{h2}dp</dimen>\n'
+            '</resources>\n'
+        )
+    print(f"  [widget-dimens] {entry}: cell={w}x{h}dp -> 1x2={w1}x{h2}dp, 2x2={w2}x{h2}dp")
+    generated += 1
+
+if generated == 0:
+    out = os.path.join(res_dir, "values", "oem_widget_dimens.xml")
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources>\n'
+            '    <dimen name="oem_widget_1x_w">182dp</dimen>\n'
+            '    <dimen name="oem_widget_2x_w">364dp</dimen>\n'
+            '    <dimen name="oem_widget_2y_h">244dp</dimen>\n'
+            '</resources>\n'
+        )
+PYEOF
+
 for key in quick_control music_lyric vehicle_status climate quick_apps clock_weather trip_energy; do
   cat > "$WORK/oem/res/xml/oem_widget_${key}.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/oem_card_widget_placeholder"
-    android:minHeight="240dp"
-    android:minWidth="180dp"
+    android:minHeight="@dimen/oem_widget_2y_h"
+    android:minWidth="@dimen/oem_widget_1x_w"
     android:previewImage="@drawable/oem_widget_preview_${key}"
     android:resizeMode="none"
     android:updatePeriodMillis="0"
@@ -138,12 +189,12 @@ for key in quick_control music_lyric vehicle_status climate quick_apps clock_wea
 EOF
 done
 
-cat > "$WORK/oem/res/xml/oem_widget_amap_pip.xml" <<'EOF'
+cat > "$WORK/oem/res/xml/oem_widget_amap_pip.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/oem_card_widget_placeholder"
-    android:minHeight="240dp"
-    android:minWidth="360dp"
+    android:minHeight="@dimen/oem_widget_2y_h"
+    android:minWidth="@dimen/oem_widget_2x_w"
     android:previewImage="@drawable/oem_widget_preview_amap_pip"
     android:resizeMode="none"
     android:updatePeriodMillis="0"
