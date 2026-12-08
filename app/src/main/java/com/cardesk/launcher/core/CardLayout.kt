@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 桌面底部卡片的布局模型（第九十五轮 C2）。
+ * 桌面底部卡片的布局模型（C2）。
  *
  * 从「只有顺序」升级为「顺序 + 尺寸档位 + 显隐」：
  * - [Slot.size] 决定这张卡的宽度档位（自适应 / 小 / 中 / 大）；
@@ -36,7 +36,7 @@ object CardLayout {
      * 整份读不出来（[decode] 认不出 id 直接回退默认布局），所以只改
      * Kotlin 里的常量名与显示名，**不动线上的 id**。
      *
-     * ## 第111轮修的就是这个撞名
+     * ## 修的就是这个撞名
      *
      * 以前这个槽位的标题写成「车况」，于是设置页「桌面卡片 → 车况」的开关
      * 关掉的是**续航卡**，而真正的车况卡（右侧那张）压根没有开关。
@@ -57,17 +57,17 @@ object CardLayout {
     const val CAR_STATUS = "carstatus"
 
     /**
-     * 行程卡（第十二轮起只留这一张）：本次行程的里程 / 时长 / 平均油耗 / 总里程。
+     * 行程卡（只留这一张）：本次行程的里程 / 时长 / 平均油耗 / 总里程。
      *
      * ## 为什么持久化 id 还叫 "trip1"
      *
-     * 第九十六轮把它拆成「行程1（总）/ 行程2（自复位）」两张，
-     * 持久化的 id 是 `trip1`；第十二轮按用户要求**去掉行程2**，
+     * 把它拆成「行程1（总）/ 行程2（自复位）」两张，
+     * 持久化的 id 是 `trip1`；按用户要求**去掉行程2**，
      * 这张改叫「行程卡」——
      * 但**持久化 id 不动**（老设备布局里存的就是 `trip1`，
      * 改 id 会让整份布局读不出来）。
      *
-     * ## 里程 / 时长的数据源也换了（第十二轮）
+     * ## 里程 / 时长的数据源也换了
      *
      * 这两项原来读 VHAL `TS_TripDistance / TS_TripTime`，
      * 而真车上那两个属性**读不到**（诊断包实测：
@@ -80,7 +80,7 @@ object CardLayout {
     const val TRIP_CARD = "trip1"
 
     /**
-     * 第112轮移除的「行程2（自复位）」卡的 id。
+     * 移除的「行程2（自复位）」卡的 id。
      *
      * **只用于迁移**：老设备布局里可能还留着 `trip2`，
      * 解码时要**丢掉它**（见 [decode]）——
@@ -89,7 +89,7 @@ object CardLayout {
     const val LEGACY_TRIP2 = "trip2"
     const val STATUS = "status"
 
-    /** 旧 id（第九十五轮的单张行程卡）；只用于迁移，不再出现在 [ALL] 里。 */
+    /** 旧 id（的单张行程卡）；只用于迁移，不再出现在 [ALL] 里。 */
     const val LEGACY_TRIP = "trip"
 
     /**
@@ -97,23 +97,23 @@ object CardLayout {
      *
      * 注意：[CAR_STATUS] **不在**这里——它是右侧固定卡，不参与底部卡片行的排布与分宽。
      *
-     * 第112轮：行程2 卡被移除（[LEGACY_TRIP2] 只用于迁移），只剩一张 [TRIP_CARD]。
+     * 行程2 卡被移除（[LEGACY_TRIP2] 只用于迁移），只剩一张 [TRIP_CARD]。
      */
     val ALL: List<String> = listOf(QUICK, MUSIC, CLIMATE, TIRE, RANGE, TRIP_CARD, STATUS)
 
     /** 默认就显示的卡（其余从卡片库添加）。 */
     /**
-     * 默认可见的卡（第九十六轮起）：**快捷应用卡默认移除**，
+     * 默认可见的卡：**快捷应用卡默认移除**，
      * 原来在天气下面那张「行程数据」挪到底部卡片行（左起第一张）。
      *
      * 需求原文：「1.把快捷应用卡片默认移除，把天气下面的行程卡挪过来」——
-     * 后续第九十六轮补丁把续航与行程1 **位置互换**，所以现在默认布局是
+     * 后续补丁把续航与行程1 **位置互换**，所以现在默认布局是
      * 续航 / 音乐 / 空调 / 胎压 / 行程卡；快捷应用卡收进卡片库，需要时自己加。
      */
     private val DEFAULT_VISIBLE = setOf(TRIP_CARD, MUSIC, CLIMATE, TIRE, RANGE)
 
     /**
-     * 第179轮：**胎压卡从桌面移除**（用户需求「把首页的胎压卡片移除吧」）。
+     * **胎压卡从桌面移除**（用户需求「把首页的胎压卡片移除吧」）。
      *
      * 做法不是只改默认可见：老设备的偏好里可能已经把胎压卡摆上桌，
      * 只改默认值对它们无效。所以排布与设置页统一走 [active] 过滤，
@@ -127,7 +127,7 @@ object CardLayout {
     /** 过滤掉已下线的卡：排布、设置页列表都用它。 */
     fun active(layout: List<Slot>): List<Slot> = layout.filterNot { it.id in REMOVED }
 
-    /** 偏好键（第九十五轮起，替代旧的 `scene_bottom_card_order_v1`）。 */
+    /** 偏好键（替代旧的 `scene_bottom_card_order_v1`）。 */
     const val KEY = "scene_card_layout_v2"
 
     /** 卡片中文名（设置页、日志用）。 */
@@ -147,9 +147,9 @@ object CardLayout {
     /** 把历史 id 迁移到当前 id（目前只有 `trip` → `trip1`）。 */
     fun migrate(id: String): String = if (id == LEGACY_TRIP) TRIP_CARD else id
 
-    /** 「快捷应用 → 行程1」一次性迁移的偏好标记（第九十六轮）。 */
+    /** 「快捷应用 → 行程1」一次性迁移的偏好标记。 */
     const val MIGRATE_QUICK_KEY = "card_layout_quick_to_trip_v1"
-    /** 「行程/续航尺寸互换」一次性迁移的偏好标记（第九十六轮补丁 5）。 */
+    /** 「行程/续航尺寸互换」一次性迁移的偏好标记（5）。 */
     const val MIGRATE_SIZES_KEY = "card_layout_sizes_v1"
 
     /**
@@ -167,7 +167,7 @@ object CardLayout {
         }
     }
 
-    /** 「续航 ↔ 行程1 位置互换」一次性迁移的偏好标记（第九十六轮补丁 7）。 */
+    /** 「续航 ↔ 行程1 位置互换」一次性迁移的偏好标记（7）。 */
     const val MIGRATE_SWAP_KEY = "card_layout_swap_car_trip_v1"
 
     /**
@@ -189,7 +189,7 @@ object CardLayout {
     }
 
     /**
-     * 一次性迁移（第九十六轮）：把快捷应用卡收进卡片库，行程1 挪到最左并显示。
+     * 一次性迁移：把快捷应用卡收进卡片库，行程1 挪到最左并显示。
      *
      * 只在升级后的第一次读到布局时执行，之后用户怎么拖都不会再被动。
      * 其它卡的位置 / 尺寸 / 显隐原样保留。
@@ -202,7 +202,7 @@ object CardLayout {
     }
 
     /**
-     * 旧「行程」卡迁移时**一律按隐藏处理**（第九十六轮修正）。
+     * 旧「行程」卡迁移时**一律按隐藏处理**（修正）。
      *
      * 需求原文：「不要默认加上来，做到卡片库里就行」——
      * 行程1/行程2 是卡片库能力，升级不替用户做决定：之前显示过旧行程卡的用户，
@@ -233,7 +233,7 @@ object CardLayout {
      * 默认布局：续航在左起第一张（原来快捷应用卡的位置），
      * 依次是 音乐 / 空调 / 胎压 / 行程卡；快捷应用、车门车窗只进卡片库。
      *
-     * 第112轮：行程2 卡被移除，默认布局里不再有它。
+     * 行程2 卡被移除，默认布局里不再有它。
      */
     val DEFAULT: List<Slot> = listOf(
         defaultSlot(RANGE).copy(size = Size.MEDIUM),
@@ -257,7 +257,7 @@ object CardLayout {
             if (part.isBlank()) continue
             val fields = part.split(':')
             if (fields.size != 3) return null
-            // 第112轮：行程2 卡被移除 —— 老布局里残留的 `trip2` **丢掉它**。
+            // 行程2 卡被移除 —— 老布局里残留的 `trip2` **丢掉它**。
             //
             // 不能让它走下面那句 `if (id !in ALL) return null`：
             // 那样整份布局都读不出来 → 调用方回退默认布局 →
@@ -418,19 +418,19 @@ object CardLayout {
             }
             var current: List<Slot>? = saved
             if (!prefs.flag(MIGRATE_QUICK_KEY, false)) {
-                // 第九十六轮一次性迁移：快捷应用收进卡片库、行程1 挪到最左。
+                // 一次性迁移：快捷应用收进卡片库、行程1 挪到最左。
                 current = migrateQuickToTrip(current ?: DEFAULT)
                 save(current)
                 prefs.setFlag(MIGRATE_QUICK_KEY, true)
             }
             if (!prefs.flag(MIGRATE_SIZES_KEY, false)) {
-                // 第九十六轮补丁 5：行程/续航互换后的尺寸固定下来，避免被剩余宽度挤变形。
+                // 补丁 5：行程/续航互换后的尺寸固定下来，避免被剩余宽度挤变形。
                 current = migrateSizes(current ?: DEFAULT)
                 save(current)
                 prefs.setFlag(MIGRATE_SIZES_KEY, true)
             }
             if (!prefs.flag(MIGRATE_SWAP_KEY, false)) {
-                // 第九十六轮补丁 7：续航卡与行程1卡位置互换（续航排最左、行程1 收尾）。
+                // 补丁 7：续航卡与行程1卡位置互换（续航排最左、行程1 收尾）。
                 current = migrateSwapCarTrip(current ?: DEFAULT)
                 save(current)
                 prefs.setFlag(MIGRATE_SWAP_KEY, true)

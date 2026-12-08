@@ -1,14 +1,14 @@
 package com.cardesk.launcher.core.dock
 
 /**
- * 全局 Dock 该不该可见（第204轮，纯函数）。
+ * 全局 Dock 该不该可见（纯函数）。
  *
  * ## 背景
  *
- * 第201轮「Dock 永不让位」解决的是「我们的 Dock 一让位，原车 CarNavigationBar 就露出来」。
+ * 「Dock 永不让位」解决的是「我们的 Dock 一让位，原车 CarNavigationBar 就露出来」。
  * 但代价是沉浸型音乐 App（网易云 / 汽水）底部 112px 一直被我们的 Dock 压着。
  *
- * 第204轮确认了原车栏**可以**按 App 藏掉（`policy_control` 写
+ * 确认了原车栏**可以**按 App 藏掉（`policy_control` 写
  * `immersive.navigation=<包名>`，真车 A/B 实测 `CarNavigationBar.mPolicyVisibility=false`），
  * 于是可以回到「对沉浸型 App 让位」：
  *

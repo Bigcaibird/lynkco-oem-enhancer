@@ -64,7 +64,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 「会话事件歌词」的**可选**监听（第127轮）。
+     * 「会话事件歌词」的**可选**监听。
      *
      * ## 为什么单独开一个接口
      *
@@ -94,7 +94,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 「收藏态 / 播放模式」的**可选**监听（第一九五轮）。
+     * 「收藏态 / 播放模式」的**可选**监听。
      *
      * 和 [SessionLyricListener] 同一个理由：[Listener] 已经有实现方了，
      * 加方法会逼着所有实现方一起改。
@@ -109,14 +109,14 @@ class MusicSessionTracker private constructor() {
          *
          * @param favoriteHeart 收藏态（true = 已收藏；false = 未收藏；null = 不知道）
          * @param playModeCode 播放模式编码（网易云口径 1/2/3；null = 不知道）
-         * @param pkg 这个状态**来自哪个包**的会话（第一九六轮加的 ——
+         * @param pkg 这个状态**来自哪个包**的会话（加的 ——
          *   标准通道的收藏态是「哪个播放器发的」才算数，别把别的 App 的收藏态
          *   记到当前播放器头上）
          */
         fun onActionStateChanged(favoriteHeart: Boolean?, playModeCode: Int?, pkg: String?)
 
         /**
-         * 播放器**回报**了「收藏指令的执行结果」（第一九六轮）。
+         * 播放器**回报**了「收藏指令的执行结果」。
          *
          * ## 谁会回报
          *
@@ -154,7 +154,7 @@ class MusicSessionTracker private constructor() {
     private var manager: MediaSessionManager? = null
     private var controller: MediaController? = null
 
-    // ------------------------------------------------- 收藏态 / 播放模式（第一九五轮）
+    // 收藏态 / 播放模式
 
     /**
      * 当前会话的**收藏态**（三态）。
@@ -165,7 +165,7 @@ class MusicSessionTracker private constructor() {
      * （`METADATA_KEY_USER_RATING`），
      * 所以每次 `onMetadataChanged` 都重新读一次。
      *
-     * ## 第一九六轮：改成**标准通道通用读法**
+     * ## 改成**标准通道通用读法**
      *
      * 网易云（`vc/g.java` 的 `T(boolean star)`）和汽水
      * （`CoreRemoteControlListener.onSetRating`）都用同一套
@@ -307,7 +307,7 @@ class MusicSessionTracker private constructor() {
      */
     private var dmtResumeRequested = false
 
-    // ---------------------------------------------------- 暂停态快照（第六十七轮）
+    // 暂停态快照
 
     /**
      * 暂停时保留的元数据（**会话之外**的一份备份）。
@@ -339,7 +339,7 @@ class MusicSessionTracker private constructor() {
      */
     private var defaultWakeDone = false
 
-    /** 第三十七轮：唤醒音乐应用后仍未接管到会话时的重试次数。 */
+    /** 唤醒音乐应用后仍未接管到会话时的重试次数。 */
     private var wakeRetryCount = 0
 
     /**
@@ -368,7 +368,7 @@ class MusicSessionTracker private constructor() {
         var lastTouchElapsed: Long = SystemClock.elapsedRealtime()
 
         /**
-         * 「是不是真的在放」的采样（第202轮，见 [SessionAudibility]）。
+         * 「是不是真的在放」的采样（见 [SessionAudibility]）。
          *
          * 会话自报 PLAYING、但位置一直不推进的僵尸会话（真车上的 wecarflow）
          * 不能靠「活跃」抢卡片，也不能让 `nativeSourcePlaying` 变 true。
@@ -379,7 +379,7 @@ class MusicSessionTracker private constructor() {
         val audible: Boolean get() = audibility.audible
 
         /**
-         * 这个会话所属 App 的 uid（第203轮，喂 [AudioOutputProbe]）。
+         * 这个会话所属 App 的 uid（喂 [AudioOutputProbe]）。
          *
          * 查不到就 -1，探测层会把 -1 当「不在出声」，从而只走位置判据。
          */
@@ -392,7 +392,7 @@ class MusicSessionTracker private constructor() {
         fun sampleAudibility(now: Long = SystemClock.elapsedRealtime()) {
             val s = state
             val before = audibility.audible
-            // 第203轮：音频输出是地面真相，探测就绪后优先用它；
+            // 音频输出是地面真相，探测就绪后优先用它；
             // 没就绪（回调还没到 / 反射被拦）时传 null，回落位置判据。
             val outputting = if (uid > 0 && AudioOutputProbe.isReady()) AudioOutputProbe.isOutputting(uid) else null
             audibility = SessionAudibility.next(
@@ -431,7 +431,7 @@ class MusicSessionTracker private constructor() {
         /**
          * 元数据变化。
          *
-         * ## 第六十七轮改了什么
+         * ## 了什么
          *
          * 原来「元数据被撤掉」时会把暂停时留的那份也一起清掉
          * （除非正好处于可保留的暂停态）。
@@ -490,11 +490,11 @@ class MusicSessionTracker private constructor() {
                 updateMetadata(metadata)
                 touch()
                 selectAndNotify("metadata")
-                // 第一九五轮：**收藏态就藏在 metadata 的心形评分里**
+                // **收藏态就藏在 metadata 的心形评分里**
                 // （网易云 `vc/g.java` 的 `T(boolean star)` → `putRating(METADATA_KEY_USER_RATING, …)`），
                 // 播放器收藏 / 取消收藏后都会重发 metadata → 这里顺手读一下。
                 //
-                // 第一九六轮：这段**不再只对网易云生效** —— 走标准评分通道的播放器
+                // 这段**不再只对网易云生效** —— 走标准评分通道的播放器
                 // （汽水 `onSetRating` → `handleCollectOrUnCollectCommand`）
                 // 都用同一套「心形评分」表达收藏态 → 统一按标准通道读。
                 if (selectedTokenKey == tokenKey) {
@@ -522,7 +522,7 @@ class MusicSessionTracker private constructor() {
             }
 
             /**
-             * 会话事件（第127轮）：网易云的歌词就靠这条通道。
+             * 会话事件：网易云的歌词就靠这条通道。
              *
              * 网易云车机版把歌词塞进 `MediaMetadata`（`android.media.metadata.LYRIC`）
              * **或**用会话事件推（`wt_music_lyric`）—— 走哪条由车机配置决定，
@@ -539,7 +539,7 @@ class MusicSessionTracker private constructor() {
     private var userTransportIntentUntil = 0L
 
     /**
-     * 上一次**真正下发**播放/暂停指令的时刻（第八十七轮）。
+     * 上一次**真正下发**播放/暂停指令的时刻。
      *
      * 连点仲裁的锚点，见 [TransportIntent.nextToggleTarget]：
      * 只有真正下发过，才存在「命令还在路上、会话状态还没跟上」的时间窗；
@@ -553,7 +553,7 @@ class MusicSessionTracker private constructor() {
     private var lastPositionAt = 0L
 
     /**
-     * 播放位置解析器（第三十三轮：抽成纯逻辑 `PlaybackPositionTracker`）。
+     * 播放位置解析器（抽成纯逻辑 `PlaybackPositionTracker`）。
      *
      * 之前这段是内联在 [pushProgress] 里的，会话**没给位置**（`position == -1`）时会算错。
      */
@@ -580,7 +580,7 @@ class MusicSessionTracker private constructor() {
     private var stallReported = false
 
     /**
-     * 最近一拍「位置还在不在往前走」（第三百三十四轮）。
+     * 最近一拍「位置还在不在往前走」。
      *
      * 蓝牙会话（AVRCP）自报的播放态会自己翻，但位置一直在走 ——
      * 所以「位置有没有推进」才是地面真相，这个结论喂给
@@ -592,7 +592,7 @@ class MusicSessionTracker private constructor() {
     private var lastReportedPlaying: Boolean? = null
 
     /**
-     * 播放态「暂停迟滞」（第201轮）：会话自己每 ~4s 在 PLAYING/PAUSED 之间翻时，
+     * 播放态「暂停迟滞」：会话自己每 ~4s 在 PLAYING/PAUSED 之间翻时，
      * 界面上的播放键不再跟着一跳一跳（见 [PlaybackStateHold]）。
      */
     private val playingHold = PlaybackStateHold()
@@ -606,7 +606,7 @@ class MusicSessionTracker private constructor() {
         listeners.remove(l)
     }
 
-    // ---------------------------------------------- 收藏态 / 播放模式（第一九五轮）
+    // 收藏态 / 播放模式
 
     /** 注册「收藏态 / 播放模式」监听（可选，见 [ActionStateListener]）。 */
     fun addActionStateListener(l: ActionStateListener) {
@@ -620,11 +620,11 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 更新收藏态 / 播放模式，**变了才通知**（第一九五轮）。
+     * 更新收藏态 / 播放模式，**变了才通知**。
      *
      * @param heart 新的收藏态（null = 不知道）
      * @param code 新的播放模式编码（null = 不知道）
-     * @param pkg 这个状态来自哪个包的会话（第一九六轮：收藏态要分清是谁的）
+     * @param pkg 这个状态来自哪个包的会话（收藏态要分清是谁的）
      */
     private fun updateActionState(heart: Boolean?, code: Int?, pkg: String?) {
         val heartChanged = heart != sessionFavoriteHeart
@@ -651,7 +651,7 @@ class MusicSessionTracker private constructor() {
         if (started) return
         started = true
         appContext = context.applicationContext
-        // 第203轮：注册音频输出探测（uid 级「谁真的在出声」），失败会自己降级。
+        // 注册音频输出探测（uid 级「谁真的在出声」），失败会自己降级。
         AudioOutputProbe.ensure(context.applicationContext)
         manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         val ctx = appContext
@@ -683,7 +683,7 @@ class MusicSessionTracker private constructor() {
                 "pkg" to (ctx?.packageName ?: ""),
             )
         }
-        // 第128轮：**启动时就同步一次**兜底方控目标。
+        // **启动时就同步一次**兜底方控目标。
         //
         // 周期重扫是 2.5s 一次，而桥是在重扫之前就起来了 ——
         // 这 2.5 秒里兜底目标是空的，原车若此时回调方控会被
@@ -694,12 +694,12 @@ class MusicSessionTracker private constructor() {
         // MusicSessionTracker:461-462 —— 2.5s 周期重扫
         main.removeCallbacks(periodicRescan)
         main.postDelayed(periodicRescan, RESCAN_MS)
-        // 第八十七轮：按设置页开关决定要不要接原车 MediaCenter（默认关）
+        // 按设置页开关决定要不要接原车 MediaCenter（默认关）
         startBridgeIfEnabled()
     }
 
     fun stop() {
-        // 第八十七轮：桥必须跟着 tracker 一起停 —— 否则后台线程还在拿 Binder 回调，
+        // 桥必须跟着 tracker 一起停 —— 否则后台线程还在拿 Binder 回调，
         // 用户关了「桥接」却仍被原车方控驱动（且会一直持有服务绑定）。
         if (bridgeEnabled) {
             bridgeEnabled = false
@@ -784,7 +784,7 @@ class MusicSessionTracker private constructor() {
         connectedComponents.add(component)
         connectedComponent = component
         NotificationAccess.markListenerConnected(true)
-        // 第九十七轮：**不再**在每次连接时把唤醒重试计数清零。
+        // **不再**在每次连接时把唤醒重试计数清零。
         //
         // 诊断包（4183）里两个通知监听组件（自己的 MediaNotificationListener +
         // 旧包名别名 MusicBridgeService）交替连接，每次连接都把 wakeRetryCount 归零，
@@ -803,7 +803,7 @@ class MusicSessionTracker private constructor() {
             main.postDelayed(periodicRescan, RESCAN_MS)
             requestRescan(debounceMs = 0)
         }
-        // 第三十七轮：**唤醒不再被 `started` 挡住**。
+        // **唤醒不再被 `started` 挡住**。
         //
         // 在监听服务连上后
         // 是**无条件**走一遍 `maybeWakeDefaultMusic` 的
@@ -847,7 +847,7 @@ class MusicSessionTracker private constructor() {
         defaultWakeDone = true
         Logx.i(LogTags.MEDIA, "唤醒上次播放的音乐应用", "pkg" to pkg, "reason" to reason)
         sendOrderedMediaButton(pkg, KeyEvent.KEYCODE_MEDIA_PLAY)
-        // 第三十七轮：再补一路**通用**媒体键。
+        // 再补一路**通用**媒体键。
         //
         // 定向广播只送到目标包的 MediaButtonReceiver；这台车机上 `com.tencent.wecarflow`
         // 不一定收那路广播（诊断包里唤醒后依然 meta=false）。
@@ -902,7 +902,7 @@ class MusicSessionTracker private constructor() {
             "service" to (name ?: ""),
             "remaining" to connectedServices.size,
         )
-        // 第九十七轮：**不再**在监听断开时重置「唤醒上次音乐应用」。
+        // **不再**在监听断开时重置「唤醒上次音乐应用」。
         //
         // 4183 诊断包：两个通知监听组件交替连接/断开，每次断开都把 defaultWakeDone
         // 置 false，下一次连接又发一轮 PLAY（还带 3 次重试），音乐 App 被反复
@@ -968,7 +968,7 @@ class MusicSessionTracker private constructor() {
      */
     private fun componentName(): ComponentName? {
         val ctx = appContext ?: return null
-        // 第九十七轮：组件选择要**稳定**。
+        // 组件选择要**稳定**。
         //
         // 真机上两个监听组件交替连接时，原来会把「最近连接的那个」当组件，
         // 每 2.5s 换一次 → remove/add 监听 → 触发一轮 rescan 与唤醒。
@@ -1016,7 +1016,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 把「用户当前选的媒体源」翻译成包名，交给原车媒体桥当**兜底方控目标**（第128轮）。
+     * 把「用户当前选的媒体源」翻译成包名，交给原车媒体桥当**兜底方控目标**。
      *
      * ## 为什么需要
      *
@@ -1035,7 +1035,7 @@ class MusicSessionTracker private constructor() {
         val id = runCatching { Prefs(ctx).musicSource }.getOrNull().orEmpty()
         val pkg = MediaSources.PRIMARY_PACKAGES[id].orEmpty()
         OfficialMediaBridge.setControlTarget(pkg)
-        // 第135轮：把「车机自带音源（爱趣听一类）正在放」告诉桥。
+        // 把「车机自带音源（爱趣听一类）正在放」告诉桥。
         //
         // `SessionBridge.pushToMediaCenter` 开头就是
         // `else if (isNativeSystemMediaSource(pkg)) { ...skip... }` ——
@@ -1045,7 +1045,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 系统里有没有**车机自带音源**（爱趣听一类）正在放（第一百三十五轮）。
+     * 系统里有没有**车机自带音源**（爱趣听一类）正在放。
      *
      * 判据：有一个会话处于 `PLAYING`，而它的包名**不在**三方在线播放器白名单里
      * （[MediaBridgePolicy.hasNativeSourcePlaying]）。
@@ -1060,7 +1060,7 @@ class MusicSessionTracker private constructor() {
      * 注销让出方控 —— 仪表就再也看不到蓝牙歌名、方控也永远落不到它身上。
      */
     private fun nativeSourcePlaying(): Boolean {
-        // 第202轮：只看**真的在放**的会话（位置在推进）。
+        // 只看**真的在放**的会话（位置在推进）。
         // 僵尸会话（自报 PLAYING、位置不动）不该让我们放弃 claim。
         // 修复：除了正在出声的车机自带音源外，当前已绑定会话或用户显式锁定包为车机自带音源
         // （例如爱趣听正在播或刚暂停、或选择了「多媒体」）时，同样应让出 MediaCenter 控制权。
@@ -1109,7 +1109,7 @@ class MusicSessionTracker private constructor() {
                 "durationMs" to metaSnapshot(c.metadata).durationMs,
             )
         }
-        // 第202轮：每轮重扫都重新采样「是不是真的在放」——
+        // 每轮重扫都重新采样「是不是真的在放」——
         // 位置推进可能不伴随回调（有些播放器只更新 position 不重发 state）。
         for (rec in records.values) rec.sampleAudibility(now)
         val gone = records.keys.filter { it !in live }
@@ -1133,7 +1133,7 @@ class MusicSessionTracker private constructor() {
         val candidates = buildCandidates()
         // —— 候选是**会话级**的
         // 已选中会话用 **token** 比对（用）。
-        // 第202轮：不再把「设置里的来源」当**持久**优先项。
+        // 不再把「设置里的来源」当**持久**优先项。
         //
         // 曾经的做法是把它当锁传给 chooser，想压住「谁活跃跟谁」——真机上代价是：
         // 设置里选的是 QQ、实际出声的是网易云，卡片却一直追 QQ（还会把网易云的歌
@@ -1143,7 +1143,7 @@ class MusicSessionTracker private constructor() {
             candidates, lockedPkg, now, selectedTokenKey, lastMusicPkg,
         )
         if (best == null) {
-            // —— 暂停态保留（第六十七轮）：会话没了，但歌名 / 歌词要留着
+            // 暂停态保留：会话没了，但歌名 / 歌词要留着
             //
             // 真机现象：车机音乐应用暂停时会把会话一起销毁 → 候选清单空了 →
             // 这里原来直接 `onTrackChanged(null)` → 界面清空 → 歌名、歌词全没，
@@ -1277,12 +1277,12 @@ class MusicSessionTracker private constructor() {
             "locked" to (lockedPkg ?: ""),
         )
         pushMetadata(null)
-        // 第八十七轮：换选中会话 = 仪表该换歌，立刻推一次（不等 200ms tick 的节流）
+        // 换选中会话 = 仪表该换歌，立刻推一次（不等 200ms tick 的节流）
         syncBridge(force = true)
-        // 第一九五轮：换了会话 → 收藏态重新读（心形评分就在 metadata 里），
+        // 换了会话 → 收藏态重新读（心形评分就在 metadata 里），
         // 播放模式**复位成不知道**（新会话的模式我们还没问过）。
         //
-        // 第一九六轮：收藏态改成**标准通道通用读法**（任何把收藏态放在
+        // 收藏态改成**标准通道通用读法**（任何把收藏态放在
         // `METADATA_KEY_USER_RATING` 心形评分里的播放器都算）。
         updateActionState(
             StandardMediaActions.favoriteHeart(runCatching { rec.controller.metadata }.getOrNull()),
@@ -1299,15 +1299,15 @@ class MusicSessionTracker private constructor() {
      * 之前我们在解绑时清空，暂停一下就会把歌名和歌词一起清掉。
      */
     private fun releaseController() {
-        // 第八十七轮：解绑时通知原车媒体桥。注意桥内部有 2.5s 防误清空延迟，
+        // 解绑时通知原车媒体桥。注意桥内部有 2.5s 防误清空延迟，
         // 暂停时车机 App 销毁会话不会让仪表立刻闪成空。
         if (bridgeEnabled) OfficialMediaBridge.update(null)
         controller = null
         // —— 解绑时清 selectedToken。
         selectedTokenKey = null
-        // 第三十三轮：换会话要把位置锚点一起复位，否则新会话的位置会接着旧会话外推。
+        // 换会话要把位置锚点一起复位，否则新会话的位置会接着旧会话外推。
         positionTracker.reset()
-        // 第201轮：换会话后播放态重新按第一拍采纳，别把上一个 App 的迟滞带过来。
+        // 换会话后播放态重新按第一拍采纳，别把上一个 App 的迟滞带过来。
         playingHold.reset()
         lastObservedPosition = 0L
         lastObservedPlaying = false
@@ -1332,13 +1332,13 @@ class MusicSessionTracker private constructor() {
             // 封面 URI：DISPLAY_ICON_URI → ART_URI
             artworkUri = meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI).orEmpty()
                 .ifEmpty { meta.getString(MediaMetadata.METADATA_KEY_ART_URI).orEmpty() },
-            // 播放器自带的歌词（第四十一轮新增）：metadata 自定义 key / description extras
+            // 播放器自带的歌词：metadata 自定义 key / description extras
             playerLyric = playerLyricOf(meta, desc),
         )
     }
 
     /**
-     * 播放器自己带的歌词（第四十一轮新增）。
+     * 播放器自己带的歌词。
      *
      * 两个来源：
      * - `MediaMetadata` 的自定义 key（`lyric` / `lyrics` / `lrc` / `caption` …）；
@@ -1370,7 +1370,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 处理一条会话事件（第127轮）。
+     * 处理一条会话事件。
      *
      * ## 只认**当前选中**会话的事件
      *
@@ -1391,7 +1391,7 @@ class MusicSessionTracker private constructor() {
         event: String?,
         extras: Bundle?,
     ) {
-        // ——第一九五轮：网易云的**播放模式**也是走会话事件回来的 ——
+        // 网易云的**播放模式**也是走会话事件回来的 ——
         //
         // 桌面发 `"get_play_mode_action"` → 网易云用同名 session event 回一条
         // （`yc/i.java`：`mediaSession.sendSessionEvent(action, bundle)`），
@@ -1411,7 +1411,7 @@ class MusicSessionTracker private constructor() {
             // 播放模式事件**不是**歌词事件 → 到此为止
             return
         }
-        // ——第一九六轮：网易云的**收藏结果**也是会话事件 ——
+        // 网易云的**收藏结果**也是会话事件 ——
         //
         // 网易云处理完 `star_action` 会回一条同名 session event，
         // bundle 里是 `code` + `message`（0=成功 / -2=已经是该状态 / -1=失败）。
@@ -1547,7 +1547,7 @@ class MusicSessionTracker private constructor() {
         var title = MediaText.resolveTrackName(snapshot, lastTitle, lyricSource, allowFallback).orEmpty()
         // 取值链的第一手结果（后面可能被「稳定优先」规则替换，这里留一份用于日志）
         val resolvedTitle = title
-        // —— 播放器自报的「当前歌词行」（第七十八轮新增）
+        // 播放器自报的「当前歌词行」
         //
         // 原始 `METADATA_KEY_TITLE`（snapshot.title）在「歌词型来源」里装的是
         // **正在唱的那一句**，而不是歌名。这句话是「现在唱到哪」的权威答案，
@@ -1605,7 +1605,7 @@ class MusicSessionTracker private constructor() {
             else -> "占位"
         }
 
-        // 第三百三十四轮：播放态**只认进度路径已经定好的那个结论**。
+        // 播放态**只认进度路径已经定好的那个结论**。
         //
         // 原来这里自己判（会话原始状态），而 [pushProgress]（200ms 一拍）判的是
         // 「迟滞 + 停滞判据」之后的结论 —— 两条路**口径不同、结论可以相反**：
@@ -1638,9 +1638,9 @@ class MusicSessionTracker private constructor() {
             mediaId = snapshot.mediaId,
             // 封面 URI（会话没给 bitmap 时按 URI 加载；两个都没有才走网络搜索）
             artworkUri = artworkUri,
-            // 播放器自带的歌词（第四十一轮新增）：有就用它，不联网
+            // 播放器自带的歌词：有就用它，不联网
             playerLyric = snapshot.playerLyric,
-            // 播放器自报的「当前歌词行」（第七十八轮新增）
+            // 播放器自报的「当前歌词行」
             playerCurrentLine = playerCurrentLine,
         )
         lastMusicPkg = next.pkg
@@ -1788,7 +1788,7 @@ class MusicSessionTracker private constructor() {
      * 播放状态报 PLAYING、但进度在 [PLAYBACK_STALL_MS] 内**跟不上真实时间**，
      * 就认为实际没在播放，UI 要显示成暂停。
      *
-     * ## 第三百三十四轮：位置是地面真相
+     * ## 位置是地面真相
      *
      * 旧判据是「比上一次**有推进**的位置多走 [STALL_ADVANCE_MS]（200ms）才算推进」。
      * 蓝牙会话（AVRCP）的位置**正好按真实时间 1:1 往前走**（每拍 ~200ms），
@@ -1843,7 +1843,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 界面播放态：**只认 [playingHold] 已经定好的结论**（第三百三十四轮）。
+     * 界面播放态：**只认 [playingHold] 已经定好的结论**。
      *
      * 会话推 metadata 这条路**不再自己判**播放态 ——
      * 它推得比进度路径频繁得多（蓝牙会话 0.3~1s 一次），
@@ -1872,7 +1872,7 @@ class MusicSessionTracker private constructor() {
             state.state == PlaybackState.STATE_NONE
 
         val duration = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        // 位置解析（第三十三轮抽成纯逻辑 `PlaybackPositionTracker`）：
+        // 位置解析（抽成纯逻辑 `PlaybackPositionTracker`）：
         // 「会话上报的位置 + 从锚点经过的时间」，并处理**会话没给位置**（-1）的情况。
         val position = positionTracker.resolve(observed, now, observedPlaying, duration)
         if (observed != lastObservedPosition || observedPlaying != lastObservedPlaying) {
@@ -1881,8 +1881,8 @@ class MusicSessionTracker private constructor() {
             lastPositionAt = now
         }
         // 排障场景：进度条上的位置是「外推」出来的，和会话上报的真实位置可能对不上。
-        // 第三十三轮多带一个 `unknown`：会话没给位置时（position = -1）能一眼看出来。
-        // 第三百三十四轮再带两个：`stalledMs`（停滞了多久）与 `held`（迟滞后的结论）——
+        // 多带一个 `unknown`：会话没给位置时（position = -1）能一眼看出来。
+        // 再带两个：`stalledMs`（停滞了多久）与 `held`（迟滞后的结论）——
         // 「会话说在放、界面却说暂停」时，这一行就能把两条判据的输入全带出来。
         if (observedPlaying) {
             Logx.d(
@@ -1900,12 +1900,12 @@ class MusicSessionTracker private constructor() {
         }
         // —— 状态说在放、但进度不前进 = 停滞
         //
-        // 第九十七轮：短暂卡顿（缓冲/切码率）不再直接把界面改判成「暂停」——
+        // 短暂卡顿（缓冲/切码率）不再直接把界面改判成「暂停」——
         // 真机诊断包里 wecarflow 缓冲时 PLAYING + position 卡 2.5s，
         // 老逻辑会让播放键在播放/暂停之间来回跳。
         val stalled = isStalled(observedPlaying, observed, now)
         val stalledMs = if (stalled) now - lastObservedMediaPosAt else 0L
-        // 第201轮：先算「用户刚操作过吗」——
+        // 先算「用户刚操作过吗」——
         // 用户意图必须立刻生效，不能被下面的暂停迟滞拖住（resolvePlaying 会消费意图）。
         val hadIntent = hasUserTransportIntent()
         val playing = playingHold.hold(
@@ -1932,11 +1932,11 @@ class MusicSessionTracker private constructor() {
             positionMs = position,
             playing = playing,
         )
-        // 第八十七轮：把播放态/元数据同步给原车媒体桥（内部 1s 节流，见 syncBridge）
+        // 把播放态/元数据同步给原车媒体桥（内部 1s 节流，见 syncBridge）
         syncBridge()
     }
 
-    // ---------------------------------------------------------------- OEM 媒体桥（第八十七轮）
+    // OEM 媒体桥
 
     /** 上一次把采样推给原车媒体桥的时刻（`syncBridge` 节流用）。 */
     private var bridgeLastPushAt = 0L
@@ -1944,7 +1944,7 @@ class MusicSessionTracker private constructor() {
     /** 上一次推给桥的播放态：播放/暂停一变就**绕过节流**立刻推。 */
     private var bridgeLastPushPlaying = false
 
-    /** 第203轮：无会话切歌去重 —— 上一条动作 / 目标 / 时刻。 */
+    /** 无会话切歌去重 —— 上一条动作 / 目标 / 时刻。 */
     private var bridgeLastSkipAction = ""
     private var bridgeLastSkipTarget = ""
     private var bridgeLastSkipAt = 0L
@@ -1953,7 +1953,7 @@ class MusicSessionTracker private constructor() {
     private var bridgeEnabled = false
 
     /**
-     * 原车方控 / 仪表动作的落点（第八十七轮）。
+     * 原车方控 / 仪表动作的落点。
      *
      * 为什么先校验包名：原车的回调是**异步**的，从「原车发回调」到「我们收到」之间
      * 用户可能已经切到别的音乐 App。若直接 `setPlaying`，就会把暂停/切歌打到新会话上。
@@ -1969,7 +1969,7 @@ class MusicSessionTracker private constructor() {
             origin: MediaKeyPolicy.Origin,
             sourceAlive: Boolean,
         ): Boolean {
-            // 第 333 轮返工：先做会话**活性**校验。缓存 controller 可能是播放器
+            // 返工：先做会话**活性**校验。缓存 controller 可能是播放器
             // force-stop 后留下的死会话；拿它当「有会话」下发，系统会回退到
             // 「最后一个媒体键接收者」，反而把播放器拉起来（BUG-20261203-02）。
             val c = controllableController()
@@ -1989,10 +1989,10 @@ class MusicSessionTracker private constructor() {
             }
             // —— 没有可控制的会话 ——
             //
-            // 第 333 轮：普通媒体键在没有**可用**会话时不再转发、也不再拉起播放器
+            // 普通媒体键在没有**可用**会话时不再转发、也不再拉起播放器
             // （BUG-20261203-02：方向盘第一次按键就把音乐应用拉到台前）。
             //
-            // 但上一首/下一首是例外（第203轮 / BUG-20261202-04）：蓝牙音乐在后台时
+            // 但上一首/下一首是例外（/ BUG-20261202-04）：蓝牙音乐在后台时
             // controller 会短暂为空，若把切歌也当「过期回调」丢掉，仪表切歌就要先
             // 进入音乐应用才生效。这里只做包名定向或通用媒体键，不打开任何界面。
             if (
@@ -2043,7 +2043,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * **广播来源**的方控落点（第126轮）。
+     * **广播来源**的方控落点。
      *
      * QQ 音乐车机版不发布可用的 MediaSession，所以原车把方控交给我们之后，
      * 不能再走 `MediaController.transportControls`（那是给「有会话的来源」用的），
@@ -2071,7 +2071,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 设置页切「桥接开关」后**立即**生效（第八十七轮）。
+     * 设置页切「桥接开关」后**立即**生效。
      *
      * 为什么需要：桥只在 [start] 里按开关判一次（见 [startBridgeIfEnabled]）。
      * 用户在设置页打开开关时桌面前台还在跑、[start] 早就过去了，不补这一下
@@ -2098,7 +2098,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 原车回调之后的刷新（第八十七轮）。
+     * 原车回调之后的刷新。
      *
      * 原车方控把动作转给我们之后，会话状态要过一会儿才变；主动推一次进度，
      * 让 UI / 仪表尽快对齐（不用等 200ms tick）。
@@ -2108,7 +2108,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 把当前会话采样给原车媒体桥（第八十七轮）。
+     * 把当前会话采样给原车媒体桥。
      *
      * 节流 1s：`pushProgress` 是 200ms 一次 tick，而原车 MediaCenter 的 Binder
      * 不需要这么勤（而且 `worker` 是单线程，堆太多任务反而把方控回调堵在后面）。
@@ -2128,7 +2128,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 媒体链路诊断快照（第八十七轮）。
+     * 媒体链路诊断快照。
      *
      * 为什么需要：OEM 桥这条链（权限 → SDK 类 → 服务绑定 → 注册 → 原车接受）
      * 在真车上任何一环断了都只是「仪表不亮」，光看日志很难定位。这里把
@@ -2147,7 +2147,7 @@ class MusicSessionTracker private constructor() {
         out["sessionState"] = state
         out["sessionPlaying"] = state == PlaybackState.STATE_PLAYING
         out["sessionTitle"] = current?.title.orEmpty()
-        // 第126轮：把「锁到哪个包」和「候选清单」也带出来 ——
+        // 把「锁到哪个包」和「候选清单」也带出来 ——
         // 真车排查「为什么没接管到 QQ 音乐」时，光看当前会话不够，
         // 要能看到**系统里到底有哪些会话**、我们**锁了谁**。
         out["lockedPkg"] = lockedPkg.orEmpty()
@@ -2165,14 +2165,14 @@ class MusicSessionTracker private constructor() {
     private fun applyOptimisticTransport(playing: Boolean) {
         userTransportIntentPlaying = playing
         userTransportIntentUntil = System.currentTimeMillis() + USER_TRANSPORT_INTENT_MS
-        // 第八十七轮：连点仲裁的锚点只在下发时更新（见 TransportIntent.nextToggleTarget）。
+        // 连点仲裁的锚点只在下发时更新（见 TransportIntent.nextToggleTarget）。
         userTransportIntentAt = System.currentTimeMillis()
         // 暂停意图记在**会话记录**上（`Record.userPauseRequested`）
         // 有了它，播放状态变成 STOPPED 时也不会把暂停态元数据丢掉。
         if (!playing) currentRecord()?.userPauseRequested = true
         // —— 乐观操作后重置停滞检测的窗口
         //
-        // 第三百三十四轮：原来这里把锚点写成 `0L`（= 1970 年），
+        // 原来这里把锚点写成 `0L`（= 1970 年），
         // 于是**下一拍**只要位置没前进 200ms，停滞判据立刻报「卡了几小时」→
         // 界面被改判成暂停。现在统一走「重新锚点」：位置记成未知（-1），
         // 下一拍由 [isStalled] 自己重新开窗口。
@@ -2180,7 +2180,7 @@ class MusicSessionTracker private constructor() {
         lastObservedMediaPosAt = SystemClock.uptimeMillis()
         stallReported = false
         applyPlayingUi(playing)
-        // 第八十七轮：方控按下的瞬间就把新状态报给仪表，不要等下一次采样
+        // 方控按下的瞬间就把新状态报给仪表，不要等下一次采样
         syncBridge(force = true)
     }
 
@@ -2196,7 +2196,7 @@ class MusicSessionTracker private constructor() {
      * 必须在**下发暂停之前**调用：暂停态元数据要在这刻先存下来，
      * 否则会话把元数据撤掉之后就再也找不回来了（真机现象：暂停后歌名消失）。
      *
-     * ## 第六十七轮：不按包拦了
+     * ## 不按包拦了
      *
      * 原来这里有一道包白名单（只有车机多媒体才记），
      * 于是拿 QQ音乐车机版 / 网易云 / 酷狗 / 酷我 / 汽水 播歌时，
@@ -2224,7 +2224,7 @@ class MusicSessionTracker private constructor() {
 
     private fun applyPlayingUi(playing: Boolean) {
         val cur = current ?: return
-        // 第九十七轮：状态没变就别再推 —— 没有会话时每次 reconcile（2.5s）
+        // 状态没变就别再推 —— 没有会话时每次 reconcile（2.5s）
         // 都会走「保留暂停态」分支，重复推 false 会让界面反复重绘播放键。
         if (cur.playing == playing) return
         current = cur.copy(playing = playing)
@@ -2265,7 +2265,7 @@ class MusicSessionTracker private constructor() {
     /**
      * 当前可下发命令的会话控制器。
      *
-     * 第 333 轮：不能直接读 `controller` —— 播放器被 force-stop 后，系统已经
+     * 不能直接读 `controller` —— 播放器被 force-stop 后，系统已经
      * 销毁会话，但 tracker 在 2.5s 重扫之前还握着旧 controller。把它当成
      * 「有会话」会让 85 下发给死会话，系统再回退到「最后一个媒体键接收者」，
      * 反而把播放器**拉起**（BUG-20261203-02，AVD 已复现）。
@@ -2318,7 +2318,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 把一条**原始媒体键**定向转给当前会话（第 332 轮，媒体键接管运行时用）。
+     * 把一条**原始媒体键**定向转给当前会话（媒体键接管运行时用）。
      *
      * ## 为什么需要
      *
@@ -2387,7 +2387,7 @@ class MusicSessionTracker private constructor() {
         // `isPlaying || state == PLAYING(3) || state == BUFFERING(6)` 都算「在放」→ 按下就是暂停。
         // 之前只看 PLAYING，缓冲中(6)会被误判成「暂停中」→ 按下反而是继续播放。
         val observedPlaying = TransportIntent.isObservedPlaying(state)
-        // 第八十八轮：切换基准是**界面显示态**，不是会话实测态。
+        // 切换基准是**界面显示态**，不是会话实测态。
         // 真车回归：暂停下发的是 stop()，界面立刻变暂停，但会话 PlaybackState 可能长时间
         // 仍报 PLAYING；以实测为基准会把「按播放」算成「再暂停一次」，于是永远恢复不了。
         val displayed = current?.playing ?: observedPlaying
@@ -2419,7 +2419,7 @@ class MusicSessionTracker private constructor() {
      *
      * [playPause] 里有 800ms 的「连点当成手抖」仲裁（见 [TransportIntent.toggleFromDisplayed]），
      * 那是给界面按钮防抖的；媒体键的连按是用户明确的两下，201ms 内也必须切换两次
-     * （第 333 轮验收：旧 600ms 去重 + 800ms 仲裁把第二下吞了）。
+     * （旧 600ms 去重 + 800ms 仲裁把第二下吞了）。
      *
      * 这里只做「以界面显示态取反」，并且**绝不**在 controller 为空时走
      * [playWithoutSession] —— 媒体键没有拉起播放器的语义。
@@ -2468,9 +2468,9 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 幂等设置播放态（第八十七轮，对齐 UNI `MediaAdapter.setPlaying(boolean)`）。
+     * 幂等设置播放态（对齐 UNI `MediaAdapter.setPlaying(boolean）`）。
      *
-     * ## 为什么（第八十七轮）
+     * ## 为什么
      *
      * 以前 [playPause] 是「按当前快照无条件翻转」。这在三个场景翻车：
      * 1. Dock 连点两次：第一次暂停，会话状态还没上报，第二次又读到「在放」→ 再暂停一次，
@@ -2487,7 +2487,7 @@ class MusicSessionTracker private constructor() {
      * @param desired true = 播放，false = 暂停
      * @param force 仅用于「界面态与会话实测态冲突」：
      *   此时只信实测值会把这次翻转吞掉（见下方 [TransportIntent.REASON_ALREADY_SATISFIED] 说明），
-     *   故允许越过「已满足」判定。第八十八轮起**不再**用 action 位当闸门（见 [TransportIntent.shouldDispatch]）。
+     * 故允许越过「已满足」判定。**不再**用 action 位当闸门（见 [TransportIntent.shouldDispatch]）。
      * @return 是否真的下发了控制命令；false = 已满足 / 没有会话且无需动作
      */
     fun setPlaying(desired: Boolean, force: Boolean = false): Boolean {
@@ -2499,7 +2499,7 @@ class MusicSessionTracker private constructor() {
                 Logx.i(LogTags.MEDIA, "暂停指令（幂等）：没有活动会话，忽略")
                 return false
             }
-            // 没有会话时「播放」仍然有意义：从暂停态恢复 / 叫醒上次的音乐包（第六十八轮路径）。
+            // 没有会话时「播放」仍然有意义：从暂停态恢复 / 叫醒上次的音乐包（路径）。
             playWithoutSession()
             return true
         }
@@ -2516,12 +2516,12 @@ class MusicSessionTracker private constructor() {
         // actions 为 0 时按 flags 补「有效 action 位」，否则幂等决策会一直判 no-action
         val actions = MediaButtonTransport.effectiveActions(pkg, rawActions, flags)
         val decision = TransportIntent.decide(state, desired, actions)
-        // 第八十八轮 · 意图窗口内的「方向翻转」不能被实测值吞掉：
+        // 意图窗口内的「方向翻转」不能被实测值吞掉：
         // 按下暂停后会话上报有延迟（实测仍是 PLAYING），此刻用户再按播放，若只信实测
         // 就会判 already-satisfied 不下发；可那条 pause 其实已经在路上 → 最终停在暂停，
         // 与用户最后一次操作相反（pause/pause/play 三次连点最容易复现）。
         //
-        // 第八十八轮同时移除了「no-action 一律不下发」这条闸门：车机音乐
+        // 同时移除了「no-action 一律不下发」这条闸门：车机音乐
         // （com.tencent.wecarflow）的 PlaybackState 经常不声明 ACTION_PLAY、甚至 actions==0，
         // 老闸门会把用户明确按下的播放整条吞掉（真车日志里只剩一条「不下发」）。
         // 现在缺 action 位只记一条 W 日志，命令照发 —— 发的是定向通道，最多被对方忽略。
@@ -2550,7 +2550,7 @@ class MusicSessionTracker private constructor() {
             "netease" to MediaButtonTransport.isNetease(pkg),
         )
         if (!desired) {
-            // 暂停前先把「暂停态元数据」存好（第六十七轮：会话被销毁后还能恢复歌名）
+            // 暂停前先把「暂停态元数据」存好（会话被销毁后还能恢复歌名）
             prepareUserPause()
             applyOptimisticTransport(false)
             if (isDmtPkg(pkg)) {
@@ -2568,7 +2568,7 @@ class MusicSessionTracker private constructor() {
         }
         applyOptimisticTransport(true)
         if (isDmtPkg(pkg)) dmtResumeRequested = true
-        // 第127轮：网易云的「开始播放」要走 `transportControls.play()`，不能走定向按键 ——
+        // 网易云的「开始播放」要走 `transportControls.play`，不能走定向按键 ——
         // 它的按键接收方在**没有音频焦点**时会直接丢弃事件，
         // 而「从没在放到开始播」恰恰就是没有焦点的时候（按了没反应）。
         // 详见 [MediaButtonTransport.shouldUseTransportControl]。
@@ -2584,7 +2584,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 读会话的 `MediaSession.flags`（第八十七轮）。
+     * 读会话的 `MediaSession.flags`。
      *
      * 为什么需要它：很多播放器（网易云、原厂多媒体、DMT）**实现了 transport 回调却
      * 没给 `PlaybackState` 调 `setActions()`**，`actions` 恒为 0。这种会话能不能收指令，
@@ -2598,9 +2598,9 @@ class MusicSessionTracker private constructor() {
         runCatching { c.flags }.getOrDefault(0L)
 
     /**
-     * 网易云定向按键（第八十七轮，对齐 UNI `NeteaseMediaAdapter.command`）。
+     * 网易云定向按键（对齐 UNI `NeteaseMediaAdapter.command`）。
      *
-     * ## 为什么（第八十七轮）
+     * ## 为什么
      *
      * 网易云实现了 transport 回调，但 `getActions()` 返回 0；旧路径「看 action 位再决定发不发」
      * 对它永远不发，而全局 `MEDIA_BUTTON` 广播又会被别的播放器接走 → 「按了没反应 / 按了乱跳」。
@@ -2652,7 +2652,7 @@ class MusicSessionTracker private constructor() {
      * 车机音乐应用（爱趣听）收不到按键 → 会话被 stop 掉之后就再也播不回来
      * （真机现象：暂停后点播放没反应）。
      *
-     * ## 第六十八轮：所有分支都补上「定向播放事件」
+     * ## 所有分支都补上「定向播放事件」
      *
      * 两条路都先给**上一次使用的播放器**发一个定向 `MEDIA_BUTTON(PLAY)`：
      * - 暂停态恢复 → 由 [tryResumeDmtPlayback] 在「没有绑定会话」时发；
@@ -2663,7 +2663,7 @@ class MusicSessionTracker private constructor() {
      */
     private fun playWithoutSession() {
         val pkg = rememberedMusicPkg()
-        // —— 暂停态恢复（第六十七轮）
+        // 暂停态恢复
         //
         // 会话没了（车机 App 暂停时把会话一起销毁）但**歌还在**：
         // 先试着恢复，而不是直接「打开音乐 App」。
@@ -2687,7 +2687,7 @@ class MusicSessionTracker private constructor() {
             main.postDelayed({ fallbackLaunchMusicApp(resumePkg) }, RESUME_LAUNCH_FALLBACK_MS)
             return
         }
-        // —— 第131轮：目标优先用「桌面选定的媒体源」 ——
+        // 目标优先用「桌面选定的媒体源」 ——
         //
         // 用户诉求：「没打开任何播放器时按播放，让方控控制桌面默认选定的播放器，
         // 而不是打开爱趣听」。
@@ -2731,7 +2731,7 @@ class MusicSessionTracker private constructor() {
         }
         if (!customPlayFlag && !isAiqutingPkg(pkg)) {
             Logx.i(LogTags.MEDIA, "播放指令（无会话）：打开默认音乐应用", "pkg" to pkg)
-            // —— 第六十八轮：先给「上一次使用的播放器」发一个**定向**播放事件。
+            // 先给「上一次使用的播放器」发一个**定向**播放事件。
             // 有些 App 收到 MEDIA_BUTTON(PLAY) 就会接着放，比把它拉到前台更贴近「按播放」的意思。
             sendTargetedPlayEvent(pkg, "无会话：上次播放器")
             openDefaultMusicApp()
@@ -2758,7 +2758,7 @@ class MusicSessionTracker private constructor() {
      *
      * 目标包优先用当前绑定的会话，否则用「上次记住的音乐包」。
      *
-     * ## 第六十八轮：没找到活动会话 → 定向发给「上一次使用的播放器」
+     * ## 没找到活动会话 → 定向发给「上一次使用的播放器」
      *
      * 原来「定向 MEDIA_BUTTON」只发给爱趣听类（`isAiqutingPkg`），
      * 于是 QQ音乐车机版这类 App 在「暂停 → 会话被销毁 → 按播放」时收不到任何事件 → **按播放没反应**。
@@ -2801,7 +2801,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 桌面**选定的媒体源** → 包名（第131轮）。
+     * 桌面**选定的媒体源** → 包名。
      *
      * 两个来源：
      * - 卡片上当前选定的来源（`design_music_source_v1` / [Prefs.musicSource]）
@@ -2839,7 +2839,7 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 把某个音乐 App 拉起来（第131轮）。
+     * 把某个音乐 App 拉起来。
      *
      * @param pkg 目标包名
      * @return 是否真的拉起来了
@@ -2884,7 +2884,7 @@ class MusicSessionTracker private constructor() {
             Logx.w(LogTags.MEDIA, "没有可用的默认音乐应用")
             return
         }
-        // 第131轮：实际拉起走 [launchMusicApp]（和方控那条路同一套动作）
+        // 实际拉起走 [launchMusicApp]（和方控那条路同一套动作）
         val ok = launchMusicApp(pkg)
         Logx.i(LogTags.MEDIA, "已打开默认音乐应用", "pkg" to pkg, "ok" to ok)
     }
@@ -2927,11 +2927,11 @@ class MusicSessionTracker private constructor() {
     }
 
     /**
-     * 播放兜底（第八十八轮：阶梯升级，取代旧的 `retryDmtResume` 全量重发）。
+     * 播放兜底（阶梯升级，取代旧的 `retryDmtResume` 全量重发）。
      *
      * ## 为什么改（真车会话消失）
      *
-     * 第八十七轮对车机多媒体是一次性齐发「transport.play() + 全局 MEDIA_PLAY 键 +
+     * 对车机多媒体是一次性齐发「transport.play + 全局 MEDIA_PLAY 键 +
      * 定向 MEDIA_BUTTON 广播 + 400ms/1000ms 两轮全量重试」。真车日志
      * （`cardesk-logs-20261024-150545`）里 `com.tencent.wecarflow` 报 playing=true 之后
      * 1 秒内会话整体消失（候选只剩 bluetooth），与代码注释记录过的「多发一路定向广播
@@ -3067,7 +3067,7 @@ class MusicSessionTracker private constructor() {
         userSkipPending = true
         Logx.i(LogTags.MEDIA, "切歌指令：下一首", "pkg" to c.packageName)
         stopDmtIfPaused(c)
-        // 第八十七轮：网易云没有 action 位，只能走定向按键（否则 skipToNext 根本不生效）
+        // 网易云没有 action 位，只能走定向按键（否则 skipToNext 根本不生效）
         if (MediaButtonTransport.shouldDispatchMediaButton(
                 c.packageName, MediaButtonTransport.canMediaButtons(controllerFlags(c)),
             )
@@ -3091,7 +3091,7 @@ class MusicSessionTracker private constructor() {
         userSkipPending = true
         Logx.i(LogTags.MEDIA, "切歌指令：上一首", "pkg" to c.packageName)
         stopDmtIfPaused(c)
-        // 第八十七轮：网易云同上，走定向按键
+        // 网易云同上，走定向按键
         if (MediaButtonTransport.shouldDispatchMediaButton(
                 c.packageName, MediaButtonTransport.canMediaButtons(controllerFlags(c)),
             )
@@ -3142,7 +3142,7 @@ class MusicSessionTracker private constructor() {
 
     /** 无会话时走 AudioManager。 */
     /**
-     * 第203轮：没有可控制会话时的切歌落点（上一首 / 下一首）。
+     * 没有可控制会话时的切歌落点（上一首 / 下一首）。
      *
      * 真车（BUG-20261202-04）上蓝牙音乐在放，但 controller 在屏幕熄灭 / 会话重建后
      * 会短暂为空；旧逻辑把这类回调当「过期」直接丢掉，于是仪表显示着歌、切歌没反应。
@@ -3256,14 +3256,14 @@ class MusicSessionTracker private constructor() {
         const val USER_TRANSPORT_INTENT_MS = 4_000L
 
         /**
-         * 第八十七轮：原车 MediaCenter 桥的开关键（设置页 `session_bridge_enabled`，默认关）。
+         * 原车 MediaCenter 桥的开关键（设置页 `session_bridge_enabled`，默认关）。
          *
          * 这里直接写字面量、不依赖 `SettingsOverlay`：media 包不该反向依赖 UI 层，
          * 而 `Prefs` 的键本来就是跨模块约定（值必须与 SettingsOverlay 里的一致）。
          */
         const val BRIDGE_PREF_KEY = "session_bridge_enabled"
 
-        /** 第八十七轮：把采样推给原车桥的最小间隔（播放态变化时绕过节流）。 */
+        /** 把采样推给原车桥的最小间隔（播放态变化时绕过节流）。 */
         const val BRIDGE_PUSH_MS = 1_000L
 
         /**
@@ -3282,7 +3282,7 @@ class MusicSessionTracker private constructor() {
         const val WAKE_REFRESH_MS = 400L
 
         /**
-         * 第三十七轮：唤醒后的刷新节奏。
+         * 唤醒后的刷新节奏。
          *
          * 只刷两次（+400ms / +1200ms）；自启播放场景里车机多媒体起得慢
          * 这里多刷几轮（400 / 1200 / 2500 / 5000 / 8000ms）。

@@ -65,7 +65,7 @@ object Car3dDebugPose {
             on(intent, WIN_KEYS[k]) || on(intent, "wins")
         }
         val trunk = on(intent, "trunk")
-        // 第188轮：引擎盖也能注入了 —— 不然模拟器上凑不出「4 门 + 引擎盖 + 后备箱」
+        // 引擎盖也能注入了 —— 不然模拟器上凑不出「4 门 + 引擎盖 + 后备箱」
         // 这种 6 处未关（弹窗胶囊行换行的版式就验不了）。
         val hood = on(intent, "hood")
         if (!doors.any { it } && !windows.any { it } && !trunk && !hood) return null
@@ -131,7 +131,7 @@ object Car3dDebugPose {
         }
         // 逐扇写入（单窗截图要用）；`wins` 四扇全开时也走这条路。
         gw.setWindowsOpenEach(p?.windows ?: BooleanArray(CarPose.DOOR_COUNT))
-        // 第188轮：引擎盖 / 后备箱也写进模拟通道 ——
+        // 引擎盖 / 后备箱也写进模拟通道 ——
         // 模拟器上要能造出「4 门 + 引擎盖 + 后备箱」= 6 处未关，
         // 弹窗胶囊行换行那一版式才能在真运行时上验。
         gw.simHoodClosed = !(p?.hood ?: false)

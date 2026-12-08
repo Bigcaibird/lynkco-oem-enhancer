@@ -7,7 +7,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 读某个音乐 App **注册了哪些广播接收器**（诊断用，第126轮新增）。
+ * 读某个音乐 App **注册了哪些广播接收器**（诊断用，）。
  *
  * ## 为什么需要它
  *
@@ -73,7 +73,7 @@ object PackageBroadcastProbe {
     }
 
     /**
-     * 该包**已安装的版本**（诊断用，第128轮）。
+     * 该包**已安装的版本**（诊断用，）。
      *
      * ## 为什么需要
      *

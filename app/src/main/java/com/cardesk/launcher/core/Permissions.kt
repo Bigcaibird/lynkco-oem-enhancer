@@ -61,7 +61,7 @@ object Permissions {
     const val REQUEST_RECORD_AUDIO = 4402
 
     /**
-     * 请求存储权限（应用内视频库用）的 requestCode（第219轮）。
+     * 请求存储权限（应用内视频库用）的 requestCode。
      *
      * 车机上本包是 **uid 1000 系统应用** ⇒ 权限天然可用，
      * 这条主要是给普通安装（AVD、侧载）兜底。
@@ -164,7 +164,7 @@ object Permissions {
     /**
      * 定位权限的**静默**部分：只看权限、试特权路径，**不弹任何框**。
      *
-     * ## 为什么要拆出来（第191轮）
+     * ## 为什么要拆出来
      *
      * 这一段全是**跨进程调用**：
      *
@@ -328,7 +328,7 @@ object Permissions {
     private var recordAudioRequested = false
 
     /**
-     * 存储权限是不是已经申请过（第219轮）。
+     * 存储权限是不是已经申请过。
      *
      * 同一个道理：用户拒绝后系统不再弹窗，别把日志刷满。
      */

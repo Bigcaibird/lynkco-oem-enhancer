@@ -11,7 +11,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 原厂设置目录（第九十五轮，移植自 UNI 的 `SystemSettingsRepository` 语义化入口思路）。
+ * 原厂设置目录（移植自 UNI 的 `SystemSettingsRepository` 语义化入口思路）。
  *
  * 桌面以前的「默认设置」页只会打开 `Settings.ACTION_SETTINGS`（Android 系统设置），
  * 但车机上真正好用的是**原厂设置**（`com.ecarx.settings`）——驾驶模式、蓝牙、热点、
@@ -162,7 +162,7 @@ object SystemSettingsCatalog {
     }
 
     /**
-     * 驾驶模式胶囊专用入口（第九十五轮补丁）：直接点原厂「驾驶模式」页。
+     * 驾驶模式胶囊专用入口：直接点原厂「驾驶模式」页。
      *
      * 不依赖 [entries] 的异步扫描（状态栏胶囊点击发生在主线程，扫描要做一堆
      * `queryIntentActivities`）：这里只查一个已知组件

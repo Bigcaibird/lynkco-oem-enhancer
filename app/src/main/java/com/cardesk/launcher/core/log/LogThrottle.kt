@@ -3,7 +3,7 @@ package com.cardesk.launcher.core.log
 import android.os.SystemClock
 
 /**
- * **日志节流**（第220轮）。
+ * **日志节流**。
  *
  * ## 为什么需要
  *

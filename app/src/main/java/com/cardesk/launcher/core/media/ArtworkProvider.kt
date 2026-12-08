@@ -16,7 +16,7 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 
 /**
- * 把自己拿到的**封面图片**暴露成仪表能读的 `content://` Uri（第134轮）。
+ * 把自己拿到的**封面图片**暴露成仪表能读的 `content://` Uri。
  *
  * ## 为什么需要它
  *

@@ -53,7 +53,7 @@ object Car3dPainter {
     /**
      * 扫 alpha≥200 的实心像素，返回位图像素坐标的外接框；全透明返回 null。
      *
-     * ## 第331轮：这里原来每帧逐像素 `Bitmap.getPixel()`
+     * ## 这里原来每帧逐像素 `Bitmap.getPixel`
      *
      * 251×448 的车模图 = **11 万次 JNI/帧**；播放音乐时车况卡跟着整窗 55fps 重绘
      * （实测 `dumpsys gfxinfo`：暂停 1.5fps / 播放 55fps），等于每秒 600 万次 `getPixel`
@@ -109,7 +109,7 @@ object Car3dPainter {
         /**
          * 最近一次绘制里「车模实心像素」的外接框（画布坐标）。
          *
-         * 第181轮：胎压胶囊要「浮在四角但不贴车」，需要一个真实的车体边界；
+         * 胎压胶囊要「浮在四角但不贴车」，需要一个真实的车体边界；
          * 位图四周有大量透明留白（阴影/取景），用绘制矩形当车体边界会算不准。
          */
         var lastCarBounds: android.graphics.RectF? = null

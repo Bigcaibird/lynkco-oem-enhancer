@@ -8,8 +8,8 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 「桌面启动完成后唤起默认媒体来源 App 并让它播放」（第149轮；
- * 第一九四轮起改为**优先后台起播**）。
+ * 「桌面启动完成后唤起默认媒体来源 App 并让它播放」（；
+ * 改为**优先后台起播**）。
  *
  * ## 为什么单独一个文件
  *
@@ -30,14 +30,14 @@ import com.cardesk.launcher.core.log.Logx
  * 这里用的是 [MusicSessionTracker.setPlaying] 的「表达期望状态」语义：
  * 已经在放 → 什么都不做；不在放 → 下发一次播放。
  *
- * ## 第一九四轮：起播顺序改为**先后台、再前台**
+ * ## 起播顺序改为**先后台、再前台**
  *
  * 原来第②步是 `startActivity` —— 音乐 App 被**拉到前台**，用户的桌面被顶掉。
  * 现在先试 [BackgroundPlayback]：绑播放器的 `MediaBrowserService`，
  * 播放器在后台把会话挂上来，直接下「播放」，**它一个 Activity 都不起**。
  *
  * 绑不上（汽水不接外部客户端、QQ 音乐没有这个服务）就**退回前台**，
- * 行为与第一四九轮一致 —— 功能不退化。
+ * 行为与一致 —— 功能不退化。
  */
 object MediaAppLauncher {
 
@@ -108,7 +108,7 @@ object MediaAppLauncher {
      * 开关默认关：开机弹出一个音乐 App 挺打扰，而且默认源是「通用音乐」时
      * 根本没有对应的 App 可拉（`MediaAppLauncher.shouldLaunch` 会挡住）。
      *
-     * ## 起播顺序：先后台，再前台（第一九四轮）
+     * ## 起播顺序：先后台，再前台
      *
      * 原来只有一条路：`startActivity` 把音乐 App **拉到前台**。
      * 现在先试[后台起播](BackgroundPlayback)——绑它的 `MediaBrowserService`，
@@ -188,7 +188,7 @@ object MediaAppLauncher {
             return pkg
         }
 
-        // 第二步：后台通道不可用（汽水 / QQ 音乐 / 服务没注册）→ 拉前台，行为与第一四九轮一致。
+        // 第二步：后台通道不可用（汽水 / QQ 音乐 / 服务没注册）→ 拉前台，行为与一致。
         launchInForeground(context, pkg, sourceId, onStarted)
         return pkg
     }
@@ -196,7 +196,7 @@ object MediaAppLauncher {
     /**
      * 降级路径：把播放器**拉到前台**，等它的会话挂上来后下「播放」。
      *
-     * 与第一四九轮完全一样 —— 保证「后台通道不可用」时功能不退化。
+     * 与完全一样 —— 保证「后台通道不可用」时功能不退化。
      */
     private fun launchInForeground(
         context: Context,
@@ -242,7 +242,7 @@ object MediaAppLauncher {
      * ## 为什么失败要**降级**而不是放弃
      *
      * 后台起播是**优化**，不是功能前提。播放器不支持（汽水 / QQ 音乐）时，
-     * 退回前台拉起，行为与第一四九轮完全一样 —— 用户照样能听到歌。
+     * 退回前台拉起，行为与完全一样 —— 用户照样能听到歌。
      *
      * @param onStarted 成功起播后的回调
      * @param onFallback 连不上时的降级回调（走前台拉起）

@@ -12,7 +12,7 @@ package com.cardesk.launcher.core.media
  *
  * 即「**会话上报的位置 + 从锚点经过的时间**」。
  *
- * ## 第三十三轮修的问题
+ * ## 修的问题
  *
  * 之前我们把这段逻辑内联在 `MusicSessionTracker.pushProgress()` 里，有两个坑：
  *

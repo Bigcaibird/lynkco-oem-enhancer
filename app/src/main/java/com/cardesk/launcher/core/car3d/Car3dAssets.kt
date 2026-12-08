@@ -89,7 +89,7 @@ object Car3dSettings {
     /**
      * 从偏好读一次，**默认车漆按资产声明**（`model.json` 的 `defaultColor`）。
      *
-     * 第166轮用户反馈「默认车漆选黑色」：颜色默认值不在代码里写死，而是读
+     * 用户反馈「默认车漆选黑色」：颜色默认值不在代码里写死，而是读
      * `assetDir(prefs.carModel)` 那份资产的 `defaultColor`（烘焙侧改成 black，
      * 换车型/换资产时默认色跟着走）。用户手动选过的 prefs 值仍然优先、不覆盖。
      */
@@ -142,7 +142,7 @@ object Car3dSettings {
     /**
      * **卡片**（车况卡 88×176 / 胎压卡 72×144）是否也用写实烘焙图。
      *
-     * 第164轮实测判定：**默认 `false`**。88×176 上真车只占 41×85 px（宽 47%、高 48%），
+     * 实测判定：**默认 `false`**。88×176 上真车只占 41×85 px（宽 47%、高 48%），
      * 全关与开窗两态肉眼不可分、单门开只剩一条细线 —— 装不下写实俯视。
      * 卡片继续用 [com.cardesk.launcher.core.CarTopPainter] 的橙色实心面板，状态一眼可读；
      * 写实图只用在这个尺寸够大的「车门未关」弹窗里（`hero` 3/4 视角）。
@@ -277,13 +277,13 @@ object Car3dAssets {
         /**
          * 归一化锚点：视角 → 键（`lf/rf/lb/rb/trunk` 与 `tires.fl/fr/rl/rr`）→ [CardSnapshot.NormPoint]。
          *
-         * 第167轮快照卡的胶囊位置；资产没写就是空表（绘制侧走「沿车模框均匀排布」兜底）。
+         * 快照卡的胶囊位置；资产没写就是空表（绘制侧走「沿车模框均匀排布」兜底）。
          */
         val anchors: Map<String, Map<String, CardSnapshot.NormPoint>> = emptyMap(),
         /**
          * 车窗黄色贴片：视角 → 窗 id（`lf/rf/lb/rb` 或按侧 `l/r`）→ 归一化矩形。
          *
-         * 第170轮资产契约 `views.<view>.winpatches.<id> = [nx,ny,nw,nh]`；缺失 = 该窗被挡死，
+         * 资产契约 `views.<view>.winpatches.<id> = [nx,ny,nw,nh]`；缺失 = 该窗被挡死，
          * 绘制侧在锚点处画小黄点兜底。
          */
         val winpatches: Map<String, Map<String, NormRect>> = emptyMap(),
@@ -351,7 +351,7 @@ object Car3dAssets {
     /**
      * 关车态（`closed`）车体实心像素的归一化外接框（0..1，相对整张图）。
      *
-     * 第183轮：胎压胶囊位置必须**与门态无关** —— 开门图的车体框更大，按它算会把胶囊往外推。
+     * 胎压胶囊位置必须**与门态无关** —— 开门图的车体框更大，按它算会把胶囊往外推。
      * 这里只在 closed 图上扫一次（alpha≥200），按 `dir/view@WxH` 缓存；`reset()` 清空。
      */
     fun closedBoundsNorm(
@@ -431,7 +431,7 @@ object Car3dAssets {
      * 同 [stateBitmap]，但把**实际命中的状态名**一并返回。
      *
      * 用途：调用方/测试想知道「请求 `lf_rf_lb`、资产只有 `lf_rf` 时到底画了哪张」。
-     * （第180轮起门缝 `__gap` 叠加已下线，不再按命中状态找差分图。）
+     * （门缝 `__gap` 叠加已下线，不再按命中状态找差分图。）
      */
     fun stateBitmapNamed(
         context: Context,
@@ -456,7 +456,7 @@ object Car3dAssets {
                 }
             }
         }
-        // 第179轮：不能因为**单次取图失败**（例如老弹窗请求 dialog 视角而资产是 top-only）
+        // 不能因为**单次取图失败**（例如老弹窗请求 dialog 视角而资产是 top-only）
         // 就把整个车型记死 —— 那会连带卡片也回退 2D。规则：
         //  · 资产声明了 top 家族却连 top/closed 都解不出来 → 真坏，立刻记死；
         //  · 否则只有连续 [FAILS_BEFORE_BROKEN] 次失败才记死（避免刷 IO，也不会误伤）。
@@ -598,7 +598,7 @@ object Car3dAssets {
             VIEW_CARDTOP, VIEW_DIALOG -> out.add(VIEW_HERO)
         }
         if (view != VIEW_TOP) out.add(VIEW_TOP)
-        // 第179轮：top-only 新资产（只有 cardtop 家族）—— 弹窗/3/4 请求没有任何声明视角时，
+        // top-only 新资产（只有 cardtop 家族）—— 弹窗/3/4 请求没有任何声明视角时，
         // 最后兜底到 cardtop（按目标矩形等比放大，允许轻微发虚），而不是直接判缺图。
         if (out.none { m.views?.containsKey(it) == true }) out.add(VIEW_CARDTOP)
         return out
@@ -618,7 +618,7 @@ object Car3dAssets {
      * 实际会用的视角：从 [view] 起按 `viewChain` 找第一个「资产里声明且尺寸可用」的视角。
      *
      * 降级链可能落到**不同比例**的视角（如 card 缺失 → hero），调用方要按返回值的
-     * 槽位比例算绘制矩形，否则会把 3/4 图塞进竖槽（第167轮踩过）。
+     * 槽位比例算绘制矩形，否则会把 3/4 图塞进竖槽（踩过）。
      */
     /**
      * 该车型是否「纯俯视」资产：只声明了 cardtop（没有 hero / card / top）。
@@ -669,7 +669,7 @@ object Car3dAssets {
     }
 
     /**
-     * 车窗贴片的归一化矩形（第170轮）。
+     * 车窗贴片的归一化矩形。
      *
      * id 查找顺序：`lf` → `l`、`rf` → `r`（按侧出图的老契约），都没有 → `null`。
      */
@@ -702,7 +702,7 @@ object Car3dAssets {
     }
 
     /**
-     * 视角是否**可用**（第167轮）：存在且槽位够大。
+     * 视角是否**可用**：存在且槽位够大。
      *
      * `card` 家族历史上是 88×176 的小图（旧卡槽位），不能拿来铺 356×250 的大区域；
      * 烘焙侧新版 `card` 是 712×500。用「槽宽 ≥ [CARD_VIEW_MIN_SLOT_W]」区分，
@@ -719,7 +719,7 @@ object Car3dAssets {
     /**
      * 当前请求色在**这份资产**里最终用哪个目录；`null` = 走老路径（无 `colors` 声明）。
      *
-     * `model.json` 没有 `colors` 时（第165轮之前的资产）返回 null，
+     * `model.json` 没有 `colors` 时（之前的资产）返回 null，
      * `decodeScaled` 会直接读 `hero/<state>.webp`，设置项换色不生效但不会空白。
      */
     fun effectiveColor(m: Model, requested: String?): String? {
@@ -731,7 +731,7 @@ object Car3dAssets {
     }
 
     /**
-     * 状态 key 的降级链（第175轮：任意门组合，按**门数递减**回退）。
+     * 状态 key 的降级链（任意门组合，按**门数递减**回退）。
      *
      * 例：`lf_rf_lb` → `lf_rf`/`lf_lb`/`rf_lb` → `lf`/`rf`/`lb` → `all` → `closed`。
      * 带尾门时同一级先试 `_trunk` 版本，再无尾门版本；最后 `trunk` → `closed`。

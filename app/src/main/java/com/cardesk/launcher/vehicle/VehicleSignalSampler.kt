@@ -11,7 +11,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * **车控信号采样器**（第220轮）。
+ * **车控信号采样器**。
  *
  * ## 为什么要有它
  *

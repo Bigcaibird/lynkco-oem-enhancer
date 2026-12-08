@@ -6,7 +6,7 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * 壁纸亮度采样（第222轮）。
+ * 壁纸亮度采样。
  *
  * ## 采的是什么
  *
@@ -32,7 +32,7 @@ import kotlin.math.sqrt
  * 静态壁纸那一路是 192×108 的**代理图**（见 `WallpaperSampler.proxyOf`），
  * 一次几十毫秒以内，而且**只在壁纸 / 日夜变化时算一次**，不是每帧。
  *
- * ## 第231轮：视频壁纸要「最坏情况」而不是平均值
+ * ## 视频壁纸要「最坏情况」而不是平均值
  *
  * 用户反馈：**视频壁纸（湖畔静思）下天气 / 状态栏 / 歌词颜色跟背景太近、看不清**。
  *
@@ -82,7 +82,7 @@ object WallpaperSampler {
     val CENTER_REGION = Region(left = 0.25f, top = 0.34f, right = 0.75f, bottom = 0.62f)
 
     /**
-     * 画面**最底部一条**（第三百零五轮）：「全局 Dock 空白占位」的取色区。
+     * 画面**最底部一条**：「全局 Dock 空白占位」的取色区。
      *
      * 设置页 / 启动页会把自己的 Dock 窗口交给一条**空白底条**（见
      * [com.cardesk.launcher.core.dock.GlobalDockService] 的 `applyBlank`），
@@ -93,7 +93,7 @@ object WallpaperSampler {
     val BOTTOM_REGION = Region(left = 0f, top = 0.94f, right = 1f, bottom = 1f)
 
     /**
-     * **视频壁纸**专用的顶部区（第231轮）：只覆盖文字真正会压到的地方。
+     * **视频壁纸**专用的顶部区：只覆盖文字真正会压到的地方。
      *
      * 为什么不能沿用 [TOP_REGION]（哪怕它的注释就是按这个意图写的）：
      * 它的左边界 `0.55` 是「x < 1056 不采」的姿态，但状态栏裸元素实际从
@@ -102,7 +102,7 @@ object WallpaperSampler {
      * 被拉成「中间调」（114），选出来的字色只按平均值算「够 4.5:1」，
      * 压在最亮那撮岩壁上其实不够。
      *
-     * 但**静态壁纸那条路不能动**：第222轮在 cardesk28 上逐项验收过
+     * 但**静态壁纸那条路不能动**：在 模拟器 上逐项验收过
      * （时钟 14.69 / 天气 14.38 / 明细 6.85），换区域会让那批数字全部失效
      * ⇒ 视频壁纸单独一套。
      *
@@ -111,7 +111,7 @@ object WallpaperSampler {
     val VIDEO_TOP_REGION = Region(left = 0.74f, top = 0.01f, right = 1f, bottom = 0.19f)
 
     /**
-     * **视频壁纸**专用的中心区（第231轮）：歌词带的实际落点，比 [CENTER_REGION] 窄一点。
+     * **视频壁纸**专用的中心区：歌词带的实际落点，比 [CENTER_REGION] 窄一点。
      *
      * 歌词是居中一行（实测占 x 0.30~0.70、y 0.36~0.60），
      * `CENTER_REGION` 左右各多 5% 的亮边会被算进去（p90 从 122 抬到 143），
@@ -139,7 +139,7 @@ object WallpaperSampler {
     }
 
     /**
-     * 一块区域的**亮度分布**（第231轮）。
+     * 一块区域的**亮度分布**。
      *
      * @param average 整块区域的平均颜色
      * @param dark **最暗的 10% 像素**的平均色（深字要压在这上面看）
@@ -152,7 +152,7 @@ object WallpaperSampler {
     )
 
     /**
-     * 采样一块区域的**亮度分布**（第231轮；视频壁纸用）。
+     * 采样一块区域的**亮度分布**（；视频壁纸用）。
      *
      * @return 平均值 + 暗端 10% / 亮端 10% 的代表色；位图不可用时返回 null
      */

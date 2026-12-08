@@ -9,7 +9,7 @@ import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.vehicle.VehicleController
 
 /**
- * 第三百一十五轮：**方控按键的总机**。
+ * **方控按键的总机**。
  *
  * ## 它是干什么的
  *

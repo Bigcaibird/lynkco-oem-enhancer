@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 /**
- * 媒体源**图标**（第 125 轮）。
+ * 媒体源**图标**。
  *
  * 音乐卡片来源行原来只有一个品牌色小圆点 —— 看得出是哪家，但认不出是哪个 App。
  * 这一轮换成真正的图标。

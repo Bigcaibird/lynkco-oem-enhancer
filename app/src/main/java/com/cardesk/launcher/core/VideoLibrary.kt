@@ -7,11 +7,11 @@ import com.cardesk.launcher.core.log.Logx
 import java.io.File
 
 /**
- * 第219轮：**应用内视频库**（不依赖系统选择器）。
+ * **应用内视频库**（不依赖系统选择器）。
  *
  * ## 为什么要有这个
  *
- * 第218轮在实车（领克 AAOS 820A）诊断包里看到的是：
+ * 在实车（领克 AAOS 820A）诊断包里看到的是：
  *
  * ```
  * 12:32:25.532  CarDesk/App    : onPause

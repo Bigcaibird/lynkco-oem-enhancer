@@ -71,7 +71,7 @@ object PlayerLyric {
     /**
      * 播放器可能用的歌词 key 名（**精确匹配** `MediaMetadata.getText(key)`）。
      *
-     * ## 第127轮新增：`android.media.metadata.LYRIC`
+     * ## `android.media.metadata.LYRIC`
      *
      * 网易云音乐车机版（`com.netease.cloudmusic.iot` 6.2.81）把整份 LRC 挂在
      * **带前缀的全名** key 上（反编译 `vc/g$S(String)`）：

@@ -80,7 +80,7 @@ private val PAGE_FILL_NIGHT = 0xFF171E26.toInt()
  * 字阶也偏大（标题 44、卡标题 24、门态 24）。画板 05/n04 是**绝对栅格**：
  * 一张 1836×880 的玻璃浮层里，左列两张卡（490 宽）、中列车模卡（782）、
  * 右列快捷卡（436），间距 30/31，全部按像素定死。所以这里改成
- * **FrameLayout + 绝对坐标**，坐标直接从设计稿量出来，注释里写的是画板像素。
+ * **FrameLayout + 绝对坐标**，坐标直接从量出来，注释里写的是画板像素。
  *
  * 功能与回调保持兼容：`bind(info)`、四门明细、胎压、续航、数据来源、
  * 颜色渐变与 `Motion.nudge` 全部保留。
@@ -138,7 +138,7 @@ class VehiclePage(context: Context, private val pal: Palette) : FrameLayout(cont
     private val doorLabels = ArrayList<TextView>()
 
     /**
-     * 后备箱状态胶囊（第246轮按用户「车辆详情页没有后备箱的开关显示」补上）。
+     * 后备箱状态胶囊（按用户「车辆详情页没有后备箱的开关显示」补上）。
      *
      * 四门 + 后备箱是「离车前要确认的五个开口」，画板只画了四门；
      * 后备箱单独一行、字号/胶囊与四门完全同构，读的是 [com.cardesk.launcher.core.VehicleInfo.trunkClosed]。
@@ -176,7 +176,7 @@ class VehiclePage(context: Context, private val pal: Palette) : FrameLayout(cont
     /**
      * 车型（`CarModels.MODEL_*`）：车辆页的车模要和首页车况卡**同一台车**。
      *
-     * 第244轮：用户反馈「车况详情页的车模也应该用实际的车模俯视图，不要用自绘的」。
+     * 用户反馈「车况详情页的车模也应该用实际的车模俯视图，不要用自绘的」。
      * 现在这里走 `Car3dPainter` 的 cardtop 烘焙图（和车况卡同一套资产、同一个视角），
      * 只有资产缺失/3D 关掉时才回落到本文件原来的自绘俯视图。
      */
@@ -478,7 +478,7 @@ class VehiclePage(context: Context, private val pal: Palette) : FrameLayout(cont
     private fun card(): FrameLayout = FrameLayout(context).apply {
         // 画板 05 实测：面板与卡面**都是纯白**（日 (300,300)=255、夜 #171E26），
         // 卡与卡之间靠 1px 描边分隔；只有卡内的小胎压块是叠加墨色（日 236）。
-        // 之前卡面也用 7% 墨 → 238 vs 255（Δ17，第 3 轮复核点名）。
+        // 之前卡面也用 7% 墨 → 238 vs 255（Δ17，复核点名）。
         background = Ui.round(pal.withAlpha(pal.surfaceStrong, 0xFF), Shape.CARD, 1f, Skin.GLASS_STROKE)
     }
 
@@ -646,14 +646,14 @@ class VehiclePage(context: Context, private val pal: Palette) : FrameLayout(cont
         )
         for (i in tireValues.indices) {
             val t = info.tires.getOrNull(i) ?: Float.NaN
-            // 第三十七轮：单位是 kPa（真车 TPMS 报 240/227/237/235），按整数显示。
+            // 单位是 kPa（真车 TPMS 报 240/227/237/235），按整数显示。
             val v = tireValues[i] ?: continue
             setValue(v, if (t.isNaN()) "--" else String.format(java.util.Locale.US, "%d", Math.round(t)))
         }
         setTextIfChanged(sourceLabel, "数据来源：${info.source}")
         // 车门：优先用四门明细；**整组明细都没有**时才退回整体状态（UI 只有二态）。
         //
-        // 第四十五轮起明细是**逐门独立**的，所以「这一扇读不到」与
+        // 明细是**逐门独立**的，所以「这一扇读不到」与
         // 「整组读不到」要分开：前者显示「--」（不猜），后者才退回二态。
         val doors = info.doorsClosed
         val allClosed = info.doorsAllClosed
@@ -757,7 +757,7 @@ class VehiclePage(context: Context, private val pal: Palette) : FrameLayout(cont
      */
     private class TopCarView(context: Context, private val pal: Palette) : View(context) {
         /**
-         * 写实车模（第244轮）：和首页车况卡同一套 `cardtop` 烘焙图。
+         * 写实车模：和首页车况卡同一套 `cardtop` 烘焙图。
          *
          * 用法和 `ScenePage` 一样：`setPose` 喂状态、`paint` 贴图；
          * 返回 false（3D 关 / 资产缺失）时才回落下面的自绘俯视图。

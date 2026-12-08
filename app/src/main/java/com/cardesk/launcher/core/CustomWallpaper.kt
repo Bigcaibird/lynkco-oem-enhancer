@@ -13,7 +13,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * 自定义壁纸（第 105 轮）。
+ * 自定义壁纸。
  *
  * ## 口径（与「资源占用性能对比」会话里的结论一致）
  *

@@ -16,7 +16,7 @@ import android.graphics.Color
  * - → 夜间 `0xFF0C121C` / 日间 `0xFFFFFFFF`（:174-176）—— 播放图标
  * - → 夜间 `0xFF121926` / 日间 `0xFFF4F7FB`（:178-180）—— 浮层底色
  *
- * 注意：这些是**设计稿坐标系**下的 ARGB，不要改成 6 位十六进制（Kotlin 里 alpha 会变 0）。
+ * 注意：这些是**坐标系**下的 ARGB，不要改成 6 位十六进制（Kotlin 里 alpha 会变 0）。
  */
 data class Palette(
     val night: Boolean,
@@ -38,7 +38,7 @@ data class Palette(
     /**
      * 车窗打开的告警色（黄）。
      *
-     * 第180轮新增：白天是**白底**，原来那个亮黄 `#F5C542` 落在白底上基本看不见
+     * 白天是**白底**，原来那个亮黄 `#F5C542` 落在白底上基本看不见
      * （对比度只有 1.4:1）—— 和「深底深字」是同一类毛病。
      * 日间压深一档到 `#B07A00`（对比度 ~3.8:1），仍然是黄的。
      */
@@ -50,13 +50,13 @@ data class Palette(
      * 日间压深到 `#B7791F` —— 亮橙落在白底上同样读不出来。
      */
     val carStateWarn: Int = 0xFFFF9F43.toInt(),
-    // —— 「浮屿 Flat Isle」新增 token（第四十九轮）——
+    // 「浮屿 Flat Isle」新增 token——
     /** 强调色上的文字色（accent 底上的字）。 */
     val accentInk: Int = 0xFFFFFFFF.toInt(),
     /**
      * 强调色的「**提亮一档**」版本（同一色相，只提亮 —— 见 [Skin.ACCENT_LIGHT]）。
      *
-     * 第222轮：从 [Skin] 里写死的字面量搬进来 ——
+     * 从 [Skin] 里写死的字面量搬进来 ——
      * 浮层墨色要按壁纸亮度整套切换，这两档强调色也得跟着成套走，
      * 写死在 [Skin] 里就没法成套引用了。
      */
@@ -134,7 +134,7 @@ object Palettes {
 
     val night = Palette(
         night = true,
-        // 第242轮「液态玻璃」：底色是**深墨蓝黑**，卡片是压在模糊壁纸上的 66% 墨玻璃。
+        // 「液态玻璃」：底色是**深墨蓝黑**，卡片是压在模糊壁纸上的 66% 墨玻璃。
         bgTop = 0xFF0B0F14.toInt(),
         bgBottom = 0xFF0B0F14.toInt(),
         bgGlow = 0xFF12212A.toInt(),

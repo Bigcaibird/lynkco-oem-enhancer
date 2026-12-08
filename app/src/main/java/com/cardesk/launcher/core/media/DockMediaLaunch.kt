@@ -6,7 +6,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 「点 Dock 媒体卡的封面 / 歌名区 → 拉起对应音乐 App」（第一九七轮）。
+ * 「点 Dock 媒体卡的封面 / 歌名区 → 拉起对应音乐 App」。
  *
  * ## 为什么单独一个文件
  *

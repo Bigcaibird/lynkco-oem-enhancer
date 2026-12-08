@@ -21,7 +21,7 @@ import java.net.URL
  * 能力不足时返回 false 由调用方降级。
  *
  * - 静默安装： `PackageInstaller.Session` + `INSTALL_PACKAGES`
- * - ADB / 无线调试：第五十五轮已独立成 `core/AdbDebug.kt`（纯逻辑）+ `core/AdbBridge.kt`（Android 侧），
+ * ADB / 无线调试：已独立成 `core/AdbDebug.kt`（纯逻辑）+ `core/AdbBridge.kt`（Android 侧），
  *   这里不再保留旧的 （它只写 `adb_enabled` 一个键，能力不足）
  * - 重启： `PowerManager.reboot(null)`，失败回退 `su -c reboot`
  * - 按键注入： `input keyevent` / + `INJECT_EVENTS`

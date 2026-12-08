@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 车况卡「快照版」（第167轮）的**胶囊/引线布局**——纯几何，不碰 Canvas，便于单测。
+ * 车况卡「快照版」的**胶囊/引线布局**——纯几何，不碰 Canvas，便于单测。
  *
  * ## 为什么单独一层
  *
@@ -33,7 +33,7 @@ object CardSnapshot {
     /** 同一侧相邻胶囊的最小中心距。 */
     const val STACK_STEP = 26f
 
-    /** 胶囊靠车一侧到锚点的**最小**间距（设计像素，第168轮：胶囊贴车体）。 */
+    /** 胶囊靠车一侧到锚点的**最小**间距（设计像素，胶囊贴车体）。 */
     const val GAP_MIN = 26f
 
     /** 胶囊靠车一侧到锚点的**最大**间距。 */
@@ -239,7 +239,7 @@ object CardSnapshot {
     data class StatusPart(val text: String, val kind: StatusKind)
 
     /**
-     * 车况卡状态文字（第174轮）：必须把车窗也算进来。
+     * 车况卡状态文字：必须把车窗也算进来。
      *
      * 规则（用户 m02705 第 1 条）：
      * - 0 处未关 → 一段「全车已关」；

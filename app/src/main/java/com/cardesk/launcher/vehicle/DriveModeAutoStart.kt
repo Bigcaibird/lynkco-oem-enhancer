@@ -6,13 +6,13 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 「开机自动切换驾驶模式」的**执行端**（第一百三十五轮）。
+ * 「开机自动切换驾驶模式」的**执行端**。
  *
  * ## 以前为什么没反应
  *
  * 设置页的开关（`start_switch_enabled`）与目标模式（`start_switch_mode`）
  * 全仓**只有 SettingsOverlay 在写**，没有任何人读 —— 典型的「只存不执行」。
- * 第132轮接上执行端的是**另一个**开关（`iss_keep_enabled`，发动机启停），
+ * 接上执行端的是**另一个**开关（`iss_keep_enabled`，发动机启停），
  * 不是这个。
  *
  * ## 现在什么时候切

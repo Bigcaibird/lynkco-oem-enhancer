@@ -15,14 +15,14 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
 /**
- * 给**普通 View** 用的玻璃背景（第242轮）。
+ * 给**普通 View** 用的玻璃背景。
  *
  * 桌面大部分页面（抽屉 / 空调 / 设置）是「ViewGroup + 子 View 背景」搭出来的，
- * 子 View 画不到 Canvas 的卡片路径上 —— 但设计稿要求它们也是**同一套玻璃**。
+ * 子 View 画不到 Canvas 的卡片路径上 —— 但要求它们也是**同一套玻璃**。
  * 所以这里做一个 [Drawable]：
  *
  * - 取 [Glass.backdrop]（整屏背景的模糊缩略图）里**与本 View 位置对应**的一块；
- * - 叠设计稿的填充色、1px 白描边、顶部内高光；
+ * 叠的填充色、1px 白描边、顶部内高光；
  * - 需要时画柔阴影。
  *
  * 位置对齐用的是画布矩阵里的**平移**（滚动容器里正好是滚动偏移）；

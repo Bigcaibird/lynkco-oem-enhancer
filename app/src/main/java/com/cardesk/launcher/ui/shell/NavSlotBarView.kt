@@ -462,7 +462,7 @@ class NavSlotBarView(context: Context) : View(context) {
                     }
                     "home" -> {
                         icon.color = palette.text
-                        // 第七十七轮：与桌面 Dock 的 home 键**共用同一份房子形状**
+                        // 与桌面 Dock 的 home 键**共用同一份房子形状**
                         // （见 [HomeHouseIcon]）—— 同一个「主页」不能两处两个样。
                         HomeHouseIcon.draw(canvas, cx, cy, 9f * u, icon)
                     }
@@ -994,7 +994,7 @@ class NavSlotBarView(context: Context) : View(context) {
         const val ZONE_PASSENGER_KEY = "passenger"
 
         /**
-         * 增强导航栏整层高度：宽屏（≥1800px）固定 152px，其余按设计稿高度。
+         * 增强导航栏整层高度：宽屏（≥1800px）固定 152px，其余按高度。
          */
         fun resolveHeightPx(screenWidth: Int, designedHeightPx: Int): Int =
             if (screenWidth < WIDE_SCREEN_MIN_WIDTH) maxOf(1, designedHeightPx) else WIDE_HEIGHT_PX
@@ -1002,7 +1002,7 @@ class NavSlotBarView(context: Context) : View(context) {
         private val live =
             java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<NavSlotBarView>>()
 
-        /** 第三百二十三轮：卡片透明度也管槽位条背板（`Skin.NAV_BG`），滑杆一动就重绘。 */
+        /** 卡片透明度也管槽位条背板（`Skin.NAV_BG`），滑杆一动就重绘。 */
         fun invalidateAll() {
             for (ref in live) {
                 ref.get()?.invalidate()

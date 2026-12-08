@@ -6,7 +6,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * 把系统里的**全部媒体会话**打出来（第126轮新增，诊断用）。
+ * 把系统里的**全部媒体会话**打出来（诊断用）。
  *
  * ## 为什么需要它
  *

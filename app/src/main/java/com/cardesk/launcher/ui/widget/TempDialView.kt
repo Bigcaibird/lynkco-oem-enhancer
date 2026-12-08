@@ -34,19 +34,19 @@ import kotlin.math.min
  * | 拖动中回读 | 只挡**外部回读**（车机下发的实际温度），避免回声打断手势 |
  * | `setSynced(true)` | **只画徽标，不禁用触摸**——同步态下仍可调温 |
  *
- * ## 版式（第四十九轮按设计板 `s04-hvac` 重排）
+ * ## 版式
  *
  * 容器固定 **340×424**：
  * `
- *  caption 26px 顶部居中（设计板把「主驾 / 副驾」放在环上方）
+ * caption 26px 顶部居中
  *  圆环 直径 236（r = 114，描边 20.8），圆心 (170, 186)
  *  温度 62px 粗体，圆环正中
  *  − / + 72×72 圆角 24 方块，顶部 352
  * `
  *
- * 第五十轮按设计板 `s04-hvac` 修正两处：
+ * 修正两处：
  * - 描边 8 → **20.8**（SVG `stroke-width="8"` 在 100×100 viewBox 放大到 260px）；
- * - 弧长口径 `(t − 16) / 16` → **`t / 30`**（设计板 23.5℃ = 78.3%）。
+ * 弧长口径 `(t − 16) / 16` → **`t / 30`**。
  */
 class TempDialView(context: Context) : View(context) {
 
@@ -99,8 +99,8 @@ class TempDialView(context: Context) : View(context) {
     /**
      * 只影响 **caption** 的字色（同步态下 caption 变淡，但**仍可操作**，同款）。
      *
-     * 第五十轮按设计板 `s04-hvac` 修正：圆环进度弧与温度数值**始终是满色**
-     * （设计板里即使「已关机」也是满色 accent 弧 + 满色温度字），
+     * 修正：圆环进度弧与温度数值**始终是满色**
+     * ，
      * 所以这里不再把弧 / 温度调暗。
      */
     var dimmed: Boolean = false
@@ -323,8 +323,8 @@ class TempDialView(context: Context) : View(context) {
 
         // —— 强调色进度：从正上方顺时针走，温度越高覆盖越多 ——
         //
-        // 第五十轮按设计板 `s04-hvac` 修正弧长口径：
-        // 设计板圆环是 `<svg viewBox="0 0 100 100">` 里的 r=44、
+        // 修正弧长口径：
+        // 圆环是 `<svg viewBox="0 0 100 100">` 里的 r=44、
         // `stroke-dasharray="276.5"`（= 2πr，满圈）、`stroke-dashoffset="60"`，
         // 可见弧 = 276.5 − 60 = 216.5 → **216.5 / 276.5 = 78.3%**。
         //
@@ -336,7 +336,7 @@ class TempDialView(context: Context) : View(context) {
             canvas.drawArc(arcRect, RING_START_ANGLE, 360f * frac, false, arc)
         }
 
-        // —— 温度数值（设计板：满色 text，不随关机变暗）——
+        // 温度数值——
         textPaint.color = palette.text
         textPaint.textSize = TEMP_TEXT_SIZE
         canvas.drawText(format(displayTemp), cx, cy + TEMP_TEXT_SIZE * 0.34f, textPaint)
@@ -473,13 +473,13 @@ class TempDialView(context: Context) : View(context) {
         /** 圆环圆心 y（设计 px，相对容器顶）。 */
         const val RING_CY = 186f
 
-        /** 圆环描边宽度（设计 px）—— 设计板 SVG `stroke-width="8"` × (260/100) = 20.8。 */
+        /** 圆环描边宽度（设计 px）—— `stroke-width="8"` × (260/100) = 20.8。 */
         const val RING_STROKE = 20.8f
 
         /**
          * 弧长口径的温度跨度（设计 px）。
          *
-         * 设计板 `s04-hvac` 的圆环满圈对应 **30℃**（16℃ 起点不占弧），
+         * 的圆环满圈对应 **30℃**（16℃ 起点不占弧），
          * 23.5℃ → 78.3% 与 SVG 的 `dasharray/dashoffset` 完全吻合。
          */
         const val ARC_TEMP_SPAN = 30f

@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 最坏情况占用 = 8 × 512KB = 4MB，和总字节上限一致。
  *
- * ## 第220轮：**落盘一律不在调用线程上做**（车机体感卡顿的头号根因）
+ * ## **落盘一律不在调用线程上做**（车机体感卡顿的头号根因）
  *
  * ### 旧版的问题
  *
@@ -222,9 +222,9 @@ internal class FileLogSink(context: Context) {
     /** 写一条（**只在写线程上调用**）。 */
     private fun writeOne(p: Pending) {
         try {
-            // 第221轮：**写之前就检查轮换上限**（第220轮的回归，验收 P1-2）。
+            // **写之前就检查轮换上限**（的回归，验收 P1-2）。
             //
-            // 第220轮把落盘改成「常驻句柄」之后，轮换检查只在 [openTarget] 里做，
+            // 把落盘改成「常驻句柄」之后，轮换检查只在 [openTarget] 里做，
             // 而 [openTarget] 只在 `stream == null` 时才会被调用 ——
             // 于是句柄一旦打开，文件就能一直长下去（实测长到 3.3MB）。
             //
@@ -242,7 +242,7 @@ internal class FileLogSink(context: Context) {
             val stamp = TIME_FMT.format(Date(p.at))
             val line = LogFormat.line(stamp, p.level, p.tag, p.body, p.error)
             val bytes = LogFormat.record(line).toByteArray(Charsets.UTF_8)
-            // 第220轮：**量一下这条落盘到底花了多少时间**（诊断用）。
+            // **量一下这条落盘到底花了多少时间**（诊断用）。
             //
             // 旧写法每行都要「开文件 → lseek → write → 关文件」，
             // 实车（高通 820A + eMMC）上一次要 2~5ms；
@@ -391,7 +391,7 @@ internal class FileLogSink(context: Context) {
     /**
      * 剩余可用空间是否还够写日志。
      *
-     * ## 第221轮：**读不到就当「够」**（别因为取不到就把日志整个掐掉）
+     * ## **读不到就当「够」**（别因为取不到就把日志整个掐掉）
      *
      * 以前是 `availableBytes > MIN_FREE_BYTES`，
      * 于是「取不到真实值」（返回 0）的场景会被当成「空间不足」——

@@ -53,7 +53,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 全局 Dock 的宿主前台服务（第八十七轮）。
+ * 全局 Dock 的宿主前台服务。
  *
  * ## 它解决什么问题
  *
@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
  *
  * ## 为什么用容器 + 等比缩放，而不是直接把 `DockBarView` 做成屏宽
  *
- * `DockBarView` 是按 1920×1080 设计板画的（1864×104，距底 8），内部坐标全是
+ * `DockBarView` 是按 1920×1080 画的（1864×104，距底 8），内部坐标全是
  * 设计像素。不同车机屏宽不一样，直接按真实像素画会让 Dock 只占中间一截。
  * 这里放一个 1920×112 的「设计层」，按 `真实屏宽 / 1920` 等比缩放 ——
  * 与 `LauncherView` 的 `Design.scaleFor()` 是同一套思路。
@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
  *   `TYPE_APPLICATION_OVERLAY`(2038)，需要 `SYSTEM_ALERT_WINDOW`。
  *   拿不到 2024（普通签名的包会抛 `SecurityException`）时这里会自动退回 2038。
  *
- * ## 第三百零五轮：让位不能让窗口
+ * ## 让位不能让窗口
  *
  * 设置页 / 启动页整屏覆盖时，这条窗口**不能**跟着隐身 —— 实车 m01073 的证据是：
  * 预留区路径下原车 `CarNavigationBar` 和我们这个 2024 面板占同一段
@@ -131,7 +131,7 @@ class GlobalDockService : Service() {
     private var homeForeground = true
 
     /**
-     * 桌面窗口是否**还在屏幕上**（第144轮：`onStart`/`onStop` 口径）。
+     * 桌面窗口是否**还在屏幕上**（`onStart`/`onStop` 口径）。
      *
      * 为什么要跟 [homeForeground] 分开：桌面把画中画承载面里的高德拉起来时，
      * 焦点会被抢走 → 桌面走 `onPause`，**但桌面窗口还亮着**（用户眼前就是桌面）。
@@ -144,7 +144,7 @@ class GlobalDockService : Service() {
     private var showing = false
 
     /**
-     * 第三百零五轮：「空白占位」态 —— 让位但**窗口仍然盖住原车导航栏**。
+     * 「空白占位」态 —— 让位但**窗口仍然盖住原车导航栏**。
      *
      * 只在「预留区生效（2024 面板）」时才可能为真，见 [updateVisibility]。
      */
@@ -200,14 +200,14 @@ class GlobalDockService : Service() {
             tick++
             dock?.refreshFromController()
             if (slotBar != null) bindSlotBarMedia()
-            // 第204轮：前台切到沉浸型 App 时让位（每 tick 判一次，getRunningTasks 很便宜）
+            // 前台切到沉浸型 App 时让位（每 tick 判一次，getRunningTasks 很便宜）
             refreshImmersiveForeground()
             // 空调状态平时靠 [hvacObserver] 推，但服务可能比 VehicleController
             // 先起来（开机广播先于桌面），那一次 observer 还没注册上 —— 低频再拉一遍兜底。
             if (tick % HVAC_REFRESH_TICKS == 0) bindHvac()
             // 快捷应用的图标 / 应用名偶尔会变（装/卸应用），低频重绑即可。
             if (tick % QUICK_APP_REFRESH_TICKS == 0) bindQuickApps()
-            // 第159轮：底部占位采样（**只读**，不改任何运行时行为）。
+            // 底部占位采样（**只读**，不改任何运行时行为）。
             // 诊断页在桌面进程、服务在服务进程，所以采样结果落盘给诊断页读。
             if (tick % BOTTOM_PROBE_TICKS == 0) writeBottomProbe()
             main.postDelayed(this, TICK_MS)
@@ -215,7 +215,7 @@ class GlobalDockService : Service() {
     }
 
     /**
-     * 写一次底部占位采样（第159轮）。
+     * 写一次底部占位采样。
      *
      * ## 这一段存在的意义
      *
@@ -259,7 +259,7 @@ class GlobalDockService : Service() {
     /**
      * 调试旁路（仅 debuggable 变体注册）。
      *
-     * 第201轮起 Dock **不再让位**，原来的强制让位广播随让位逻辑一起删掉，
+     * Dock **不再让位**，原来的强制让位广播随让位逻辑一起删掉，
      * 只剩 Dock 外观调试通道（圆角）。
      */
     private fun installDebugHooks() {
@@ -267,7 +267,7 @@ class GlobalDockService : Service() {
         val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (!debuggable) return
 
-        // 第183轮：Dock 外观调试通道（圆角）。设置页滑杆不方便脚本化验证时用它。
+        // Dock 外观调试通道（圆角）。设置页滑杆不方便脚本化验证时用它。
         val look = object : android.content.BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 val radius = intent?.getIntExtra("radius", -1) ?: -1
@@ -295,7 +295,7 @@ class GlobalDockService : Service() {
         // 那是**启动即崩**，比「静默退出」难排查得多。
         startForeground(NOTIFICATION_ID, buildNotification())
 
-        // 第144轮：服务起来时先对齐桌面的「窗口是否还在屏幕上」状态 ——
+        // 服务起来时先对齐桌面的「窗口是否还在屏幕上」状态 ——
         // 服务可能在桌面 `onStart` 之前就起来了（开机广播），也可能之后才起来。
         homeOnScreen = HomeForeground.isOnScreen
 
@@ -580,7 +580,7 @@ class GlobalDockService : Service() {
     }
 
     /**
-     * 第三百二十五轮：显示前把窗口几何拉回**正常态**（整条 112px、贴屏幕底）。
+     * 显示前把窗口几何拉回**正常态**（整条 112px、贴屏幕底）。
      *
      * ## 为什么不能只看 `collapsed`
      *
@@ -677,11 +677,11 @@ class GlobalDockService : Service() {
 
     private fun updateVisibility() {
         val view = root ?: return
-        // 第201轮：Dock **永不让位**。
+        // Dock **永不让位**。
         //
         // 原车 CarNavigationBar 与我们这个 2024 面板窗口占的是同一段
         // [0,968][1920,1080]，且面板在它上面 —— 只要我们 INVISIBLE，
-        // 原车导航栏就会露出来（第193轮实测）。policy_control 的
+        // 原车导航栏就会露出来（实测）。policy_control 的
         // immersive.navigation/full 也压不住这台车的定制导航栏，
         // 所以唯一可靠的做法是：Dock 始终在，用不透明底把它盖住。
         //
@@ -691,7 +691,7 @@ class GlobalDockService : Service() {
         // 预留区生效时，Dock 就是系统导航栏的替代品：桌面页也要保持可见，
         // 否则桌面自己会空出一条原车导航栏（或黑边）。
         //
-        // 第204轮：对沉浸名单里的 App 让位。原车栏这时由 policy_control 的
+        // 对沉浸名单里的 App 让位。原车栏这时由 policy_control 的
         // `immersive.navigation=<包名>` 一起藏住（见 [GlobalDockPolicyGate]），
         // 所以不会再出现「我们让位、原车栏冒出来」。
         val want = !suppressed && DockVisibility.want(
@@ -700,10 +700,10 @@ class GlobalDockService : Service() {
             immersiveAppForeground = immersiveAppForeground,
             hideHomeDock = prefs.hideHomeDock && !DockBarView.reorderMode,
         )
-        // 第205轮：沉浸 App 前台时不再彻底隐藏，而是「收起」——
+        // 沉浸 App 前台时不再彻底隐藏，而是「收起」——
         // 窗口留着接上滑手势，内容藏起来、底透明，画面仍然全屏。
         val collapseNow = !want && immersiveAppForeground && !homeForeground
-        // 第三百零五轮：让位（设置页 / 启动页）时**不能让窗口消失**。
+        // 让位（设置页 / 启动页）时**不能让窗口消失**。
         //
         // 实车 m01073：设置页打开时原车 Dock 会露出来。根因就是这里 ——
         // 预留区路径下原车 `CarNavigationBar` 与我们这个 2024 面板占同一段
@@ -746,7 +746,7 @@ class GlobalDockService : Service() {
         val view = root ?: return
         cancelCollapse()
         if (visible) {
-            // 第三百二十五轮：显示前先把几何拉回正常态（收起态 24px → 112px）。
+            // 显示前先把几何拉回正常态（收起态 24px → 112px）。
             // 判据是几何本身而不是 `collapsed` —— 见 [ensureFullGeometry] 的说明。
             ensureFullGeometry()
             collapsed = false
@@ -785,7 +785,7 @@ class GlobalDockService : Service() {
      * 通透感改由 [DockWallpaperStripDrawable]（同一张壁纸底图、同一个矩阵）
      * 提供，和上层羽化模糊逐像素对齐，视觉不变、原车栏被彻底盖死。
      *
-     * ## 第三百三十四轮：判据换成「窗口口径」
+     * ## 判据换成「窗口口径」
      *
      * 上面说的「切页 ⇒ 根背景在实色 / 壁纸底之间翻转」当时只解决了
      * 「不许透明」这一半 —— 实色档（`OPAQUE`）照样会让 dock 栏**换一种样式**
@@ -802,7 +802,7 @@ class GlobalDockService : Service() {
         val backdrop = Glass.backdrop
         val mode = DockBackdropPolicy.mode(
             nativeInsets = nativeInsets,
-            // 第三百三十四轮：判据用**窗口口径**（桌面窗口还在不在屏幕上），
+            // 判据用**窗口口径**（桌面窗口还在不在屏幕上），
             // 不用 `homeForeground` —— 那是焦点口径，切到导航页时画中画把焦点抢走，
             // 桌面 `onPause` ⇒ false ⇒ 根背景从壁纸底翻成实色 ⇒ **dock 栏样式跟着变**
             // （真车 2026-12-05 反馈：「切换页面时 dock 栏样式会被改变」）。
@@ -877,7 +877,7 @@ class GlobalDockService : Service() {
     }
 
     /**
-     * 空白占位态（第三百零五轮）：让位但**仍然盖住原车导航栏**。
+     * 空白占位态：让位但**仍然盖住原车导航栏**。
      *
      * 设置页 / 启动页整屏覆盖时，画板里底部那条是「背景」，没有 Dock；
      * 但实车上原车 `CarNavigationBar` 就画在下面 —— 我们一让位它就露出来
@@ -898,7 +898,7 @@ class GlobalDockService : Service() {
         val view = root ?: return
         cancelCollapse()
         // 空白占位同样要占满 112px，所以几何也得先拉回正常态
-        // （第三百二十五轮：改比几何，不再依赖 collapsed 布尔）。
+        // （改比几何，不再依赖 collapsed 布尔）。
         ensureFullGeometry()
         collapsed = false
         blank = true
@@ -913,7 +913,7 @@ class GlobalDockService : Service() {
     /**
      * 收起态：窗口缩成屏幕最底部的一条**窄透明条**，只用来接「上滑唤出」。
      *
-     * 第205轮第一版把整条 112px 都留成透明窗口，结果 App 底部那 112px
+     * 第一版把整条 112px 都留成透明窗口，结果 App 底部那 112px
      * 看得见、摸不着（触摸全被我们吃掉）—— 用户实测反馈。现在只留
      * [COLLAPSED_STRIP_PX] 高的一条，其余区域交还给 App。
      */
@@ -971,7 +971,7 @@ class GlobalDockService : Service() {
     /**
      * 收起态下接管底部触摸：上滑 → 展开我们的 Dock。
      *
-     * 这是第204轮「让位」之后的关键一环——让位让原车导航栏也有了被唤出的机会，
+     * 这是「让位」之后的关键一环——让位让原车导航栏也有了被唤出的机会，
      * 用户上滑唤出的是原车栏；这里改成由我们接住手势、展开自己的 Dock。
      */
     private fun handleCollapsedTouch(ev: android.view.MotionEvent): Boolean {
@@ -999,15 +999,15 @@ class GlobalDockService : Service() {
     }
 
     /**
-     * 第204轮：前台 App 是不是「我们让位」的沉浸型应用（网易云 / 汽水音乐）。
+     * 前台 App 是不是「我们让位」的沉浸型应用（网易云 / 汽水音乐）。
      *
      * 只认名单（[OemDockPolicy.hidesGlobalDockFor]），不再做 dumpsys 沉浸探测 ——
-     * 那套探测在全局沉浸策略下会误判所有 App（第193轮的坑）。
+     * 那套探测在全局沉浸策略下会误判所有 App（的坑）。
      */
     private var immersiveAppForeground = false
 
     /**
-     * 第205轮：沉浸 App 前台时 Dock 的「收起」态。
+     * 沉浸 App 前台时 Dock 的「收起」态。
      *
      * 收起 ≠ 隐藏：窗口仍然 VISIBLE（透明、内容 GONE），
      * 目的是**占住底部 112px 的触摸区**——用户从底部上滑时由我们接住，
@@ -1038,7 +1038,7 @@ class GlobalDockService : Service() {
     }
 
     /**
-     * 第144轮：桌面窗口在不在屏幕上（`onStart`/`onStop` 口径）。
+     * 桌面窗口在不在屏幕上（`onStart`/`onStop` 口径）。
      *
      * 只影响**风量键的语义**，不影响全局 Dock 窗口自己的显隐：
      * 显隐必须留在焦点口径 [homeForeground] 上 —— 用户可能自己把桌面那条 Dock
@@ -1054,7 +1054,7 @@ class GlobalDockService : Service() {
             "onScreen" to value,
             "focused" to homeForeground,
         )
-        // 第三百三十四轮：窗口口径变了，**可见态的根背景也要跟着重算** ——
+        // 窗口口径变了，**可见态的根背景也要跟着重算** ——
         // 底色决策现在用的是 `homeOnScreen`（见 [applyVisibleBackdrop]）。
         // 别的 App 盖上来（onScreen=false）⇒ 铺实色；回到桌面（onScreen=true）
         // ⇒ 回到壁纸底（通透极简）。
@@ -1086,8 +1086,8 @@ class GlobalDockService : Service() {
      *
      * 与桌面里的语义差别（全局窗口没有页面上下文）：
      * - 主页短按 = 回桌面；
-     * - **主页长按 = 系统返回**（第八十七轮 UX 要求）：全局 Dock 盖住原车导航栏后
-     *   系统返回键就没了，不加第 5 个键（那会动 `DockLayout` 设计板），
+     * **主页长按 = 系统返回**（UX 要求）：全局 Dock 盖住原车导航栏后
+     * 系统返回键就没了，不加第 5 个键，
      *   于是借用「本来在桌面里就没有实际作用」的主页长按。
      * - 需要页面的动作（抽屉 / 分屏 / 360 / 媒体）先回桌面，由
      *   [MainActivity.EXTRA_ACTION] 带过去再执行。
@@ -1125,7 +1125,7 @@ class GlobalDockService : Service() {
                 goHome()
             }
         }
-        // 第九十五轮 C3：主页键长按 = 最近任务（回桌面打开我们自己的最近任务页）。
+        // C3：主页键长按 = 最近任务（回桌面打开我们自己的最近任务页）。
         bar.onHomeLongPress = { toLauncher(MainActivity.ACTION_RECENTS) }
 
         bar.onApps = { toLauncher(MainActivity.ACTION_DRAWER) }
@@ -1133,7 +1133,7 @@ class GlobalDockService : Service() {
         bar.onSplit = { toLauncher(MainActivity.ACTION_SPLIT) }
         bar.onSplitLongPress = { toLauncher(MainActivity.ACTION_SPLIT_LONG) }
         bar.on360 = { toLauncher(MainActivity.ACTION_CAMERA360) }
-        // 第197轮：点媒体卡的封面 / 歌名区 → 直接拉起**当前正在使用的**音乐 App。
+        // 点媒体卡的封面 / 歌名区 → 直接拉起**当前正在使用的**音乐 App。
         //
         // 全局 Dock 浮在别的 App 之上，这时拉起音乐 App 正是用户想要的
         // （「回到我正在听的那个 App」），不用先把桌面拉回前台。
@@ -1161,9 +1161,9 @@ class GlobalDockService : Service() {
 
         bar.onPower = { VehicleController.togglePower() }
         bar.onTemp = { zone, delta -> VehicleController.stepTemp(zone, delta.toFloat()) }
-        // 第144轮：风量键**按「桌面窗口还在不在屏幕上」分流**。
+        // 风量键**按「桌面窗口还在不在屏幕上」分流**。
         //
-        // 第101轮起全局 Dock 用 RRO 预留区占住系统导航栏，桌面上画的那条 Dock
+        // 全局 Dock 用 RRO 预留区占住系统导航栏，桌面上画的那条 Dock
         // 其实就是**这个窗口**（桌面自己的 Dock 在 `globalReserved` 时被 GONE 掉了），
         // 于是风量键的语义被这条窗口接管了：
         // - 桌面窗口还在屏幕上 → 和桌面里的 Dock 一致：弹**空调浮层**（回桌面执行，见 `toLauncher`）
@@ -1209,7 +1209,7 @@ class GlobalDockService : Service() {
     /**
      * 播放 / 暂停。
      *
-     * **第八十八轮：改走 [MusicController.playPause]**，不再自己算 `!playing` 再
+     * **改走 [MusicController.playPause]**，不再自己算 `!playing` 再
      * `setPlaying(...)`。原因：
      * 1. 桌面（HOME）的播放键走的也是 `playPause()`，两条路径算法不一致就会出现
      *    「桌面上能恢复、全局 Dock 上恢复不了」这种差异；
@@ -1257,7 +1257,7 @@ class GlobalDockService : Service() {
     /** 发 HOME intent 回桌面。 */
     private fun goHome() {
         Logx.event(LogTags.DOCK, "全局 Dock：回桌面")
-        // 第三百零五轮：桌面已经在前台时不要再发 HOME intent ——
+        // 桌面已经在前台时不要再发 HOME intent ——
         // 系统会把桌面走一轮 onPause→onResume（实车 08:44 日志里成对出现），
         // 用户看到的就是「按一下闪一下」。画中画全屏的还原走进程内直调。
         if (homeForeground && MainActivity.onExternalHomeInProcess()) return
@@ -1277,7 +1277,7 @@ class GlobalDockService : Service() {
      */
     private fun toLauncher(action: String) {
         Logx.event(LogTags.DOCK, "全局 Dock：回桌面执行动作", "action" to action)
-        // 第三百零五轮：桌面**已经在前台**时不要再 startActivity。
+        // 桌面**已经在前台**时不要再 startActivity。
         //
         // 实车 m01073 的证据：每按一次 Dock 键都是
         // `[EVT] 回桌面执行动作` → 50ms 后 `onPause` → **2ms 后 `onResume`**
@@ -1508,22 +1508,22 @@ class GlobalDockService : Service() {
         private const val CHANNEL_ID = "cardesk_global_dock"
         private const val NOTIFICATION_ID = 753
 
-        /** 设计板宽 / 高（= 1920×1080 的设计稿坐标系）。 */
+        /** 宽 / 高。 */
         private const val DESIGN_WIDTH = DockBottomProbe.DESIGN_WIDTH
 
         /**
          * 底栏条设计高：Dock 104 + 底边距 8。
          *
-         * 第159轮起与 [DockBottomProbe] 共用同一份常量 ——
+         * 与 [DockBottomProbe] 共用同一份常量 ——
          * 诊断页算「Dock 占哪一段」时用的就是它，两边一旦漂移诊断就会说谎。
          */
         private const val DESIGN_BAR_HEIGHT = DockBottomProbe.DESIGN_BAR_HEIGHT
 
-        /** Dock 自身设计尺寸（与 `LauncherView.buildBottomBar` 一致，第九十四轮起铺满全宽）。 */
+        /** Dock 自身设计尺寸（与 `LauncherView.buildBottomBar` 一致，铺满全宽）。 */
         private const val DESIGN_DOCK_WIDTH = DESIGN_WIDTH
 
         /**
-         * Dock 本体在设计层里的高度 —— 第192轮：104 → 112。
+         * Dock 本体在设计层里的高度 —— 104 → 112。
          *
          * **必须等于 [DESIGN_BAR_HEIGHT]**：Dock 要**铺满**整个设计层，
          * 否则底边会露出一条宿主的不透明底 ——
@@ -1531,7 +1531,7 @@ class GlobalDockService : Service() {
          */
         private const val DESIGN_DOCK_HEIGHT = DESIGN_BAR_HEIGHT
 
-        /** Dock 设计坐标左内边距（第九十四轮铺满整屏宽后不再留边）。 */
+        /** Dock 设计坐标左内边距（铺满整屏宽后不再留边）。 */
         private const val DOCK_LEFT_MARGIN = 0
 
         /** 不透明底栏颜色：Dock 玻璃底 `#6b162e2c` 的同色系不透明值。 */
@@ -1552,7 +1552,7 @@ class GlobalDockService : Service() {
         private const val HVAC_REFRESH_TICKS = 5
 
         /**
-         * 每 10s 采一次底部占位（第159轮，纯诊断用）。
+         * 每 10s 采一次底部占位（纯诊断用）。
          *
          * 采样要读系统导航栏实测高度 + 屏宽，都是很轻的操作；
          * 但没必要 1s 一次 —— 诊断是用户主动触发的，10s 足够新。
@@ -1575,7 +1575,7 @@ class GlobalDockService : Service() {
         private var active: GlobalDockService? = null
 
         /**
-         * 是否**让位**给整屏覆盖页（设置页 `s01..s25`）。
+         * 是否**让位**给整屏覆盖页。
          *
          * 画板里设置页是整屏覆盖、底部**没有** Dock（面板下沿就是背景），
          * 而全局 Dock 是另一个窗口（`CarDesk 全局 Dock`），压在桌面窗口之上，
@@ -1592,7 +1592,7 @@ class GlobalDockService : Service() {
         /**
          * 空白占位（[suppressed]）时铺的底色 —— 0 表示用 [OPAQUE_BAR_COLOR]。
          *
-         * 第三百零五轮：设置页 / 启动页都会传各自的背景色进来，
+         * 设置页 / 启动页都会传各自的背景色进来，
          * 让底部这条和上面的画面接得上（见 [applyBlank]）。
          */
         @Volatile
@@ -1601,7 +1601,7 @@ class GlobalDockService : Service() {
         /**
          * 空白占位时铺的**底图**（优先于 [suppressedCoverColor]）。
          *
-         * 第三百零五轮：由 `LauncherView.captureSettingsBottomCover()` 用
+         * 由 `LauncherView.captureSettingsBottomCover` 用
          * `PixelCopy` 从窗口合成结果里拷「接缝上方那条真实像素」进来 ——
          * 和上面的画面逐像素一致，比单色彻底（壁纸底部有渐变 / 暗角）。
          */
@@ -1787,7 +1787,7 @@ class GlobalDockService : Service() {
         }
 
         /**
-         * 第144轮：桌面 `onStart` / `onStop` 通知 —— 桌面窗口还在不在屏幕上。
+         * 桌面 `onStart` / `onStop` 通知 —— 桌面窗口还在不在屏幕上。
          *
          * 只用来决定**风量键的语义**（弹空调浮层 / 风量 +1），
          * 不影响全局 Dock 窗口自己的显隐。

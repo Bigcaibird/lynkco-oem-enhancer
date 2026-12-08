@@ -10,10 +10,10 @@ import com.cardesk.launcher.core.log.Logx
 import java.io.File
 
 /**
- * 读视频元数据（第三百一十八轮）。
+ * 读视频元数据。
  *
  * 用 `MediaMetadataRetriever` 只读**元数据**，不解码帧 —— 所以哪怕这台机器的
- * 软解出黑帧（第231轮踩过：`getFrameAtTime` 在 AOSP 软解下解出来全黑），
+ * 软解出黑帧（踩过：`getFrameAtTime` 在 AOSP 软解下解出来全黑），
  * 元数据仍然是可靠的。
  *
  * 帧率的来路有两个：
@@ -57,7 +57,7 @@ object VideoProbe {
         val info = probe(file) ?: return VideoSpec.Verdict.Reject("读不出视频信息（文件可能已损坏）")
         val meta = VideoSpec.check(info)
         if (meta !is VideoSpec.Verdict.Reject && !decodeCheck(file)) {
-            // 第三百一十八轮：元数据合法但**这台机器解不出画面**的素材以前能过关 ——
+            // 元数据合法但**这台机器解不出画面**的素材以前能过关 ——
             // 表现是起播后一帧都不来（黑背景），首帧超时兜底再把它显示出来，
             // 用户看到的就是"视频壁纸是黑的"。这里在导入时先真解一帧拦掉。
             return VideoSpec.Verdict.Reject("这个视频车机解不出画面（编码参数不支持），换一个试试")
@@ -66,7 +66,7 @@ object VideoProbe {
     }
 
     /**
-     * 真解一帧（第三百一十八轮）。
+     * 真解一帧。
      *
      * 为什么要单独做：`MediaMetadataRetriever` 只读容器元数据，容器写得很规矩、
      * 但编码参数（例如宽高不是 16 的倍数、level 超出本机解码器能力）会让解码器

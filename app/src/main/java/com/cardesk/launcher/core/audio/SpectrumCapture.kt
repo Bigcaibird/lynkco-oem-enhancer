@@ -12,7 +12,7 @@ package com.cardesk.launcher.core.audio
  *
  * ## 口径的来源
  *
- * 参照工程 `uni-launcher`（同一款车机，已跑通）：
+ * 已跑通）：
  * `app/android/app/src/main/java/xyz/i4o/uni/launcher/audio/SpectrumBridge.java`
  * —— 用 `Visualizer(0)`（全局输出混音）、10Hz 轮询 `getFft()`。
  */
@@ -32,7 +32,7 @@ object SpectrumCapture {
     /**
      * 期望的采集点数（2 的幂）。
      *
-     * ## 为什么从 512 改成 1024（第八十五轮）
+     * ## 为什么从 512 改成 1024
      *
      * **512 点在 44.1kHz 下分辨不了低频区**，于是「跟随低频」的色相**永远是 0°（红）**。
      *
@@ -70,7 +70,7 @@ object SpectrumCapture {
     /**
      * 轮询间隔（毫秒）→ **10Hz**。
      *
-     * 与 uni-launcher 一致：频谱是给人看的，10Hz 足够跟得上鼓点，
+     * 与 车机参考实现 一致：频谱是给人看的，10Hz 足够跟得上鼓点，
      * 而且车机 IO 与 CPU 压力都可控（25Hz 的回调式采集在车机上太吵）。
      */
     const val POLL_INTERVAL_MS = 100L
@@ -86,7 +86,7 @@ object SpectrumCapture {
      * 「像毫赫兹」的阈值。
      *
      * AOSP 文档写 `Visualizer.getSamplingRate()` 返回 Hz，
-     * 但车机 ROM（以及 uni-launcher 的实测）返回的是**毫赫兹**（48000000）。
+     * 但车机 ROM返回的是**毫赫兹**（48000000）。
      * 两种都认：大于这个阈值就按毫赫兹折算成 Hz。
      */
     private const val MILLI_HZ_THRESHOLD = 100_000
@@ -114,7 +114,7 @@ object SpectrumCapture {
     /**
      * 采集点数 → FFT 缓冲区字节数。
      *
-     * ## 第八十轮：**按采集点数给，不能给一半**
+     * ## **按采集点数给，不能给一半**
      *
      * AOSP 公开文档口径：`getFft()` 往缓冲区里写的是 **N 个字节**
      * （1 字节 DC + 1 字节 Nyquist + (N/2−1) 组实虚对，每组 2 字节 = N）。
@@ -123,10 +123,10 @@ object SpectrumCapture {
      * 越界那两百多个字节**直接踩坏 Java 堆**；
      * 堆坏掉之后不一定立刻崩，ART 的 GC 扫到坏引用时才 native SIGSEGV
      * （现场表现就是「开氛围灯页过一会儿闪退」——
-     * 第八十轮在 ecarx 平台模拟器上复现，tombstone 定位到
+     * 在 ecarx 平台模拟器上复现，tombstone 定位到
      * `art::gc::collector::ConcurrentCopying::AddLiveBytesAndScanRef`）。
      *
-     * 参照工程 `uni-launcher`（**同一款车机，已跑通**）用的是 `new byte[captureSize]`，
+     * 已跑通**）用的是 `new byte[captureSize]`，
      * 与文档口径一致 —— 本项目现在也对齐它。
      *
      * 频率轴不再靠「缓冲区长度 × 2」凑，而是显式用采集点数 N（见 [SpectrumBands.fromFft]）。

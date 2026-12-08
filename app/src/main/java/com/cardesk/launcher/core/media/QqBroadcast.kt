@@ -8,12 +8,12 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * QQ 音乐车机版的**广播协议**（第126轮）。
+ * QQ 音乐车机版的**广播协议**。
  *
  * ## 背景：为什么不能用标准 MediaSession
  *
  * 真车（领克 dcy11 / Android 9）诊断包实测：QQ 音乐车机版在会话枚举里
- * **一次都没出现过**。第126轮在模拟器上装了真的 `com.tencent.qqmusiccar`
+ * **一次都没出现过**。在模拟器上装了真的 `com.tencent.qqmusiccar`
  * 1.9.8.22 反编译 + 实测，才看清它到底做了什么：
  *
  * ```
@@ -180,7 +180,7 @@ object QqBroadcast {
     /** 停止。 */
     const val CMD_STOP = 9
 
-    // ---------------------------------------------------------------- ① 收藏（第一九五轮）
+    // ① 收藏
 
     /**
      * 收藏当前歌曲。
@@ -205,7 +205,7 @@ object QqBroadcast {
     /** 取消收藏当前歌曲（见 [CMD_FAVORITE]）。 */
     const val CMD_UNFAVORITE = 6
 
-    // ---------------------------------------------------------------- ② 播放模式（第一九五轮）
+    // ② 播放模式
 
     /**
      * 单曲循环。
@@ -228,7 +228,7 @@ object QqBroadcast {
     /** 「打开允许对外发送」开关。 */
     const val CMD_ALLOW_SEND_OUTSIDE = 100
 
-    // ---------------------------------------------------------------- 动作名（第一九五轮）
+    // 动作名
 
     /** 动作名：收藏当前歌曲。 */
     const val ACTION_FAVORITE = "favorite"
@@ -295,7 +295,7 @@ object QqBroadcast {
         /**
          * 收藏态（`key_is_fav`；-1 = 这条广播里没有）。
          *
-         * ## 出处（第一九五轮逆向 `com.tencent.qqmusiccar` 1.9.8.22 得到）
+         * ## 出处（逆向 `com.tencent.qqmusiccar` 1.9.8.22 得到）
          *
          * `BroadcastSenderCenterForThird.putSongInfo()`：
          *
@@ -363,7 +363,7 @@ object QqBroadcast {
     }
 
     /**
-     * 只取广播里的 `command.method`（第128轮，纯逻辑，可单测）。
+     * 只取广播里的 `command.method`（纯逻辑，可单测）。
      *
      * ## 为什么单独要一个函数
      *
@@ -464,7 +464,7 @@ object QqBroadcast {
      * `0=PLAY 1=PAUSE 2=PREVIOUS 3=NEXT`，广播通道的 action 码与
      * URI 通道的 `m0` 完全一致。
      *
-     * 第一九五轮新增（同样走 URI 通道的 `action=20`）：
+     * （同样走 URI 通道的 `action=20`）：
      *
      * | 动作 | 码 | QQ 音乐那边 |
      * |---|---|---|
@@ -543,7 +543,7 @@ object QqBroadcast {
     }
 
     /**
-     * 收藏 / 取消收藏当前歌曲（第一九五轮）。
+     * 收藏 / 取消收藏当前歌曲。
      *
      * 走 ③ 号 URI 通道：`qqmusiccar://?action=20&m0=5`（收藏）/ `&m0=6`（取消）。
      *
@@ -595,7 +595,7 @@ object QqBroadcast {
         sendControl(context, if (favorited) ACTION_FAVORITE else ACTION_UNFAVORITE)
 
     /**
-     * 切播放模式（第一九五轮）。
+     * 切播放模式。
      *
      * 走 ③ 号 URI 通道：`qqmusiccar://?action=20&m0=101|103|105`
      * （单曲循环 / 列表循环 / 随机播放）。
@@ -608,7 +608,7 @@ object QqBroadcast {
     // ---------------------------------------------------------------- 采纳门
 
     /**
-     * 这条 QQ 广播**要不要采纳**（第126轮；第128轮加「当前媒体源」，纯逻辑，可单测）。
+     * 这条 QQ 广播**要不要采纳**（；加「当前媒体源」，纯逻辑，可单测）。
      *
      * ## 为什么不能只看「当前绑定的会话是不是 QQ 音乐」
      *
@@ -621,9 +621,9 @@ object QqBroadcast {
      * `CarDesk/Media: 忽略 QQ 歌词广播（当前会话不是 QQ 音乐） boundPkg=`
      * —— 广播明明到了，就是被这道门挡掉的。
      *
-     * ## 第128轮：真车诊断包把这个假设**证伪**了
+     * ## 真车诊断包把这个假设**证伪**了
      *
-     * 第126轮在这段注释里写「真车上的实际情况（`default_music_source_v1=qq`）」——
+     * 在这段注释里写「真车上的实际情况（`default_music_source_v1=qq`）」——
      * **这是错的**。2026-11-06 的真车诊断包（1.0.1130 / 4226）实测：
      *
      * ```
@@ -671,14 +671,14 @@ object QqBroadcast {
     }
 
     /**
-     * 用户**是不是**把 QQ 音乐选成了媒体源（第128轮，纯逻辑，可单测）。
+     * 用户**是不是**把 QQ 音乐选成了媒体源（纯逻辑，可单测）。
      *
      * 「默认媒体源」和「当前媒体源」任一命中即可 —— 理由见 [shouldAccept]。
      *
      * 这个判断要同时用在两个地方：
      * - **采纳广播**（[shouldAccept]）；
      * - **开门广播**（`action=100`，让 QQ 音乐开始往外挂曲目）。
-     *   第126轮的开门广播只看「默认媒体源」，真车上因此一次都没发出去。
+     * 的开门广播只看「默认媒体源」，真车上因此一次都没发出去。
      */
     fun isQqSelected(defaultSourceId: String?, currentSourceId: String?): Boolean =
         defaultSourceId == MediaSources.QQ_ID || currentSourceId == MediaSources.QQ_ID

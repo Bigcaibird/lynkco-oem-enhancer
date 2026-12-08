@@ -3,7 +3,7 @@ package com.cardesk.launcher.core.media
 /**
  * OEM MediaCenter 桥的**准入 / 接线规则**（纯逻辑，无 Android 依赖，可 JVM 单测）。
  *
- * ## 为什么要有这个文件（第八十七轮）
+ * ## 为什么要有这个文件
  *
  * 原车（IP753 / Ecarx）的仪表与方向盘方控走的是**私有 MediaCenter Binder**，
  * 不看 Android `MediaSession`。想让「仪表显示的歌」和「方控切歌」作用到我们接管的
@@ -33,7 +33,7 @@ object MediaBridgePolicy {
      * 与 [MediaSources] 的 `netease` / `qq` / `soda` 来源一致；`com.tencent.qqmusic` 是手机版，
      * 留在列表里是因为部分车机装的是手机版（UNI 也一并接受）。
      *
-     * 第127轮新增 `com.luna.music.car`（**汽水音乐车机版**）：
+     * `com.luna.music.car`（**汽水音乐车机版**）：
      * 它也是三方在线播放器，**不进白名单原车就不会把方向盘方控交给我们** ——
      * 与 QQ 音乐车机版同一条红线（只抢三方在线播放器的播放权，
      * 原车收音机 / USB / 系统多媒体一律不碰；蓝牙音乐只转报、不抢 owner，
@@ -168,7 +168,7 @@ object MediaBridgePolicy {
     fun wirePlayback(playing: Boolean): Int = if (playing) 1 else 0
 
     /**
-     * 原车媒体桥的**来源合并**结果（第126轮）。
+     * 原车媒体桥的**来源合并**结果。
      */
     enum class BridgeSource {
         /** 用会话来源。 */
@@ -184,11 +184,11 @@ object MediaBridgePolicy {
     /**
      * 会话与广播两个来源里，谁喂给原车（纯逻辑，可单测）。
      *
-     * ## 为什么第126轮起桥有了两个来源
+     * ## 为什么桥有了两个来源
      *
      * - **会话**：网易云 / QQ 音乐手机版这种正常发布会话的；
      * - **广播**：QQ 音乐车机版这种**不发布可用会话**的 ——
-     *   第126轮在模拟器上装了真包，`dumpsys media_session` 实测
+     * 在模拟器上装了真包，`dumpsys media_session` 实测
      *   `metadata: null` + `state=0` + 没有 `setCallback`，
      *   它只能靠自己的三方广播把曲目告诉我们（[QqBroadcast]）。
      *
@@ -206,12 +206,12 @@ object MediaBridgePolicy {
         else -> BridgeSource.NONE
     }
 
-    // ---------------------------------------------------------------- 第128轮：解耦「方控」与「歌名」
+    // 解耦「方控」与「歌名」
 
     /**
-     * 要不要现在就去原车媒体中心**注册**（第128轮，纯逻辑，可单测）。
+     * 要不要现在就去原车媒体中心**注册**（纯逻辑，可单测）。
      *
-     * ## 第128轮修的真 bug
+     * ## 修的真 bug
      *
      * 老实现里注册的前提是「**有样本**（拿到歌名了）」：
      *
@@ -256,7 +256,7 @@ object MediaBridgePolicy {
     ): Boolean = running && apiReady && !registered && !nativeSourcePlaying
 
     /**
-     * 方控按键要发给谁（第128轮，纯逻辑，可单测）。
+     * 方控按键要发给谁（纯逻辑，可单测）。
      *
      * 优先级：
      * 1. **样本的来源包名**（有歌名时最准 —— 正在放的就是它）；
@@ -273,7 +273,7 @@ object MediaBridgePolicy {
     }
 
     /**
-     * 这个方控目标**能不能**接我们的命令（第128轮，纯逻辑，可单测）。
+     * 这个方控目标**能不能**接我们的命令（纯逻辑，可单测）。
      *
      * 只认能桥接的来源（[isBridgeable]：三方在线播放器 + 系统蓝牙音乐）——
      * 原车收音机 / USB / 系统多媒体不碰，目标为空也不认
@@ -281,11 +281,11 @@ object MediaBridgePolicy {
      */
     fun acceptsControl(target: String?): Boolean = isBridgeable(target)
 
-    // ---------------------------------------------------------------- 第135轮：主动 claim
+    // 主动 claim
 
     /**
      * 要不要**主动 claim**（`requestPlay` + `updateCurrentSourceType`）——
-     * 第135轮，纯逻辑，可单测。
+     * 纯逻辑，可单测。
      *
      * ## 为什么需要「主动 claim」
      *
@@ -368,7 +368,7 @@ object MediaBridgePolicy {
     }
 
     /**
-     * 系统里有没有**车机自带音源**（爱趣听一类）正在放（第135轮，纯逻辑，可单测）。
+     * 系统里有没有**车机自带音源**（爱趣听一类）正在放（纯逻辑，可单测）。
      *
      * 判据：有一个会话处于播放中，而它的包名**不在**三方在线播放器白名单里
      * （系统蓝牙音乐除外 —— 它由我们转报，见 [isBluetoothSource]）。
@@ -383,7 +383,7 @@ object MediaBridgePolicy {
         playingPackages.any { isNativeSource(it) }
 
     /**
-     * 有没有**我们能桥接的来源**正在出声（第203轮，纯逻辑，可单测）。
+     * 有没有**我们能桥接的来源**正在出声（纯逻辑，可单测）。
      *
      * 用于修正「用户锁了车机自带音源」和「实际在放的是别的来源」打架的情况：
      * 只要当前真正在出声的是三方在线播放器或系统蓝牙音乐，就不该因为一个
@@ -403,7 +403,7 @@ object MediaBridgePolicy {
      * 任一条件成立即应让出：
      * 1. 有车机自带音源正在出声（[playingPackages] 含非白名单包，系统蓝牙音乐除外）；
      * 2. 当前桌面绑定的会话就是车机自带音源（例如车机自带播放器正在播或刚暂停）；
-     * 3. 用户显式锁定了车机自带音源，**且当前没有任何可桥接来源在放**（第203轮收紧）。
+     * 3. 用户显式锁定了车机自带音源，**且当前没有任何可桥接来源在放**（收紧）。
      *
      * 第 3 条的 `&&` 很关键：锁只是「优先用哪个 App」的偏好，不是「永远把方控交给它」。
      * 真车诊断包（4381）里默认媒体源=蓝牙，却因为蓝牙/USB 被解析成了车机自带
@@ -448,13 +448,13 @@ object MediaBridgePolicy {
         "sourceKind",
         "source",
         "controlTarget",
-        // 第203轮：样本清空后，方控回退用的最后已知来源。
+        // 样本清空后，方控回退用的最后已知来源。
         "lastBridgeableSource",
         "title",
-        // 第134轮：仪表有没有图 —— 真车排障第一眼就要看这两行。
+        // 仪表有没有图 —— 真车排障第一眼就要看这两行。
         "artwork",
         "artworkSource",
-        // 第135轮：我们主动接管了播放入口没有？接管的是谁？
+        // 我们主动接管了播放入口没有？接管的是谁？
         "claimTarget",
         "nativeSourcePlaying",
         "callbackCount",

@@ -20,7 +20,7 @@ import java.lang.reflect.Proxy
  * 这里把第二级（ECarXCar 的 SignalManager）单独抽出来：即使 AdaptAPI 的空调通道可用，
  * 续航/车门这类信号也常常只能从 SignalManager 拿到。
  *
- * ## 第三十七轮修正（真机 4383 诊断包）
+ * ## 修正（真机 4383 诊断包）
  *
  * 之前这条通道**从来没连上过**，日志里也没有一条成功记录。根因是取 manager 的方法名错了：
  *
@@ -263,7 +263,7 @@ object EcarxSignals {
         Logx.d(LogTags.SIGNAL, "连接 ECarXCar 信号通道")
         val cls = ecarxCarClass
         val ok = if (cls == null) {
-            // 这台车上没有 ECarXCar → 试试直接拿 CarSignalManager（第六十六轮新增）
+            // 这台车上没有 ECarXCar → 试试直接拿 CarSignalManager
             logUnavailable("ECarXCar 类不存在")
             tryDirectSignalManager(context)
         } else {
@@ -311,7 +311,7 @@ object EcarxSignals {
     /**
      * **直接**拿 `CarSignalManager`（不走 `ECarXCar`）。
      *
-     * ## 为什么需要这一条（第六十六轮）
+     * ## 为什么需要这一条
      *
      * 真机（领克 dcy11 / Android 9）诊断包里，
      * `ECarXCar 信号通道不可用（类不存在）` 刷了几百行 —— 这台车机上
@@ -594,7 +594,7 @@ object EcarxSignals {
     /**
      * 车门四角开闭：true=关。
      *
-     * 取 [bodyItems] 的前 4 项，**逐扇独立**（第四十五轮起）：
+     * 取 [bodyItems] 的前 4 项，**逐扇独立**：
      * 读不到的那一扇是 null，其余照常 —— 不再因为少一扇就整组作废。
      */
     fun doorsClosed(): List<Boolean?>? {

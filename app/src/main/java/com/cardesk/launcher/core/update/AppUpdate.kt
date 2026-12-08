@@ -16,14 +16,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 「检测 R2 上的最新版本清单 → 有新版就下载并安装」（第六十九轮起，第八十三轮换源）。
+ * 「检测 R2 上的最新版本清单 → 有新版就下载并安装」（换源）。
  *
  * ## 更新源：Cloudflare R2
  *
  * 原来是让用户手填一个 APK 地址（`prefs.updateUrl`）—— 填错就更新不了，
  * 而且地址一变就得重填；接着改成检测**本项目自己的 GitHub Release**。
  *
- * 第八十三轮改成 **Cloudflare R2 自定义域**：车机在国内访问 `api.github.com`
+ * 成 **Cloudflare R2 自定义域**：车机在国内访问 `api.github.com`
  * 又慢又不稳，而 R2 自定义域走的是 Cloudflare 自己的 CDN，稳得多。
  *
  * ```
@@ -60,7 +60,7 @@ object AppUpdate {
     /**
      * 更新通道：**正式版**（`stable`）。
      *
-     * 第三百零九轮起更新分两条通道，用户可以在「设置 → 在线更新 → 更新渠道」里选：
+     * 更新分两条通道，用户可以在「设置 → 在线更新 → 更新渠道」里选：
      * - 正式版：只发**验证过的稳定包**（`cardesk/latest.json`）；
      * - 开发版：`-preview` 包，功能更新更早、可能不稳（`cardesk/preview/latest.json`）。
      *
@@ -300,7 +300,7 @@ object AppUpdate {
      * 下载完做两道校验：长度（清单给了大小才查）和 SHA-256（清单给了摘要才查）。
      * 任一对不上就删掉半成品、当作下载失败 —— 车机装一个残缺的 APK 比不更新更糟。
      *
-     * 第八十四轮：真正的下载 + 校验抽到了 [FileDownload]，
+     * 真正的下载 + 校验抽到了 [FileDownload]，
      * 「云端应用库」用的是同一套逻辑（公网下载被截断不会报错，只看 HTTP 200 不够）。
      *
      * @param onProgress 0..100 的进度（主线程回调）。

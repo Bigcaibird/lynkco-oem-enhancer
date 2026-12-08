@@ -9,7 +9,7 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * `policy_control`（`Settings.Global`）里「沉浸哪一条状态栏/Dock」的唯一写入口。
  *
- * 第八十七轮（参考 uni-launcher `overlay/SystemNavigationPolicy.java`）：
+ * ：
  * 全局 Dock 生效时**不能**再对其它应用写 `immersive.navigation` ——
  * 那会把原生导航栏（连同它占的 112px 预留区）一起从窗口布局里摘掉，
  * 全局 Dock 就只能盖在应用内容上。所以：
@@ -17,9 +17,9 @@ import com.cardesk.launcher.core.log.Logx
  * - 需要隐藏状态栏时只写 `immersive.status=*`（可带 `,-包名` 豁免）；
  * - 其它非 `immersive.*` 的策略段原样保留（别把别的功能正在用的策略抹掉）。
  *
- * ## 第193轮：这条规则变成**可执行的不变量**
+ * ## 这条规则变成**可执行的不变量**
  *
- * 第八十七轮时「覆盖包装在 /data 上永远不生效」，所以当时把 `navInsets`
+ * 时「覆盖包装在 /data 上永远不生效」，所以当时把 `navInsets`
  * 定成「只进 snapshot/日志，不改变输出」。
  *
  * 第192/193轮证明那个前提是错的 —— 覆盖包在 API 28 模拟器和这台真车上
@@ -61,9 +61,9 @@ object SystemNavigationPolicy {
      * - 两个开关都为假 → 只返回剩余段，空则返回 null（调用方写 `"null"` 复位）；
      * - 非沉浸策略段原样保留（别把别的功能正在用的策略抹掉）。
      *
-     * ## 第193轮：[navInsets] 为真时**禁止**写 `immersive.navigation=*`
+     * ## [navInsets] 为真时**禁止**写 `immersive.navigation=*`
      *
-     * 这一条以前是「navInsets 只进 snapshot/日志，不改变输出」（第八十七轮的假设：
+     * 这一条以前是「navInsets 只进 snapshot/日志，不改变输出」（的假设：
      * 当时以为覆盖包装在 /data 上永远不生效，所以策略不能因为预留区而变）。
      *
      * **第192/193轮证明那个假设是错的**：覆盖包在 API 28 模拟器和这台真车上
@@ -95,7 +95,7 @@ object SystemNavigationPolicy {
     ): String? {
         val remaining = remainingSegments(current, preserveForeignImmersiveFull)
         val out = ArrayList<String>()
-        // 第204轮：按 App 藏原车导航栏。
+        // 按 App 藏原车导航栏。
         //
         // 真车 A/B 实测：`immersive.navigation=<具体包>` 会让
         // `CarNavigationBar.mPolicyVisibility=false`（真的不画了），
@@ -110,7 +110,7 @@ object SystemNavigationPolicy {
         if (navApps.isNotEmpty()) {
             out.add(NavigationKey + "=" + navApps.joinToString(NavigationSeparator))
         } else if (hideNavigation && !navInsets) {
-            // 第193轮：预留区在时禁止写 immersive.navigation=*（见 KDoc）。
+            // 预留区在时禁止写 immersive.navigation=*（见 KDoc）。
             out.add(NavigationKey + "=*")
         }
         if (hideStatus) {
@@ -182,7 +182,7 @@ object SystemNavigationPolicy {
             preserveForeignImmersiveFull,
             statusIncludeMode,
         )
-        // 第331轮：policy_control 已经是目标值且已记录过 applied 时跳过重复写入，
+        // policy_control 已经是目标值且已记录过 applied 时跳过重复写入，
         // 避免每次 onResume 都触发系统窗口策略重算。
         if (samePolicy(current, value) &&
             prefs.getBoolean(KEY_APPLIED_SAVED, false) &&
@@ -220,12 +220,12 @@ object SystemNavigationPolicy {
     }
 
     /**
-     * 第204轮：把我们算出来的策略「覆盖进去」，但保留别人写的段。
+     * 把我们算出来的策略「覆盖进去」，但保留别人写的段。
      *
      * 场景：全局 Dock 关闭 / 没有预留区这两条路径以前直接 `OemDockPolicy.buildPolicyValue`
      * 算出整条策略、`SystemOps.applyPolicyControl` 一把写死 —— 真车上用户还有
      * hywebview 之类在用 `immersive.full`（按 App 隐藏状态栏+导航栏），
-     * 这一把写就会把它清掉（第204轮实测：重启一次整条策略变成 null）。
+     * 这一把写就会把它清掉（实测：重启一次整条策略变成 null）。
      *
      * 现在的口径：
      * - `immersive.navigation` / `immersive.status` 是**我们**的段，用 [owned] 里的替换；
@@ -300,7 +300,7 @@ object SystemNavigationPolicy {
             )
             return false
         }
-        // 第204轮：恢复也要保住别人后加的段（真车上的 hywebview 会写 immersive.full）——
+        // 恢复也要保住别人后加的段（真车上的 hywebview 会写 immersive.full）——
         // 原值可能是几天前记的 null，直接写回去等于把用户中途加的配置清空。
         val target = mergePreserving(current, original)
         val ok = runCatching { SystemOps.applyPolicyControl(context, target) }.getOrDefault(false)
@@ -363,7 +363,7 @@ object SystemNavigationPolicy {
         .filter { it.isNotEmpty() }
         .filter { seg ->
             // immersive.navigation / immersive.status 归我们管，一律先剥掉再重写。
-            // 第204轮起，别人写的 immersive.full 段在 preserveForeignImmersiveFull
+            // 别人写的 immersive.full 段在 preserveForeignImmersiveFull
             // 时原样保留：真车上有 hywebview 之类的应用靠它按 App 隐藏状态栏+导航栏，
             // 全剥掉会把用户已有的配置清空。
             when {
@@ -387,7 +387,7 @@ object SystemNavigationPolicy {
 
     private const val ImmersivePrefix = "immersive."
 
-    /** 第204轮：按 App 藏原车导航栏用的键。 */
+    /** 按 App 藏原车导航栏用的键。 */
     private const val NavigationKey = "immersive.navigation"
 
     private const val StatusKey = "immersive.status"

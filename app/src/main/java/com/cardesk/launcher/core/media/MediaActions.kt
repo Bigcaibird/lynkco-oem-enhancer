@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core.media
 
 /**
- * 「收藏 / 播放模式」这两件事的**协议抽象层**（第一九五轮）。
+ * 「收藏 / 播放模式」这两件事的**协议抽象层**。
  *
  * ## 要解决的问题
  *
@@ -180,7 +180,7 @@ object MediaActions {
     // ---------------------------------------------------------------- 运行时探测
 
     /**
-     * **运行时探测**到的会话事实（第一九六轮）。
+     * **运行时探测**到的会话事实。
      *
      * ## 为什么要探测
      *
@@ -311,7 +311,7 @@ object MediaActions {
         // `onSetRating`（心形评分 → 收藏）与 `onCustomAction`
         // （`"play_mode_action"` → 播放模式）。详见本文件的 KDoc。
         MediaButtonTransport.NETEASE_PACKAGE to Caps(favorite = true, playMode = true),
-        // 汽水音乐车机版（第一九六轮）：**收藏走标准评分通道**。
+        // 汽水音乐车机版：**收藏走标准评分通道**。
         //
         // 逆向结论（`com.luna.player.impl.remotecontrol.CoreRemoteControlListener`）：
         //
@@ -423,7 +423,7 @@ object MediaActions {
         else -> FavoriteState.NOT_FAVORITED
     }
 
-    // ------------------------------------------------- QQ 收藏回报的采纳判定（第二轮二三）
+    // QQ 收藏回报的采纳判定（二三）
 
     /**
      * 一条带 `key_is_fav` 的 QQ 广播（`update_fav` / `update_song` / …），
@@ -445,9 +445,9 @@ object MediaActions {
     /**
      * 判定一条 QQ 收藏回报怎么处理（纯逻辑，可单测）。
      *
-     * ## 为什么要做这个判定（第二轮二三，修「收藏态大概率显示不对」）
+     * ## 为什么要做这个判定（二三，修「收藏态大概率显示不对」）
      *
-     * 实测抓包（2026-11-23，cardesk28 + QQ 3.14.0.4）：
+     * 实测抓包：
      *
      * - `update_fav` 的载荷**自带 `key_title`** ——
      *   `{"method":"update_fav","data":{"key_title":"看见",…,"key_is_fav":0}}`；
@@ -558,7 +558,7 @@ object MediaActions {
     // ---------------------------------------------------------------- 收藏结果
 
     /**
-     * 播放器回报的「收藏指令执行结果」码（第一九六轮）。
+     * 播放器回报的「收藏指令执行结果」码。
      *
      * ## 出处
      *

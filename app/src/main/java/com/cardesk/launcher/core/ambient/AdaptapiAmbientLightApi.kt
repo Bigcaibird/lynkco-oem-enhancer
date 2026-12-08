@@ -7,11 +7,11 @@ import com.cardesk.launcher.vehicle.VehicleController
 import com.cardesk.launcher.vehicle.VehicleGateway
 
 /**
- * 氛围灯通道：**车机端 AdaptAPI 实装**（第七十一轮）。
+ * 氛围灯通道：**车机端 AdaptAPI 实装**。
  *
  * ## 这一轮补上的东西
  *
- * 第七十轮把上层做完了（频谱 → 颜色 → 亮度），灯珠下发**留空**，
+ * 把上层做完了（频谱 → 颜色 → 亮度），灯珠下发**留空**，
  * 理由是「不知道车机氛围灯的真实通道」。
  *
  * 拿到车机端 `ecarx.adapterapi.jar` 之后这件事有答案了 ——
@@ -104,7 +104,7 @@ class AdaptapiAmbientLightApi(
     private val lastZoneState = BooleanArray(AmbientLightApi.ZONE_COUNT) { false }
 
     /**
-     * 上一次写颜色**是不是失败了**（第七十九轮 P0）。
+     * 上一次写颜色**是不是失败了**（P0）。
      *
      * 失败后要多等一会儿再试（[FAIL_BACKOFF_MS]）——
      * 车机不认这个功能号时，10Hz 全量写会把主线程和车控 IO 一起拖死。
@@ -208,7 +208,7 @@ class AdaptapiAmbientLightApi(
      * 这属于**未验证**项：真机上若自定义色仍不亮，要回头查这条。
      */
     override fun apply(color: AmbientColor): Boolean {
-        // 第八十轮：**节流必须放在最前面**。
+        // **节流必须放在最前面**。
         //
         // 以前是「先解析功能号 → 解析不到就直接 return」，
         // 节流写在解析**之后** ⇒ 车机不认这个功能号时，
@@ -219,7 +219,7 @@ class AdaptapiAmbientLightApi(
         // 现在先把节流与 backoff 判掉，写不出去就直接返回，后面的解析一次都不做。
         val now = System.currentTimeMillis()
         if (now - lastWriteAt < minIntervalMs) return true
-        // 第七十九轮 P0：**写失败也要推进节流时间**。
+        // P0：**写失败也要推进节流时间**。
         //
         // 以前 `lastWriteAt` 只在写成功时推进 —— 车机那边不认这个功能号时，
         // 每一次都「失败」，于是节流形同虚设：频谱 10Hz ⇒ 每秒 10 次
@@ -575,7 +575,7 @@ class AdaptapiAmbientLightApi(
          *
          * 50ms = 20Hz，是「车控 IO 压力」与「观感连续性」的折中。
          *
-         * ## ⚠️ 提高写入频率必须守住第七十九轮 P0
+         * ## ⚠️ 提高写入频率必须守住P0
          *
          * 20Hz 的**同步 binder** 比 10Hz 更容易把主线程拖死。
          * 本类所有写入都在后台线程上（见 [AmbientLightController] 的写线程），
@@ -600,7 +600,7 @@ class AdaptapiAmbientLightApi(
          *
          * 车机那边不认氛围灯的功能号时，写**每次都失败**。
          * 以前节流只在成功时推进，等于没有节流 —— 10Hz 全量同步写，
-         * 主线程被拖死（第七十九轮 P0 的直接成因）。
+         * 主线程被拖死（P0 的直接成因）。
          * 现在失败后退避这么久再试。
          */
         const val FAIL_BACKOFF_MS = 1000L

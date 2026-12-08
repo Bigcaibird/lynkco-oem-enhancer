@@ -30,14 +30,14 @@ import java.util.concurrent.atomic.AtomicReference
  * **油耗两个值原值透传**（没有做任何倍率换算）——
  * 但要注意这两个值的**单位不同**：
  * `getAvgFuelConsumption()` 是 **L/100km**，`getTripFuelConsumption()` 是 **L**（总升数）。
- * 第七十五轮据此把「平均油耗的兜底」改成按厂商公式反解，见 [stats]。
+ * 据此把「平均油耗的兜底」改成按厂商公式反解，见 [stats]。
  *
  * ## 前提
  *
  *  只有 **HEV / PHEV 车型**才有；纯燃油车这条通道整体不存在，
  * 所以这里任何一步拿不到都只返回 null，不影响别的通道。
  *
- * ## 第三十七轮修正（真机 4383 诊断包）
+ * ## 修正（真机 4383 诊断包）
  *
  * 诊断快照里出现了一个自相矛盾的组合：
  *
@@ -151,7 +151,7 @@ object TripDataReader {
     /**
      * 断开。
      *
-     * 第三十七轮：**不再清空已知的平均油耗 / 平均电耗**。
+     * **不再清空已知的平均油耗 / 平均电耗**。
      *
      * 在通知监听断开时（`MusicSessionTracker.resetAfterListenerDisconnectInternal`）
      * 也保留了已缓存的元数据 —— 通道重建的那几秒里，自检不应该突然变成「读不到」。
@@ -311,7 +311,7 @@ object TripDataReader {
     /**
      * 取当前快照。
      *
-     * ## 平均油耗的兜底要**换算**（第七十五轮）
+     * ## 平均油耗的兜底要**换算**
      *
      * 厂商口径（`DrivingInfoManager`）：
      * - `getAvgFuelConsumption()` → **L/100km**（每百公里油耗）；

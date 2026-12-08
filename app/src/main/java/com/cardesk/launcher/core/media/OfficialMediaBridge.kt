@@ -27,7 +27,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * OEM（Ecarx / IP753）原车 **MediaCenter** 注册桥（第八十七轮，从 UNI `OfficialMediaBridge` 移植）。
+ * OEM（Ecarx / IP753）原车 **MediaCenter** 注册桥（从 UNI `OfficialMediaBridge` 移植）。
  *
  * ## 为什么需要它
  *
@@ -147,7 +147,7 @@ object OfficialMediaBridge {
     private var running = false
 
     /**
-     * **兜底的方控目标包名**（第128轮）。
+     * **兜底的方控目标包名**。
      *
      * 没有样本（没拿到歌名）时，方控要发给谁 —— 由「用户选的媒体源」决定
      * （例如用户选了 QQ 音乐 → `com.tencent.qqmusiccar`）。
@@ -160,7 +160,7 @@ object OfficialMediaBridge {
     private var controlTarget: String = ""
 
     /**
-     * 最后见过的**可桥接**来源包名（第203轮）。
+     * 最后见过的**可桥接**来源包名。
      *
      * 样本会随屏幕熄灭 / 会话重建被清空，方控回调这时不能因此把目标也丢掉；
      * 只记录真正可桥接的来源（三方在线播放器 / 系统蓝牙音乐），
@@ -194,7 +194,7 @@ object OfficialMediaBridge {
     private var lastCallback = ""
 
     /**
-     * 已经**主动 claim 过**的目标包名（第一百三十五轮）。
+     * 已经**主动 claim 过**的目标包名。
      *
      * 空 = 还没 claim 过。
      *
@@ -206,7 +206,7 @@ object OfficialMediaBridge {
     private var claimTarget: String = ""
 
     /**
-     * **车机自带音源**（爱趣听一类）是不是正在放（第一百三十五轮）。
+     * **车机自带音源**（爱趣听一类）是不是正在放。
      *
      * 由 [MusicSessionTracker] 每轮重扫时同步。
      *
@@ -227,7 +227,7 @@ object OfficialMediaBridge {
     private var sample = Sample.EMPTY
 
     /**
-     * **会话**来源的采样（第126轮：桥有两个来源了）。
+     * **会话**来源的采样（桥有两个来源了）。
      *
      * 以前只有一个 [sample]，会话没了就 2.5s 后清空。
      * 现在拆成两个：**会话** 与 **广播**（QQ 音乐那种不发布会话的），
@@ -237,7 +237,7 @@ object OfficialMediaBridge {
     private var sessionSample = Sample.EMPTY
 
     /**
-     * **广播**来源的采样（第126轮）。
+     * **广播**来源的采样。
      *
      * QQ 音乐车机版不发布可用的 MediaSession（`metadata: null` + `state=0`），
      * 它只能靠自己的三方广播把歌名 / 歌手 / 进度告诉我们。
@@ -248,7 +248,7 @@ object OfficialMediaBridge {
     private var broadcastSample = Sample.EMPTY
 
     /**
-     * **我们自己拿到的封面**（第134轮）：仪表要的封面 Uri（`content://` 字符串）。
+     * **我们自己拿到的封面**：仪表要的封面 Uri（`content://` 字符串）。
      *
      * 什么时候才用得上：
      * - 会话**只给位图、不给 Uri**（拿不到 Uri）；
@@ -418,7 +418,7 @@ object OfficialMediaBridge {
     }
 
     /**
-     * 设置**兜底的方控目标**（第128轮）。
+     * 设置**兜底的方控目标**。
      *
      * 由 [MusicSessionTracker] 定期同步：把「用户当前选的媒体源」
      * 翻译成包名交给桥。这样**没有歌名时**方控也有地方可去。
@@ -430,7 +430,7 @@ object OfficialMediaBridge {
         if (next == controlTarget) return
         controlTarget = next
         Logx.i(LogTags.MEDIA, "OEM 媒体桥兜底方控目标已更新", "target" to next)
-        // 第135轮：目标换成一个**三方在线播放器**时，主动 claim 一次
+        // 目标换成一个**三方在线播放器**时，主动 claim 一次
         // （「启用即 claim」的同款动作 —— 见 [claimIfNeeded]）。
         //
         // 必须在 worker 上做：claim 是同步 Binder 调用。
@@ -438,7 +438,7 @@ object OfficialMediaBridge {
     }
 
     /**
-     * 同步「车机自带音源（爱趣听一类）是不是活跃」（第一百三十五轮；修复：活跃时主动注销让出方控）。
+     * 同步「车机自带音源（爱趣听一类）是不是活跃」（；修复：活跃时主动注销让出方控）。
      *
      * 由 [MusicSessionTracker] 在会话绑定/重扫时同步。
      * - 变为 `true` 时：**主动 `unregister`**，让原车 `MediaCenterServiceManager` 把
@@ -472,7 +472,7 @@ object OfficialMediaBridge {
     }
 
     /**
-     * 用**广播**同步给原车（第126轮）。
+     * 用**广播**同步给原车。
      *
      * ## 为什么要多这一条路
      *
@@ -518,7 +518,7 @@ object OfficialMediaBridge {
             position = positionMs.coerceAtLeast(0L),
             duration = durationMs.coerceAtLeast(0L),
             launch = launchIntentFor(ctx, source),
-            // 第134轮：广播来源没有自己的封面字段，封面由 [updateArtwork] 补
+            // 广播来源没有自己的封面字段，封面由 [updateArtwork] 补
             // （我们自己的封面搜索结果）。songKey 要和 [MusicController] 推过来的一致，
             // 否则迟到的封面会被当成「不是这一首的」丢掉。
             artwork = "",
@@ -528,7 +528,7 @@ object OfficialMediaBridge {
     }
 
     /**
-     * 上报「我们自己拿到的封面」（第134轮）。
+     * 上报「我们自己拿到的封面」。
      *
      * ## 为什么要这条
      *
@@ -600,7 +600,7 @@ object OfficialMediaBridge {
     }
 
     /**
-     * 清掉广播来源的采样（第126轮）。
+     * 清掉广播来源的采样。
      *
      * 场景：QQ 音乐已经停了 / 切走了，但广播样本还留着 → 仪表上一直显示
      * 上一首 QQ 音乐的歌名，而且原车的播放权可能还被我们占着。
@@ -636,7 +636,7 @@ object OfficialMediaBridge {
         cancelEmptySource()
         waitingForSource = false
         sample = next
-        // 第203轮：记住最后可桥接的来源。样本被清空后，方控仍能把切歌转给它。
+        // 记住最后可桥接的来源。样本被清空后，方控仍能把切歌转给它。
         if (next.available && MediaBridgePolicy.isBridgeable(next.source)) {
             lastBridgeableSource = next.source
         }
@@ -675,10 +675,10 @@ object OfficialMediaBridge {
         "playClaimed" to playClaimed,
         "bound" to bound,
         "sourceType" to if (sample.available) ONLINE else -1,
-        // 第126轮：原车现在看到的到底是**哪个来源**的曲目。
+        // 原车现在看到的到底是**哪个来源**的曲目。
         // 「方控控不到 QQ 音乐」时，这一行能一眼看出是广播来源还是会话来源。
         "controlTarget" to controlTarget,
-        // 第203轮：样本清空后，方控回退用的最后已知来源。
+        // 样本清空后，方控回退用的最后已知来源。
         "lastBridgeableSource" to lastBridgeableSource,
         "sourceKind" to when (
             MediaBridgePolicy.pickSource(sessionSample.available, broadcastSample.available)
@@ -689,10 +689,10 @@ object OfficialMediaBridge {
         },
         "source" to sample.source,
         "title" to sample.title,
-        // 第134轮：封面（仪表有没有图）—— 真车排障第一眼要看的就是这两行。
+        // 封面（仪表有没有图）—— 真车排障第一眼要看的就是这两行。
         "artwork" to sample.artwork.take(96),
         "artworkSource" to artworkSourceOf(),
-        // 第135轮：方控有没有真的被我们接管 —— 真车排障第一眼要看的就是这两行。
+        // 方控有没有真的被我们接管 —— 真车排障第一眼要看的就是这两行。
         //
         // `claimTarget` 空 = 从来没接管过（方控还在原车爱趣听那边）；
         // `callbackCount=0` = 原车一次按键都没给我们（接管没成功）。
@@ -850,7 +850,7 @@ object OfficialMediaBridge {
             reason = "车机自带音源使用中，已让出方控"
             return
         }
-        // 第128轮：**不再要求有样本**。
+        // **不再要求有样本**。
         // 「有没有歌名」与「能不能注册」是两件事 —— 卡住注册就等于
         // 原车永远不把方向盘方控交给我们（真车诊断包：bound=true 但
         // registered=false，callbackCount=0，registerMusic 一次都没被调用过）。
@@ -861,7 +861,7 @@ object OfficialMediaBridge {
             reason = if (registered) "" else "原车媒体注册未返回令牌"
             if (registered) {
                 invoke("updateMediaSourceTypeList", token, intArrayOf(ONLINE))
-                // 第135轮：注册成功就**主动 claim 一次**（对齐「启用即 claim」）。
+                // 注册成功就**主动 claim 一次**（对齐「启用即 claim」）。
                 //
                 // 没有这一步，「没打开播放器」时原车认为当前音源还是爱趣听 →
                 // 方控不交给我们 → 按键落进空里 → 原车自己把爱趣听拉起来
@@ -878,7 +878,7 @@ object OfficialMediaBridge {
     }
 
     /**
-     * **主动 claim 一次**（第一百三十五轮）：`requestPlay` + `updateCurrentSourceType`。
+     * **主动 claim 一次**：`requestPlay` + `updateCurrentSourceType`。
      *
      * ## 这一步在原车那边意味着什么
      *
@@ -960,7 +960,7 @@ object OfficialMediaBridge {
             return
         }
         // 注册**不依赖样本**：先把「我是一个在线音乐源」这件事告诉原车，
-        // 原车才把方向盘方控交给我们（第128轮）。
+        // 原车才把方向盘方控交给我们。
         // 若刚从车机自带音源切出且三方并未实际开播，等待防抖窗口结束再注册（防爱趣听切歌瞬间误抢占）。
         if (!registered && apiReady) {
             if (next.playing) {
@@ -973,7 +973,7 @@ object OfficialMediaBridge {
         }
         if (!registered) return
         if (!next.available) {
-            // 没有样本（第128轮）：**不注销**。
+            // 没有样本：**不注销**。
             // 老实现在这里 `release()` —— 一注销，原车就把方控收回去了，
             // 于是「注册上了但按键不来」，比没注册更难查。
             // 现在只把播放态报成「没在放」，歌名/仪表等拿到广播再说。
@@ -1008,7 +1008,7 @@ object OfficialMediaBridge {
                 )
             }
             if (acquire) {
-                // 第135轮：`playClaimed` 的语义改成「**曾经成功接管过**」，
+                // `playClaimed` 的语义改成「**曾经成功接管过**」，
                 // 失败时**不清零** —— 之前一次成功的接管不该被后面一次
                 // 失败的重试抹掉（真车排障要看的是「接管过没有」）。
                 val claimed = runCatching { (invoke("requestPlay", token) as? Boolean) == true }
@@ -1070,7 +1070,7 @@ object OfficialMediaBridge {
         val current = sample
         return when (method.name) {
             "getCurrentProgress" -> current.position
-            // 第128轮：**已注册就是在线音乐源**。
+            // **已注册就是在线音乐源**。
             // 老实现在没样本时返回 -1，等于告诉原车「这个源不可用」——
             // 原车就不会把方向盘方控交给我们。
             "getCurrentSourceType" -> if (current.available || registered) ONLINE else -1
@@ -1121,7 +1121,7 @@ object OfficialMediaBridge {
     private fun playbackValue(proxy: Any, method: Method, args: Array<Any?>?): Any? {
         objectMethod(proxy, method, args)?.let { return it }
         val s = sample
-        // 第134轮：**先看是不是取封面的 getter**。
+        // **先看是不是取封面的 getter**。
         //
         // 原车 SDK：`IMediaInfo#getArtwork()` / `IMusicPlaybackInfo#getArtwork()`
         // 都返回 `android.net.Uri`；我们以前压根没实现 → defaultValue → null
@@ -1153,7 +1153,7 @@ object OfficialMediaBridge {
     }
 
     /**
-     * 原车方控 / 仪表动作 → cardesk（第八十七轮）。
+     * 原车方控 / 仪表动作 → cardesk。
      *
      * 回主线程再执行：`setPlaying` / `next` 会摸 `MediaController`、打日志、
      * 甚至重排 Handler —— 这些都在主线程的状态机上，原车 Binder 线程直接调会踩竞态。
@@ -1178,9 +1178,9 @@ object OfficialMediaBridge {
             }
             return false
         }
-        // 第128轮：目标不再要求「有样本」。
+        // 目标不再要求「有样本」。
         // 有歌名时用歌名的来源；没有歌名时用「用户选的媒体源」当兜底目标。
-        // 第203轮：两者都没有时，退回最后见过的可桥接来源 —— 屏幕熄灭后
+        // 两者都没有时，退回最后见过的可桥接来源 —— 屏幕熄灭后
         // 样本会被清空，但用户刚才在放的歌不该因此切不动。
         val source = MediaBridgePolicy.controlTargetFor(
             sample.source,
@@ -1348,7 +1348,7 @@ object OfficialMediaBridge {
          *
          * 原车 SDK 里 `IMediaInfo#getArtwork()` 返回 `android.net.Uri`，
          * 以前我们没实现这个 getter → `defaultValue()` → **null** →
-         * 仪表上只有歌名和歌手、没有图片（第134轮）。
+         * 仪表上只有歌名和歌手、没有图片。
          */
         val artwork: String,
         /** 这首歌的 key（来源 + 歌名 + 歌手）：用来判断迟到的封面是不是这一首的。 */
@@ -1380,7 +1380,7 @@ object OfficialMediaBridge {
                         position = maxOf(0L, state?.position ?: 0L),
                         duration = maxOf(0L, meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L),
                         launch = launch,
-                        // 封面：**与原车同一套口径**从会话 metadata 取（第134轮）
+                        // 封面：**与原车同一套口径**从会话 metadata 取
                         artwork = artworkFromMeta(meta),
                         songKey = BridgeArtwork.songKey(pkg, title, artist),
                     )
@@ -1394,7 +1394,7 @@ object OfficialMediaBridge {
                 meta?.getString(key).orEmpty()
 
             /**
-             * 从会话 metadata 里取封面 Uri（第134轮）。
+             * 从会话 metadata 里取封面 Uri。
              *
              * **与原车 `MediaCenterHelper.D(MediaMetadataCompat, String)` 完全同一套口径**
              * （反编译自 `carmedia/MultiMedia.apk`）：

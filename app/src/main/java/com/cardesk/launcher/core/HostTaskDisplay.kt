@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 「承载应用的 task 到底在哪个屏上」的**四态判据** —— 纯逻辑，不碰 Android 类（第224轮）。
+ * 「承载应用的 task 到底在哪个屏上」的**四态判据** —— 纯逻辑，不碰 Android 类。
  *
  * ## 为什么要有这个文件
  *
@@ -49,10 +49,10 @@ object HostTaskDisplay {
     /**
      * 由「我们的虚拟屏 id」+「承载应用各 task 的 displayId」推状态。
      *
-     * ## 第321轮：displayId 读不到时补「宽度」证据
+     * ## displayId 读不到时补「宽度」证据
      *
      * API 28（车机与基准模拟器都是）的 `RunningTaskInfo` **没有 `displayId`**，
-     * 只看前两个参数的话本判据恒为 [State.UNKNOWN]。第224轮刻意留在安全侧
+     * 只看前两个参数的话本判据恒为 [State.UNKNOWN]。刻意留在安全侧
      * （判不准就不动），代价是「task 真的跑到主屏上」时也没人管 ——
      * 用户报的「dock 全屏打开地图 → 直接切导航页 → 画中画黑屏」就是这么来的：
      * 承载面重建 → UNKNOWN → 不搬也不重启；黑屏自愈也永远拿不到「不在我们屏上」的证据。
@@ -93,7 +93,7 @@ object HostTaskDisplay {
                 if (displayId == ourDisplayId) return State.ON_OUR_DISPLAY
                 continue
             }
-            // —— 第321轮：displayId 读不到（API 28 没有这个字段）时的第二套证据 ——
+            // displayId 读不到（API 28 没有这个字段）时的第二套证据 ——
             //
             // 车机 / AOSP 9 的 `RunningTaskInfo` **没有 displayId**，
             // 于是上面那半段永远拿不到值 —— 四态判据在 API 28 上恒 UNKNOWN

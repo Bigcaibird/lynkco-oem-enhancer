@@ -111,7 +111,7 @@ class HvacLogic(
                 fanLevel = HvacCodec.fanLevel(value),
                 fanAuto = value == HvacIds.FAN_SPEED_AUTO,
             )
-            // 第七十四轮：`DEFROST_FRONT_MAX` 也要认。
+            // `DEFROST_FRONT_MAX` 也要认。
             // 厂商对 `DEFROST_FRONT`(0x10040100) 的读**恒返回 255**（该功能号未实现），
             // 真正可用的是 `DEFROST_FRONT_MAX`(0x10040200)；
             // 而 watcher 推上来的 func 号正是 MAX ——
@@ -140,7 +140,7 @@ class HvacLogic(
             }
             HvacIds.SEAT_VENT -> {
                 val level = HvacCodec.seatLevel(HvacIds.SEAT_VENT, value)
-                // 第七十四轮：副驾通风**不回灌**。
+                // 副驾通风**不回灌**。
                 // 厂商的座椅通风是**单座信号** `PaSvcSts`，而且按左右舵决定哪个 zone 有效：
                 // `zone == 4 && isSteeringwheelRight() || zone == 1 && !isSteeringwheelRight()`
                 // （`CarFunctionValueImpl.java:2037-2044`）——
@@ -370,7 +370,7 @@ class HvacLogic(
     }
 
     fun toggleDefrostFront() {
-        // 第七十四轮：同步读用 `DEFROST_FRONT_MAX`，不是 `DEFROST_FRONT`。
+        // 同步读用 `DEFROST_FRONT_MAX`，不是 `DEFROST_FRONT`。
         // 厂商对 `DEFROST_FRONT` 的读恒返回 255（未实现），读了也是白读 ——
         // 取反就会基于一份可能过期的本地镜像算，方向可能反。
         syncFromVehicle(HvacIds.DEFROST_FRONT_MAX)
@@ -404,7 +404,7 @@ class HvacLogic(
         Logx.event(LogTags.HVAC, "吹风模式", "from" to state.blowing, "to" to i)
         state = state.copy(blowing = i)
         val ok = send(HvacIds.BLOWING, HvacIds.ZONE_GLOBAL, HvacCodec.blowingRaw(i), op = "吹风模式")
-        // 第七十四轮：写失败后回读对齐。
+        // 写失败后回读对齐。
         // 厂商对 `HVAC_FUNC_BLOWING_MODE` 的写是**三个布尔**（defrost / floor / vent）的聚合写，
         // `CarFunctionValueImpl.java:1213`：
         // `if (setCbModeDefrst) if (setCbModeFlr) if (setCbModeVent) return true; return false;`
@@ -452,7 +452,7 @@ class HvacLogic(
 
     /** 座椅档位 0→1→2→3→0 循环；加热与通风互斥。 */
     fun cycleSeat(zone: Int, heat: Boolean) {
-        // 第七十四轮：副驾通风在左舵车上**没有通路**，直接拒绝，别假装成功。
+        // 副驾通风在左舵车上**没有通路**，直接拒绝，别假装成功。
         // 厂商的座椅通风是单座信号 `PaSvcSts`，且按左右舵决定哪个 zone 有效：
         // `zone == 4 && isSteeringwheelRight() || zone == 1 && !isSteeringwheelRight()`
         // （`CarFunctionValueImpl.java:2037-2044`）。
@@ -562,7 +562,7 @@ class HvacLogic(
      * [op] 是这次写入对应的操作名（电源 / A-C / AUTO / 风量 / 循环 / 吹风 / 除霜 / 温度 / 座椅…），
      * 真机上「点了没反应」时，要能一眼看出是**哪个操作的哪一次写**没进去。
      *
-     * @return 这次写是否成功（第七十四轮起返回，供「部分生效」的场景回读对齐）
+     * @return 这次写是否成功（返回，供「部分生效」的场景回读对齐）
      */
     private fun send(func: Int, zone: Int, raw: Int, op: String, hold: Boolean = false): Boolean {
         writeAttempts++

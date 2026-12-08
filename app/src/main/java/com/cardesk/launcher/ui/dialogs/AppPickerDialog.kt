@@ -38,7 +38,7 @@ import com.cardesk.launcher.ui.pressFeedback
  *    - 一个都不勾时写回哨兵 `__dockbar_no_apps__`（= 一个都不隐藏）。
  * 2. **画中画应用单选**：点一下即切换，没有确认按钮。
  *
- * 第四十九轮按设计板 `s08-picker` 重绘：面板 1080×740 摆在 (420,130)，
+ * 重绘：面板 1080×740 摆在 (420,130)，
  * 搜索框 (40,92) 1000×68（放大镜 24 + 提示 22px，间距 14），
  * 网格 **4 列**：单元格 left = 40 + c*220、top = 190 + r*190，图标 96×96 圆角 26，名称 18px。
  */
@@ -50,7 +50,7 @@ class AppPickerDialog(
     panelWidth: Int = 1080,
     panelHeight: Int = 740,
     title: String? = null,
-    /** 底部说明文案（默认按用途给；第五十四轮给「选择快捷应用」用）。 */
+    /** 底部说明文案（默认按用途给；给「选择快捷应用」用）。 */
     hintText: String? = null,
 ) : DialogSheet(
     context,
@@ -74,7 +74,7 @@ class AppPickerDialog(
     private val allApps: List<Pair<String, String>> = loadApps()
     private val selected: MutableSet<String> = LinkedHashSet()
 
-    /** 搜索关键词（设计板 s08 的搜索框）。 */
+    /** 搜索关键词。 */
     private var query: String = ""
 
     private lateinit var toggleAll: TextView
@@ -96,7 +96,7 @@ class AppPickerDialog(
             "noAppsSentinel" to (OemDockPolicy.NO_APPS in preselected),
         )
 
-        // 标题（设计板 s08：(40,34) 38px bold）+ 右上角关闭
+        // 标题 38px bold）+ 右上角关闭
         addTitle()
         addClose()
 
@@ -237,7 +237,7 @@ class AppPickerDialog(
         visible.forEachIndexed { index, app ->
             val row = index / COLUMNS
             val col = index % COLUMNS
-            // 设计板 s08：单元格 left = 40 + c*220、top = 190 + r*190
+            // 单元格 left = 40 + c*220、top = 190 + r*190
             grid.addView(
                 cell(app),
                 FrameLayout.LayoutParams(CELL_PITCH_X, CELL_PITCH_Y, Gravity.TOP or Gravity.START).apply {
@@ -347,7 +347,7 @@ class AppPickerDialog(
     }
 
     companion object {
-        /** 网格列数（设计板 s08 是 4 列）。 */
+        /** 网格列数。 */
         const val COLUMNS = 4
 
         /** 列间距 / 行间距（设计 px）：单元格 left = 40 + c*220、top = 190 + r*190。 */

@@ -129,18 +129,18 @@ object Diagnostics {
         val stamp = SimpleDateFormat(STAMP_FMT, Locale.CHINA).format(Date())
         val name = "cardesk-logs-$stamp.zip"
         return try {
-            // 落盘是后台线程做的（第220轮）—— 先等队列排空，
+            // 落盘是后台线程做的—— 先等队列排空，
             // 否则包里会少最后几行（尤其是刚刚触发的异常）。
             Logx.flush(2000L)
             // 从**最新**的文件往回装，装满 PACK_LOG_BYTES 就停。
             //
-            // 第221轮（验收 P1-1）：**最新的文件永远要进包**。
+            // （验收 P1-1）：**最新的文件永远要进包**。
             //
             // 旧逻辑是「装不下就 `continue` 跳过这个文件」——
             // 于是当当前会话的日志文件本身超过 PACK_LOG_BYTES（2MB）时，
             // 它被跳过，包里只剩**更老的**小文件：
             // 实车排障最需要的「刚刚发生了什么」反而不在包里。
-            // （第220轮的单文件轮换失效把当前文件撑到 2.8MB，才把这个老问题顶出来。）
+            // （的单文件轮换失效把当前文件撑到 2.8MB，才把这个老问题顶出来。）
             //
             // 现在：装不下时**取该文件的尾部**（保留最近的内容），
             // 而不是跳过它 —— 「最近的日志」永远拿得到。
@@ -215,7 +215,7 @@ object Diagnostics {
      *
      * @param file 文件
      * @param bytes 要装多少字节；`-1` = 整份装
-     *   （第221轮：装不下时取**尾部**，而不是把整个文件跳过）
+     * （装不下时取**尾部**，而不是把整个文件跳过）
      */
     private data class Picked(val file: File, val bytes: Long)
 
@@ -366,7 +366,7 @@ object Diagnostics {
      * 不需要为了打日志去改 `Prefs`。
      *
      * @param truncated 是否因为超出包体上限而截断了日志
-     * @param droppedCount **最老的**、没能进包的文件数（第221轮：方向纠正）
+     * @param droppedCount **最老的**、没能进包的文件数（方向纠正）
      * @param tailCutBytes 当前日志被裁成尾部时保留的字节数（0 = 没裁）
      */
     fun summary(
@@ -389,7 +389,7 @@ object Diagnostics {
         sb.append("分辨率: ").append(display(app)).append('\n')
         sb.append("日志级别: ").append(Logx.level().label).append('\n')
 
-        // 冷启动（第九十三轮）：车机经常连不上 adb，「开机黑屏」到底慢在哪只能靠诊断包看。
+        // 冷启动：车机经常连不上 adb，「开机黑屏」到底慢在哪只能靠诊断包看。
         // 这里读 StartupTrace：本次进程的分段 + 上一次冷启动的持久化汇总
         //（持久化是因为日志会被轮转，开机最早那几行最容易丢）。
         sb.append("\n---- 冷启动 ----\n")
@@ -429,14 +429,14 @@ object Diagnostics {
             runCatching { VehicleController.gateway.lastError() }
                 .onSuccess { sb.append("网关最近错误: ").append(it ?: "无").append('\n') }
         }.onFailure { sb.append("车控状态读取失败: ").append(it.message).append('\n') }
-        // 第220轮：车控信号采样在**后台线程**上做（主线程不再碰车控）。
+        // 车控信号采样在**后台线程**上做（主线程不再碰车控）。
         // 这一行让「卡顿是不是还在」一眼可见：采样耗时就是原来每轮主线程被堵的量。
         runCatching {
             sb.append("车控信号采样: ")
                 .append(com.cardesk.launcher.vehicle.VehicleSignalSampler.stats())
                 .append('\n')
         }.onFailure { sb.append("车控信号采样读取失败: ").append(it.message).append('\n') }
-        // 第135轮：开机自动切换驾驶模式。
+        // 开机自动切换驾驶模式。
         //
         // 用户报「自动切换驾驶模式功能无效」时，光看「空调状态」看不出任何东西 ——
         // 这个开关以前只存不执行，得能看到：开关开没开、目标是谁、
@@ -494,7 +494,7 @@ object Diagnostics {
         sb.append('\n')
         // 注意：这里**不**调用 VehicleController.selfTest()——它会真的写一次空调再写回，
         // 导出诊断包这种只读动作不该改变车况。
-        // 但 是**纯读**的，可以放心用（第三十六轮新增）。
+        // 但 是**纯读**的，可以放心用。
         sb.append("\n---- 车辆信号自检（只读）----\n")
         runCatching { sb.append(VehicleController.signalSelfTest()).append('\n') }
             .onFailure { sb.append("信号自检失败: ").append(it.message).append('\n') }
@@ -508,7 +508,7 @@ object Diagnostics {
             sb.append("歌词状态: ").append(mc.lyricState).append('\n')
         }.onFailure { sb.append("媒体状态读取失败: ").append(it.message).append('\n') }
 
-        // 第126轮：媒体诊断。
+        // 媒体诊断。
         //
         // 「QQ 音乐拿不到歌 / 方控控不到 QQ 音乐」这类问题，光看「歌名: 空」是没用的 ——
         // 要能看到：系统里**到底有哪些会话**、我们**锁了谁**、桥**注册上没有**、
@@ -526,16 +526,16 @@ object Diagnostics {
             sb.append("qqBroadcast: 收到=").append(mc.qqBroadcastCount)
                 .append(" 采纳=").append(mc.qqBroadcastAccepted)
                 .append(" 丢弃=").append(mc.qqBroadcastDropped).append('\n')
-            // 第126轮：「允许对外发送」那扇门开了没有（没开 = QQ 音乐一个字节都不往外广播）。
+            // 「允许对外发送」那扇门开了没有（没开 = QQ 音乐一个字节都不往外广播）。
             sb.append("qqDoor(允许对外发送): ").append(if (mc.qqDoorOpened) "已开" else "未开")
                 .append(" 开门命令已发=").append(mc.qqDoorSentCount)
                 .append('\n')
-            // 第128轮：QQ 广播的 method 计数表。
+            // QQ 广播的 method 计数表。
             // 只看「最后一条原文」会被 update_app_foreground 误导（那条本来就不含歌名）。
             sb.append("qqBroadcastMethods: ").append(mc.qqBroadcastMethodSummary.ifEmpty { "无" })
                 .append('\n')
             sb.append("qqControl(已发方控命令): ").append(mc.qqControlCount).append('\n')
-            // 第127轮：会话歌词通道（网易云 `wt_music_lyric` / metadata 的 LYRIC key）
+            // 会话歌词通道（网易云 `wt_music_lyric` / metadata 的 LYRIC key）
             sb.append("sessionLyric(会话歌词): 事件=").append(mc.sessionLyricEventCount)
                 .append(" 行数=").append(mc.sessionLyricLines)
                 .append(" 来源=").append(mc.sessionLyricSource.ifEmpty { "无" })
@@ -550,7 +550,7 @@ object Diagnostics {
             }
         }.onFailure { sb.append("媒体诊断读取失败: ").append(it.message).append('\n') }
 
-        // 第332轮：**媒体键接管**。
+        // **媒体键接管**。
         //
         // 真车两个 bug（旋钮第一下拉起音乐 App / 旋钮不能暂停）都发生在
         // 「MediaSession 所有权」这一层：桌面有没有 active 会话、按键从哪条路来、
@@ -583,7 +583,7 @@ object Diagnostics {
                 sb.append(com.cardesk.launcher.core.media.PackageBroadcastProbe.describeReceivers(app, pkg))
                     .append('\n')
             }.onFailure { sb.append(pkg).append(" 读取失败: ").append(it.message).append('\n') }
-            // 第128轮：把**版本号**也写出来。
+            // 把**版本号**也写出来。
             // 车上的 QQ 音乐车机版与我们在模拟器上逆向的版本未必一致，
             // 协议对不对得上全靠版本号对齐 —— 不写出来每次都得重新问用户。
             runCatching {
@@ -602,7 +602,7 @@ object Diagnostics {
         runCatching { sb.append(StatusSnapshot.notificationLine(app)).append('\n') }
             .onFailure { sb.append("通知使用权读取失败: ").append(it.message).append('\n') }
 
-        // 全局 Dock 与底部遮挡（第159轮）：
+        // 全局 Dock 与底部遮挡：
         // 「网易云/汽水音乐打开后底部被 Dock 盖住」这件事以前说不清 ——
         // 覆盖包 enabled 不等于 framework-res 真改了导航栏高度（假阳性），
         // 诊断页也没有任何 Dock 占位信息。这一段把两件事都测出来：
@@ -616,7 +616,7 @@ object Diagnostics {
         // 定位状态：真机上「天气一直获取中」的原因有好几种
         // （AppOps 没打开 / 全局位置开关关着 / provider 没数据 / 不是 system app），
         // 之前只能翻几百行日志猜。这里直接给一行结论。
-        // 导航数据源（第 107 轮）：巡航红绿灯收不到时，先分清「高德没发」还是「我们没解」。
+        // 导航数据源：巡航红绿灯收不到时，先分清「高德没发」还是「我们没解」。
         sb.append("\n---- 导航数据源 ----\n")
         runCatching {
             sb.append(com.cardesk.launcher.core.nav.AmapGuideStats.describe(app)).append('\n')
@@ -678,7 +678,7 @@ object Diagnostics {
             sb.append("天气缓存 区县: ").append(wsp.getString("weather_last_district", "") ?: "").append('\n')
         }.onFailure { sb.append("天气状态读取失败: ").append(it.message).append('\n') }
 
-        // 车机定位/天气能力探测（第三十一轮新增）：
+        // 车机定位/天气能力探测：
         // 把这台车 AdaptAPI 的 TBox 方法、系统服务名、ContentProvider authority 全列出来。
         // 真机上「天气拿不到」时，这一行能直接告诉我们**这台车到底有什么接口**，
         // 下一轮就能按真实接口接，而不是继续猜方法名。
@@ -706,7 +706,7 @@ object Diagnostics {
             sb.append("灯珠通道: ")
                 .append(com.cardesk.launcher.core.ambient.AmbientLightController.api().backendName)
                 .append('\n')
-            // 第七十九轮：频谱的**口径**也列出来 ——
+            // 频谱的**口径**也列出来 ——
             // 「频谱有没有起来」只看状态不够，还要看我们按什么口径在算。
             sb.append("频谱口径: 分段=")
                 .append(com.cardesk.launcher.core.audio.SpectrumBands.DEFAULT_BAND_COUNT)
@@ -747,7 +747,7 @@ object Diagnostics {
             if (keys.isEmpty()) sb.append("(空)\n")
             for (k in keys) {
                 val v = sp.all[k]
-                // 第七十九轮：连**类型**一起列出来。
+                // 连**类型**一起列出来。
                 //
                 // `SharedPreferences.getInt()` 在键值被存成别的类型时会**直接抛 ClassCastException** ——
                 // 氛围灯设置页一进来就要读 4 个整型设置键（ambient_mode / ambient_sensitivity /
@@ -774,7 +774,7 @@ object Diagnostics {
             sb.append("合计: ").append(total).append(" bytes（上限 ")
                 .append(FileLogSink.MAX_TOTAL_BYTES).append(" bytes / ")
                 .append(FileLogSink.MAX_FILES).append(" 份）\n")
-            // 第220轮：落盘耗时与行数 ——
+            // 落盘耗时与行数 ——
             // 旧写法每行都要「开文件→lseek→write→关文件」，实车上一次 2~5ms；
             // 现在是常驻句柄 + 一次 write()，这个数字能直接看出差多少。
             sb.append("落盘: 已写 ").append(Logx.writtenLines()).append(" 行，平均 ")
@@ -785,7 +785,7 @@ object Diagnostics {
                 sb.append("⚠ 日志落盘已降级：磁盘剩余空间不足，只写 Logcat 不写文件\n")
             }
             if (truncated) {
-                // 第221轮：**文案必须与实际行为一致**。
+                // **文案必须与实际行为一致**。
                 //
                 // 旧文案写「丢弃了最老的 N 个文件」，但实际丢的可能是**最新**的文件
                 // （旧逻辑装不下就 `continue` 跳过 ⇒ 当前会话整个不在包里），
@@ -804,7 +804,7 @@ object Diagnostics {
     /**
      * 截断文案里的字节数（人看得懂的单位）。
      *
-     * 第221轮**设备实测**踩到的坑：尾部保留量常常**小于 1MB** ——
+     * **设备实测**踩到的坑：尾部保留量常常**小于 1MB** ——
      * 包体上限 2MB 会被前面几个整文件先占掉大半，
      * 留给最老那个文件的尾部只剩几百 KB。
      * 这时如果照抄 `bytes / 1024 / 1024` 就会打印成「已只保留**最后 0 MB**」，

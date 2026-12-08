@@ -10,7 +10,7 @@ import android.view.Gravity
  * 导航页那条 36×110 的玻璃 chevron 按钮：点一下把画中画切成全屏，
  * 全屏时它变成「还原」按钮。
  *
- * ## 第129轮改了什么
+ * ## 了什么
  *
  * 以前它挂在**导航页本体**上（`Gravity.START`）—— 也就是**独占了 navRow
  * 左边那 44px 留白**（`NavPage.NAV_SIDE_MARGIN`），画中画左侧长期空着
@@ -57,7 +57,7 @@ object NavSplitPlacement {
      * 非全屏态（悬浮叠在画中画上）的宿主。
      *
      * 必须是 [HOST_PIP_CARD] —— 挂到导航页本体就等于回到「独占一条留白」
-     * 的旧行为（第129轮要修的就是这个）。
+     * 的旧行为（要修的就是这个）。
      */
     const val HOST_OVERLAID = HOST_PIP_CARD
 

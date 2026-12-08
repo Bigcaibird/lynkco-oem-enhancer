@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core.dock
 
 /**
- * 全局 Dock 窗口几何（第三百二十五轮，纯函数）。
+ * 全局 Dock 窗口几何（纯函数）。
  *
  * ## 为什么单独抽出来
  *
@@ -12,7 +12,7 @@ package com.cardesk.launcher.core.dock
  * | **正常态** | 整条 `[0, h-条高][屏宽, h]`（1920×1080 上 = `[0,968][1920,1080]`） |
  * | **收起态** | 屏幕最底部 [COLLAPSED_STRIP_PX] 高的一条窄透明条（只接上滑） |
  *
- * 第三百二十五轮之前，`GlobalDockService.applyDockVisible()` 用 **`collapsed` 布尔**
+ * 之前，`GlobalDockService.applyDockVisible` 用 **`collapsed` 布尔**
  * 判断「要不要还原几何」。可这个布尔会被隐藏路径提前清掉：
  *
  * ```
@@ -36,7 +36,7 @@ object DockGeometry {
     /**
      * 收起态只占屏幕最底部这么高的一条（px）：其余高度还回给 App。
      *
-     * 第205轮第一版把整条 112px 都留成透明窗口，结果 App 底部那 112px
+     * 第一版把整条 112px 都留成透明窗口，结果 App 底部那 112px
      * 看得见、摸不着（触摸全被我们吃掉）—— 用户实测反馈。现在只留这一条。
      */
     const val COLLAPSED_STRIP_PX = 24

@@ -3,7 +3,7 @@ package com.cardesk.launcher.core.media
 /**
  * 网易云音乐车机版（`com.netease.cloudmusic.iot`）的**定向按键控制**规则（纯逻辑，可 JVM 单测）。
  *
- * ## 为什么不能用常规 `transportControls`（第八十七轮）
+ * ## 为什么不能用常规 `transportControls`
  *
  * 参考 UNI `NeteaseMediaAdapter.command` 的实测结论（针对网易云 6.2.81 / 6002081）：
  *
@@ -154,7 +154,7 @@ object MediaButtonTransport {
     fun canTransport(flags: Long): Boolean = (flags and FLAG_HANDLES_TRANSPORT_CONTROLS) != 0L
 
     /**
-     * 给 [TransportIntent.decide] 用的「有效 action 位」（第八十七轮·通用补位）。
+     * 给 [TransportIntent.decide] 用的「有效 action 位」（·通用补位）。
      *
      * ## 为什么要补位
      *
@@ -197,7 +197,7 @@ object MediaButtonTransport {
         isNetease(pkg) && hasMediaButtonsFlag
 
     /**
-     * 这个动作要不要走 `transportControls` 而不是**定向按键**（第127轮）。
+     * 这个动作要不要走 `transportControls` 而不是**定向按键**。
      *
      * ## 为什么网易云的「播放」要例外
      *

@@ -20,7 +20,7 @@ val platformKeyFile = (project.findProperty("cardeskPlatformKeyDir") as String?)
     ?.let { rootProject.file(it).resolve("cardesk-platform.jks") }
     ?: rootProject.file("platform-key/cardesk-platform.jks")
 
-// 第五十七轮：版本号的**唯一来源**是仓库根目录的 `version.properties`
+// 版本号的**唯一来源**是仓库根目录的 `version.properties`
 // （由 `tools/release.sh` 每次出包自动 +1，也可以手动 `gradle bumpVersion`）。
 // `-PcardeskVersionCode/-PcardeskVersionName` 仍可临时覆盖（调试用，不要提交）。
 val versionProps = Properties().apply {
@@ -71,7 +71,7 @@ android {
         targetSdk = 29
         versionCode = versionCodeOverride
         versionName = versionNameOverride.ifEmpty { "0.1.0" }
-        // 第一百三十三轮：仪表歌词投射的**真机式**验证需要 instrumented 测试
+        // 仪表歌词投射的**真机式**验证需要 instrumented 测试
         // （要真的建一块副屏、真的往上面加窗口）。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "OEM_TARGET", "\"$oemTarget\"")
@@ -136,7 +136,7 @@ android {
                 signingConfigs.getByName("debug")
             }
             applicationIdSuffix = ""
-            // 第三百零九轮：在线更新分「正式版 / 开发版」两条通道，开发版的
+            // 在线更新分「正式版 / 开发版」两条通道，开发版的
             // versionName 用 `-preview` 收尾（诊断包、更新弹窗、设置页一眼能分开）。
             // 发布脚本 `tools/release.sh` 出开发版时传 `-PcardeskSystemSuffix=-preview`；
             // 手动 `assembleSystem` 不传，保持仓库既有约定 `-system`。
@@ -165,7 +165,7 @@ android {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
 
-        // 测试 worker 的堆（第159轮）。
+        // 测试 worker 的堆。
         //
         // AGP 默认只给 test worker 512MB，而 Robolectric 在**首次**初始化沙箱时
         // 要把 android-all jar 解进内存 —— 512MB 直接 `OutOfMemoryError: Java heap space`，
@@ -184,7 +184,7 @@ android {
 //   assembleDebug                  → com.cardesk.launcher, versionCode 1, debug 签名
 //
 // 「自有包名 + 亿咖通前缀」的 system 版（与原车桌面**并存**、不覆盖它）：
-//   第四十二轮（4123）起包名从 com.ecarx.qq.cardesk 改成 **com.ecarx.cardesk**（去掉中间的 qq）。
+// （4123）起包名从 com.ecarx.qq.cardesk 改成 **com.ecarx.cardesk**（去掉中间的 qq）。
 //   assembleSystem -PcardeskPackage=com.ecarx.cardesk \
 //                  -PcardeskVersionCode=4123 -PcardeskVersionName=1.0.1027-lynkco-tool-cardesk
 //   → com.ecarx.cardesk，versionName 自动追加 "-system"，同样是平台签名 + uid 1000。

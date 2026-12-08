@@ -103,7 +103,7 @@ class PipDividerView(context: Context) : View(context) {
     /** 是否已经 post 过帧回调（避免每帧重复 post）。 */
     private var framePosted = false
 
-    /** 上一次记「拖动比例」的时刻（节流用，第228轮）。 */
+    /** 上一次记「拖动比例」的时刻（节流用，）。 */
     private var lastDragLogAt = 0L
 
     // ------------------------------------------------------------------ 外观（自绘）
@@ -162,7 +162,7 @@ class PipDividerView(context: Context) : View(context) {
      * 宽度自撑到 [HANDLE_W]（18），高度沿用宿主给的值（`LayoutParams(12, 144)`）。
      *
      * 宿主按 `pipDivider.width` 把把手横向居中在 gutter 里（`(edge - width/2)`），
-     * 所以这里改宽度不会破坏定位，只是让把手从 12 变成设计稿的 18。
+     * 所以这里改宽度不会破坏定位，只是让把手从 12 变成的 18。
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val h = when (MeasureSpec.getMode(heightMeasureSpec)) {
@@ -200,7 +200,7 @@ class PipDividerView(context: Context) : View(context) {
         val capsuleH = minOf(CAPSULE_H, h)
         val capsuleLeft = cx - capsuleW / 2f
         val capsuleTop = 0f
-        // 胶囊圆角：Shape.PILL 会被裁到半宽，视觉上就是完全圆头（与设计稿一致）。
+        // 胶囊圆角：Shape.PILL 会被裁到半宽，视觉上就是完全圆头。
         val radius = minOf(Shape.PILL, capsuleW / 2f)
 
         // ---- 玻璃胶囊：TEXT 低透明度填充 + GLASS_STROKE 1px 描边 ----
@@ -304,7 +304,7 @@ class PipDividerView(context: Context) : View(context) {
                     swapped = gestureSwapped,
                     dual = gestureDual,
                 )
-                // 第228轮：**按像素量化**（吸附到 12px 的格）。
+                // **按像素量化**（吸附到 12px 的格）。
                 //
                 // ## 为什么
                 //
@@ -320,7 +320,7 @@ class PipDividerView(context: Context) : View(context) {
                     pendingRatio = stepped
                     // 排障场景：「分隔条拖不动」——拖动中每帧的比例用 DEBUG，不落盘。
                     //
-                    // 第228轮：**节流**。拖动时每帧一条 logcat，在车机上
+                    // **节流**。拖动时每帧一条 logcat，在车机上
                     // 就是拖动卡顿的一部分（真车实测：拖动只有 ~10fps）。
                     // 起始 / 结束的关键信息另有落盘日志，这里只留稀疏采样。
                     val now = android.os.SystemClock.uptimeMillis()
@@ -392,7 +392,7 @@ class PipDividerView(context: Context) : View(context) {
     }
 
     /**
-     * 把比例量化到「卡片宽度变化 N 像素」一格（第228轮）。
+     * 把比例量化到「卡片宽度变化 N 像素」一格。
      *
      * 卡片宽度 = `ratio × 可拖动总宽度`，所以比例的一格 = `N / 总宽度`。
      */
@@ -426,7 +426,7 @@ class PipDividerView(context: Context) : View(context) {
     }
 
     /**
-     * 本层及其祖先的累计缩放（桌面整层按 1920×1080 设计稿等比缩放）。
+     * 本层及其祖先的累计缩放。
      * `DesignCanvas.cumulativeScale(pipChromeParent)`。
      */
     private fun cumulativeScale(): Float {
@@ -449,13 +449,13 @@ class PipDividerView(context: Context) : View(context) {
         /** 玻璃胶囊宽度（= 把手宽度）。 */
         private const val CAPSULE_W = 18f
 
-        /** 玻璃胶囊高度（约 120，设计稿量测 92～120）。 */
+        /** 玻璃胶囊高度。 */
         private const val CAPSULE_H = 120f
 
         /** 胶囊描边宽度。 */
         private const val STROKE_PX = 1f
 
-        /** 胶囊填充透明度（`pal.withAlpha(Skin.TEXT, 0x24)`，与设计稿的浅灰胶囊同档）。 */
+        /** 胶囊填充透明度（`pal.withAlpha(Skin.TEXT, 0x24)`，与的浅灰胶囊同档）。 */
         private const val CAPSULE_ALPHA = 0x24
 
         /** 双画中画极细分隔条宽度（静止 / 按下拖动）。 */
@@ -489,7 +489,7 @@ class PipDividerView(context: Context) : View(context) {
         const val MOVE_SLOP_PX = 24f
 
         /**
-         * 「拖动比例」这条逐帧日志的最小间隔（毫秒，第228轮）。
+         * 「拖动比例」这条逐帧日志的最小间隔（毫秒，）。
          *
          * 拖动时每帧写一条 logcat，在车机上就是拖动卡顿的一部分
          * （真车实测：镜像路线下拖动只有 ~10fps）。
@@ -497,7 +497,7 @@ class PipDividerView(context: Context) : View(context) {
         const val DRAG_LOG_THROTTLE_MS = 400L
 
         /**
-         * 拖动时比例的**吸附格**（卡片宽度的像素数，第228轮）。
+         * 拖动时比例的**吸附格**（卡片宽度的像素数，）。
          *
          * 12px：肉眼看不出跳动，但能把一次拖动触发的「承载应用重排版」次数
          * 降一个数量级（真车实测：镜像路线下拖动只有 ~10fps）。

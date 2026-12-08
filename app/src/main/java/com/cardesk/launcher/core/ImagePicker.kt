@@ -4,7 +4,7 @@ import android.content.Intent
 import android.net.Uri
 
 /**
- * 第230轮：**静态壁纸的图片选择**（纯逻辑，可 JVM 单测）。
+ * **静态壁纸的图片选择**（纯逻辑，可 JVM 单测）。
  *
  * ## 背景（用户反馈 + 实车同源问题）
  *
@@ -13,7 +13,7 @@ import android.net.Uri
  * 报错来自 `MainActivity.startWallpaperImport()` —— 它只发**一次**
  * `ACTION_OPEN_DOCUMENT` + 图片通配类型，抛异常就弹「没有可用的图片选择器」。
  * 车机（领克 AAOS 820A）没有相册 / DocumentsUI 接管这个 action
- * ⇒ 用户完全没法导入图片壁纸。这与视频壁纸第218轮遇到的是同一堵墙。
+ * ⇒ 用户完全没法导入图片壁纸。这与视频壁纸遇到的是同一堵墙。
  *
  * ## 修法（三层，与视频壁纸那套对齐）
  *

@@ -12,8 +12,8 @@ data class VehicleInfo(
     /**
      * 总里程（公里）；读不到时为 -1。
      *
-     * 第三十六轮起读 `PERF_ODOMETER` / `ODOMETER` 属性；
-     * **第七十五轮起第一顺位是 AdaptAPI `ISensor` 的 `ODOMETER`（1050368，单位确定是 km）**，
+     * 读 `PERF_ODOMETER` / `ODOMETER` 属性；
+     * **第一顺位是 AdaptAPI `ISensor` 的 `ODOMETER`（1050368，单位确定是 km）**，
      * 属性通道退成兜底 —— 那条路在这台车机上从来没读到过值。
      */
     val odometerKm: Int = -1,
@@ -24,12 +24,12 @@ data class VehicleInfo(
 
     /** 驾驶模式原始值（`DriveMode.SELECTION_*`）；读不到时为 null。快捷面板靠它高亮当前项。 */
     val driveModeRaw: Int? = null,
-    /** 四轮胎压（**kPa**，顺序 FL/FR/RL/RR）。第三十七轮起单位确认为 kPa。 */
+    /** 四轮胎压（**kPa**，顺序 FL/FR/RL/RR）。单位确认为 kPa。 */
     val tires: FloatArray = floatArrayOf(240f, 240f, 238f, 235f),
     /** 油量百分比（0..100）；读不到时为 null。。 */
     val fuelPercent: Int? = null,
     /**
-     * 剩余油量（**升**）（第136轮新增）；`null` = 读不到。
+     * 剩余油量（**升**）；`null` = 读不到。
      *
      * 口径 = 油量百分比 × 油箱容量（升），见 [CarSignalMath.fuelLiters]。
      * 桌面续航卡上「燃料剩余 · 34.1 L · 62%」里的那个升数就是它。
@@ -39,7 +39,7 @@ data class VehicleInfo(
     /**
      * 四门是否关闭（主驾/副驾/左后/右后）；真车读不到的那一扇是 null。
      *
-     * 第四十五轮起改成**逐门独立**（`List<Boolean?>`，长度 4）：
+     * 改成**逐门独立**（`List<Boolean?>`，长度 4）：
      * 之前是「四门全读到才算数」的 `BooleanArray`，
      * 少一个门位区域就整组作废，连另外三扇门的正确状态一起丢掉。
      */
@@ -56,7 +56,7 @@ data class VehicleInfo(
     /**
      * 四扇车窗是否**打开**（左前/右前/左后/右后）；真车读不到时为 null。
      *
-     * 第三十六轮新增：之前桌面上的「车窗关/开」是**纯本地乐观值**，
+     * 之前桌面上的「车窗关/开」是**纯本地乐观值**，
      * 车外用钥匙开窗、车机拒绝关窗都不会反映到桌面。
      * 现在改读 `WINDOW_POS` 属性（`0x13400BC0`）。
      */
@@ -88,11 +88,11 @@ data class VehicleInfo(
     /**
      * 本次行程油耗（**L，总升数**）；读不到时为 null。
      *
-     * 第三十七轮新增：之前它和平均油耗混在一条兜底里
+     * 之前它和平均油耗混在一条兜底里
      * （`avgFuelConsumption ?: tripFuelConsumption`），
      * 导致「显示的平均油耗」和「自检的平均油耗」是两个口径。
      *
-     * **第七十五轮补上单位差**：厂商口径 `getTripFuelConsumption() = avgFuel × odo / 100`
+     * **单位差**：厂商口径 `getTripFuelConsumption = avgFuel × odo / 100`
      * → 单位是**升**；而平均油耗是 **L/100km**。两者差 100 倍，
      * 所以这个字段**不能**直接当平均油耗的兜底 ——
      * 现在平均油耗的兜底改用 [TripStats.avgFuelConsumptionFromTrip]
@@ -106,7 +106,7 @@ data class VehicleInfo(
 
     // ------------------------------------------------------------ 行程1（总行程）
     //
-    // 文档 `15-energy-trip-tpms.md` 里 ITripData 没有行程1 的 API（只有常量和
+    // 文档 里 ITripData 没有行程1 的 API（只有常量和
     // 不可用的 getTripInfo），所以行程1 直接读 VHAL `TS_*` 属性（TS_TripDistance /
     // TS_TripTime / TS_TripAverageConsumption），见 [TripSignals]。
 
@@ -201,7 +201,7 @@ fun currentVehicleInfo(): VehicleInfo {
         else -> {
             val ctx = VehicleController.appContext()
             // 车身属性通道（车门/车窗/总里程）：`android.car` 的 CarPropertyManager。
-            // 第三十六轮新增——之前车窗完全没有回读来源，桌面显示的是本地乐观值。
+            // 之前车窗完全没有回读来源，桌面显示的是本地乐观值。
             if (ctx != null) CarBodySignals.attach(ctx)
             val signalsReady = ctx != null && EcarxSignals.connect(ctx)
             // 续航：优先走 AdaptAPI 的 ISensor 通道
@@ -225,7 +225,7 @@ fun currentVehicleInfo(): VehicleInfo {
             // 见 `BodyState.resolve`。
             val body = BodyState.resolve(gw, signalsReady, ctx)
             // 车窗：IDoorAndWindow → BCM_FUNC_WINDOW → WINDOW_POS 属性
-            // （第六十六轮新增前只有最后一档，而那一档在这台车上不可用）
+            // （前只有最后一档，而那一档在这台车上不可用）
             val windows = WindowState.resolve(gw, ctx)
             // 行程与油耗：AdaptAPI 的 ITripData
             val trip = TripDataReader.stats()
@@ -237,7 +237,7 @@ fun currentVehicleInfo(): VehicleInfo {
             } else {
                 null
             }
-            // 第七十五轮：总里程改为**两条路都读，传感器优先**。
+            // 总里程改为**两条路都读，传感器优先**。
             //
             // 原来只有属性通道（`CarBodySignals.readOdometerKm` → `PERF_ODOMETER` / `ODOMETER`），
             // 而那条路在这台车机上从来没读到过值 —— 桌面行程卡的「总里程」一直是 `--`。
@@ -272,7 +272,7 @@ fun currentVehicleInfo(): VehicleInfo {
                 // 平均油耗优先用**真正的平均值**（onAvgEnergyInfoUpdate 回调）。
                 // 拿不到才退回**单位一致**的行程油耗反解值
                 // （`tripFuel × 100 / tripKm`，仍是 L/100km）——
-                // 第七十五轮修正：之前直接退 `tripFuelConsumption`（单位是 L），
+                // 修正：之前直接退 `tripFuelConsumption`（单位是 L），
                 // 会把「本行程烧了 12.3 升」显示成「12.3 L/100km」，差 100 倍。
                 avgFuelConsumption = trip.avgFuelConsumption ?: trip.avgFuelConsumptionFromTrip,
                 batteryVoltage = BatteryVoltageProbe.readVoltage(ctx, signalsReady),
@@ -390,7 +390,7 @@ private fun logSignalChanges(info: VehicleInfo, driveModeRaw: Int?) {
         trace.tires = info.tires.copyOf()
     }
 
-    // 第三十六轮新增：总里程 / 车窗 / 平均油耗
+    // 总里程 / 车窗 / 平均油耗
     if (trace.odometerKm != info.odometerKm) {
         Logx.i(LogTags.SIGNAL, "总里程变化", "from" to trace.odometerKm, "to" to info.odometerKm)
         trace.odometerKm = info.odometerKm
@@ -417,7 +417,7 @@ private fun logSignalChanges(info: VehicleInfo, driveModeRaw: Int?) {
         trace.avgFuel = info.avgFuelConsumption
     }
 
-    // 第三十七轮：把「本行程油耗」单独记一条，
+    // 把「本行程油耗」单独记一条，
     // 这样下一轮诊断能直接对账「平均值」和「行程值」是不是同一个口径。
     if (trace.tripFuel != info.tripFuelConsumption) {
         Logx.i(

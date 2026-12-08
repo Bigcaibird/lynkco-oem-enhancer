@@ -7,7 +7,7 @@ import com.cardesk.launcher.core.JsonLite
  *
  * ## 证据来源
  *
- * **第八十五轮：从模拟器里直接取包反编译**（不再靠转述结论）。
+ * **从模拟器里直接取包反编译**（不再靠转述结论）。
  *
  * 模拟器 `emulator-5554` 里装的就是车机同款高德（`com.autonavi.amapautp.yh`），
  * 于是把它从设备上 pull 下来用 `jadx` 解 `classes.dex`：
@@ -29,8 +29,8 @@ import com.cardesk.launcher.core.JsonLite
  * | `greenLightLastSecond` 高德 8.1.0 起恒带 | `ib.t()` = `i.a \|\| majorVersion >= 810`；车机装的是 9.5.0 |
  * | 官方广播形态 `KEY_TYPE=60073` + 灯态 + 方向 + 两个读秒 | `wh0.c()`（广播构造） |
  *
- * 另有早前固化在 `uni-launcher/analysis/amap-traffic-evidence.json`
- * 与 `uni-launcher/docs/AMAP_TRAFFIC_LIGHT_CARD.md` 的两份包分析结论，两边一致。
+ * 另有早前固化在
+ * 与 的两份包分析结论，两边一致。
  *
  * ## 两套协议
  *
@@ -176,7 +176,7 @@ object AmapTrafficLight {
      *   - 去重 key 是 `greenLast-status-dir`（只有灯态变了才重新起一轮）；
      *   - 两个灯态分支用的是**同一个**变灯时刻 `j2`（由
      *     `redLightCountDownSeconds` 算出），也就是说读秒**根本不分红绿**。
-     * - `uni-launcher/app/android/app/src/main/java/xyz/i4o/uni/launcher/integration/AmapTrafficLightProtocol.java`
+     * -
      *   的 `standard()` 恒取 `redLightCountDownSeconds` 作 `countdownSeconds`，
      *   这个字段只存成 `rawGreenLightLastSecond` 诊断字段，
      *   注释写明 *never turn it into a green countdown*。

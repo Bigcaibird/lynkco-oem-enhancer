@@ -7,7 +7,7 @@ import com.cardesk.launcher.core.log.Logx
 /**
  * 车窗开闭的**统一口径**（与 [BodyState] 同构）。
  *
- * ## 为什么车窗要单独一个口径（第六十六轮）
+ * ## 为什么车窗要单独一个口径
  *
  * 车门有五档来源，车窗**原本只有一档**：
  * `CarPropertyManager` 的 `WINDOW_POS` 属性。

@@ -13,7 +13,7 @@ import com.cardesk.launcher.core.Palettes
 
 /**
  * 底部 Dock：空调 / 360 / 车辆 / 应用 / 设置 五个入口。
- * 高度按设计稿 132px。
+ * 高度按。
  */
 class DockView(context: Context) : View(context) {
 

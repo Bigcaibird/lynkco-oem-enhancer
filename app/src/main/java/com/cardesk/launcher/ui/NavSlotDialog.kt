@@ -34,7 +34,7 @@ import com.cardesk.launcher.ui.widget.OverlayBackdrop
  *
  * 应用槽额外支持「主画 / 副画 / 全屏」。
  *
- * 第四十九轮按设计板 `s12-slots` 重绘：面板 880×**760** 摆在 (520,150)，
+ * 重绘：面板 880×**760** 摆在 (520,150)，
  * 标题 36px bold (40,32)，右上角「添加」accent 纯文字（right=36 top=36），
  * 「完成」放在它左侧（right=110 top=30），1px 分割线 (40,96) 宽 800，
  * 槽位行 740×72 圆角 18（surfaceSoft + 1px 描边），
@@ -81,7 +81,7 @@ class NavSlotDialog(
         // 排障场景：槽位面板打开时带了几个槽位
         Logx.event(LogTags.SETTING, "打开槽位管理面板", "count" to slots.size)
         scrim = OverlayBackdrop(context).apply {
-            // 第五十轮：背景板 = `.bgwash` + `.scrim`（不透明），与设计板 s12 一致。
+            // 背景板 = `.bgwash` + `.scrim`（不透明），与一致。
             palette = this@NavSlotDialog.pal
             withScrim = true
             isClickable = true
@@ -89,10 +89,10 @@ class NavSlotDialog(
         }
         addView(scrim, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // 设计板 s12：880×760 摆在 (520,150)
+        // 880×760 摆在 (520,150)
         sheet = FrameLayout(context).apply {
-            // 第四十九轮「浮屿」：纯扁平面 + 1px 描边。
-            // 第五十一轮修正：设计板 `.card` 用的是 `--surface`，之前误用 `--surfaceStrong`。
+            // 「浮屿」：纯扁平面 + 1px 描边。
+            // 修正：用的是 `--surface`，之前误用 `--surfaceStrong`。
             background = Skin.flat(Shape.CARD, fill = pal.surface)
         }
         addView(
@@ -103,7 +103,7 @@ class NavSlotDialog(
             },
         )
 
-        // 标题（设计板 s12：(40,32) 36px bold）
+        // 标题 36px bold）
         sheet.addView(
             Ui.text(context, "导航栏槽位管理", 36f, pal.text, bold = true),
             LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
@@ -156,7 +156,7 @@ class NavSlotDialog(
             },
         )
 
-        // 槽位列表：设计板把第一行放在 30（会盖住标题与分割线），这里下移到分割线下方
+        // 槽位列表：把第一行放在 30（会盖住标题与分割线），这里下移到分割线下方
         scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(list, LayoutParams(-1, -2))
@@ -269,7 +269,7 @@ class NavSlotDialog(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // 设计板 s12：行是描边卡片（740×72 圆角 18）
+            // 行是描边卡片（740×72 圆角 18）
             background = Ui.round(pal.surfaceSoft, 18f, 1f, Skin.NAV_STROKE)
             setPadding(20, 0, 20, 0)
         }
@@ -302,7 +302,7 @@ class NavSlotDialog(
         }
         row.addView(miniButton("↑") { move(index, -1) }, LinearLayout.LayoutParams(52, 44).also { it.rightMargin = 6 })
         row.addView(miniButton("↓") { move(index, 1) }, LinearLayout.LayoutParams(52, 44).also { it.rightMargin = 10 })
-        // 垃圾桶图标 22px textFaint（设计板 s12 的行尾）
+        // 垃圾桶图标 22px textFaint
         val trash = IconView(context, IconView.Glyph.TRASH, 22f).apply {
             iconColor = pal.textFaint
             isClickable = true
@@ -370,7 +370,7 @@ class NavSlotDialog(
         }
         return Ui.text(context, glyph, 24f, pal.textDim, bold = true).apply {
             gravity = Gravity.CENTER
-            // 设计板 `.tile`：surfaceSoft 底 + 1px 描边 + 圆角 16
+            // surfaceSoft 底 + 1px 描边 + 圆角 16
             background = Ui.round(pal.surfaceSoft, Shape.TILE, 1f, Skin.NAV_STROKE)
         }
     }
@@ -618,7 +618,7 @@ class NavSlotDialog(
     }
 
     companion object {
-        /** 设计板 s12：面板 880×760 摆在 (520,150)。 */
+        /** 面板 880×760 摆在 (520,150)。 */
         private const val PANEL_W = 880
         private const val PANEL_H = 760
         private const val PANEL_LEFT = 520

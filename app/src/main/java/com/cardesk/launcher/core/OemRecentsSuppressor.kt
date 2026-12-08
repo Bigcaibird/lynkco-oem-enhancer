@@ -6,7 +6,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 原车最近任务压制（第三百一十九轮）。
+ * 原车最近任务压制。
  *
  * ## 为什么要压
  *

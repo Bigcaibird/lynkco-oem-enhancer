@@ -18,15 +18,15 @@ package com.cardesk.launcher.core
  * `clipToOutline` 圆角、切页隐藏全都成立，而且代价只有画中画那块（约 1287×867），
  * 远小于全屏视频。
  *
- * ## 第228轮：真车逐条复核（领克 820A，Android 9 / API 28）
+ * ## 真车逐条复核（领克 820A，Android 9 / API 28）
  *
  * 路线本身**不用改**（半透明窗口下 `ActivityView` 的圆角确实会失效，
  * 真车实测：壁纸开 ⇒ 地图卡左上角是直角；壁纸关 ⇒ 圆角成立）。
  *
- * 但第226轮那版镜像路线**只做了一半**，于是用户在车机上看到三个现象 ——
+ * 但那版镜像路线**只做了一半**，于是用户在车机上看到三个现象 ——
  * **三个都不是路线选错，是这条路线缺东西**：
  *
- * | 现象 | 根因 | 第228轮修在哪 |
+ * | 现象 | 根因 | 修在哪 |
  * | --- | --- | --- |
  * | 画中画触控不了 | 镜像路线没有任何触摸转发（`ActivityView` 自带 input forwarding） | `PipMirrorHost.forwardTouch`（`createInputForwarder`） |
  * | 切全屏右侧缺 108px | 建虚拟屏后没调 `wm.dontOverrideDisplayInfo(displayId)`，WM 覆盖了显示信息 ⇒ 承载应用拿到的配置和实际尺寸对不上 | `PipMirrorHost.dontOverrideDisplayInfo` |
@@ -41,7 +41,7 @@ object PipRenderPlan {
         /** 旧路线：`ActivityView` + 它自己的图层（窗口不透明时用）。 */
         LAYER,
 
-        /** 第226轮：自建虚拟屏 + `TextureView` 镜像（窗口透明时用）。 */
+        /** 自建虚拟屏 + `TextureView` 镜像（窗口透明时用）。 */
         MIRROR,
     }
 
@@ -64,7 +64,7 @@ object PipRenderPlan {
         if (translucentWindow) Mode.LAYER else Mode.MIRROR
 
     /**
-     * 承载面**要不要重建**（第228轮）。
+     * 承载面**要不要重建**。
      *
      * ## 为什么需要这个判断
      *

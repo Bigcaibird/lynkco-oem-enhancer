@@ -15,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * **视频壁纸**（第207轮）。
+ * **视频壁纸**。
  *
  * ## 与「自定义壁纸」的关系
  *
@@ -48,7 +48,7 @@ object VideoWallpaper {
     private const val FILE_DAY = "wallpaper.mp4"
 
     /**
-     * 夜间版（第三百一十八轮）。
+     * 夜间版。
      *
      * 「日夜各一段视频」是**可选**的：没导入夜间版时，夜间继续用日间版，
      * 不会黑屏（见 [VideoSpec.chooseFile]）。
@@ -109,7 +109,7 @@ object VideoWallpaper {
     /** 日间版文件。 */
     fun dayFile(context: Context): File = File(dir(context), FILE_DAY)
 
-    /** 夜间版文件（第三百一十八轮）。 */
+    /** 夜间版文件。 */
     fun nightFile(context: Context): File = File(dir(context), FILE_NIGHT)
 
     /** 封面缩略图目录（保存在私有 filesDir，小图不经过 mediaserver，避免污染共享目录）。 */
@@ -326,14 +326,14 @@ object VideoWallpaper {
             }
             copyToWallpaper(context, input, night)
         } catch (e: Exception) {
-            // 第三百一十八轮：失败时**不动**已导入的旧壁纸（原子改名保证了它还在）。
+            // 失败时**不动**已导入的旧壁纸（原子改名保证了它还在）。
             Logx.w(LogTags.SETTING, "视频壁纸导入失败", e)
             false
         }
     }
 
     /**
-     * 从**文件**导入视频（第219轮：应用内视频列表给的是路径）。
+     * 从**文件**导入视频（应用内视频列表给的是路径）。
      *
      * 车机上系统选择器不可靠（见 [VideoLibrary] 的说明），
      * 我们自己列出存储里的视频文件，用户点哪个就导哪个。
@@ -355,7 +355,7 @@ object VideoWallpaper {
             val input = FileInputStream(file)
             copyToWallpaper(context, input, night)
         } catch (e: Exception) {
-            // 第三百一十八轮：失败时**不动**已导入的旧壁纸（原子改名保证了它还在）。
+            // 失败时**不动**已导入的旧壁纸（原子改名保证了它还在）。
             Logx.w(LogTags.SETTING, "视频壁纸导入失败", e)
             false
         }
@@ -433,7 +433,7 @@ object VideoWallpaper {
         deleteFile(File(File(context.filesDir, DIR), FILE_DAY))
     }
 
-    /** 只删**夜间版**（第三百一十八轮，同时清夜间封面缓存）。 */
+    /** 只删**夜间版**（同时清夜间封面缓存）。 */
     fun deleteNight(context: Context) {
         invalidateThumbnail(night = true)
         deleteFile(thumbFile(context, night = true))
@@ -470,14 +470,14 @@ object VideoWallpaper {
     /** 认得的视频扩展名。 */
     val VIDEO_EXTENSIONS: Set<String> = setOf("mp4", "mkv", "webm", "3gp", "mov", "m4v", "avi", "ts")
 
-    // ------------------------------------------------------------------ 合成后端（第214轮）
+    // 合成后端
 
     /**
-     * 合成后端：**`SurfaceView`**（默认，第214轮起）。
+     * 合成后端：**`SurfaceView`**（默认，）。
      *
      * ## 为什么从 `TextureView` 换成 `SurfaceView`
      *
-     * 第213轮在模拟器上实测出：**`TextureView` 路径解码是好的，画面就是不上屏**。
+     * 在模拟器上实测出：**`TextureView` 路径解码是好的，画面就是不上屏**。
      *
      * | 证据 | 结论 |
      * |---|---|
@@ -507,7 +507,7 @@ object VideoWallpaper {
     const val BACKEND_SURFACE_VIEW: Int = 0
 
     /**
-     * 合成后端：**`TextureView`**（第208轮的老路径，保留备选）。
+     * 合成后端：**`TextureView`**（的老路径，保留备选）。
      *
      * 留着它有两个理由：
      * 1. 实车（领克 AAOS）上 `TextureView` 未必不通 —— 这台模拟器的结论不能直接套到实车；
@@ -533,7 +533,7 @@ object VideoWallpaper {
         normalizeBackend(backend) == BACKEND_SURFACE_VIEW
 
     /**
-     * 桌面窗口**当前**要不要半透明（第227轮）。
+     * 桌面窗口**当前**要不要半透明。
      *
      * = 视频壁纸开着 **且** 走 `SurfaceView` 后端。
      *
@@ -555,7 +555,7 @@ object VideoWallpaper {
         videoOn && videoEnabled && needsTranslucentWindow(backend)
 
     /**
-     * 第227轮：桌面窗口的**目标 format**。
+     * 桌面窗口的**目标 format**。
      *
      * 只有一个地方能决定它（`MainActivity.applyWindowFormatBeforeCreate`，
      * 在**建窗之前**调用）—— 窗口建好之后再改 format 会重建窗口 surface，

@@ -6,7 +6,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 /**
- * **车机定位/天气能力的反射探测**（第三十一轮新增）。
+ * **车机定位/天气能力的反射探测**。
  *
  * ## 为什么需要它
  *

@@ -1,11 +1,11 @@
 package com.cardesk.launcher.core
 
 /**
- * 桌面「完全就绪」闸门（第116轮）。
+ * 桌面「完全就绪」闸门。
  *
  * ## 这道闸门是为了防什么
  *
- * 第112轮把**画中画承载**（= 真的启动高德这个 Activity）推迟到了
+ * 把**画中画承载**（= 真的启动高德这个 Activity）推迟到了
  * 「桌面完全就绪」之后，链路是：
  *
  * ```
@@ -15,7 +15,7 @@ package com.cardesk.launcher.core
  *       → refreshPip() → PipSurface.show(pkg)
  * ```
  *
- * 这条链在第112轮之后**静默断过一次**：
+ * 这条链在之后**静默断过一次**：
  * `MainActivity.fadeOutSplash()` 淡出启动页时写的是
  *
  * ```kotlin
@@ -52,7 +52,7 @@ class DesktopReadyGate(
      * 桌面首帧画出来的时刻（uptimeMillis）。
      *
      * 没画出来是 `-1` —— 这时**任何时候都不该开始承载**
-     * （桌面还没上屏就去启动高德，正是第112轮要避免的事）。
+     * （桌面还没上屏就去启动高德，正是要避免的事）。
      */
     private var launcherReadyAtMs: Long = -1L
 
@@ -122,7 +122,7 @@ class DesktopReadyGate(
          * 取 3000 的理由：桌面首帧之后，桌面自己的重活
          * （`startServices()`：天气 / 车控 / 导航引导）大约还要 2~3 秒，
          * 3000ms 刚好落在「桌面彻底安静下来」之后 ——
-         * 既不会跟桌面首帧抢 CPU（第112轮的目的），
+         * 既不会跟桌面首帧抢 CPU（的目的），
          * 又不会让用户盯着占位图等太久。
          */
         const val DEFAULT_WATCHDOG_MS = 3000L

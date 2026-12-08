@@ -4,7 +4,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * 文件摘要（第八十三轮新增，第八十四轮挪到 `core.net`）。
+ * 文件摘要（挪到 `core.net`）。
  *
  * ## 为什么要自己算摘要
  *
@@ -15,8 +15,8 @@ import java.security.MessageDigest
  *
  * ## 为什么挪包
  *
- * 第八十三轮它只服务于「在线更新」，放在 `core.update` 里没问题；
- * 第八十四轮「云端应用库」也要算摘要，就成了**两个上层功能都要用**的底层工具。
+ * 它只服务于「在线更新」，放在 `core.update` 里没问题；
+ * 「云端应用库」也要算摘要，就成了**两个上层功能都要用**的底层工具。
  * 放在 `core.net` 里，`core.update` 和 `core.apkstore` 都依赖它，
  * 方向是「上层依赖下层」—— 反过来（`core.net` 去依赖 `core.update`）就成了环。
  */

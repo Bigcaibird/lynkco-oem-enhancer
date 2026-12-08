@@ -1,11 +1,11 @@
 package com.cardesk.launcher.core.media
 
 /**
- * 汽水音乐车机版（`com.luna.music.car`）的**协议事实**（第127轮）。
+ * 汽水音乐车机版（`com.luna.music.car`）的**协议事实**。
  *
  * ## 事实来自哪里
  *
- * 第127轮在模拟器（Android 10 / arm64）上装了真的汽水音乐车机版
+ * 在模拟器（Android 10 / arm64）上装了真的汽水音乐车机版
  * **1.1.27（versionCode 101027）**，`jadx` 反编译 `com/luna/` + `aapt2` 导清单得到。
  * （模拟器上它自己的接口 `/service/settings/v3/` 被服务端拒了，界面停在「加载异常」，
  * 拿不到真实播放；但**清单与源码是权威依据**，下面每条都能对上反编译的具体位置。）
@@ -69,7 +69,7 @@ package com.cardesk.launcher.core.media
  *
  * 原车把方向盘方控交给我们的前提是「我们接管了当前在线音乐源」；
  * 汽水不在白名单 → 桥根本不注册它 → **方向盘按下去控不到汽水**
- * （与第126轮 QQ 音乐同一个根因）。
+ * （与QQ 音乐同一个根因）。
  */
 object SodaMediaSource {
 

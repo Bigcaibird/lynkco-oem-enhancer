@@ -40,7 +40,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 「收藏态 / 播放模式」的**可选**监听（第一九五轮）。
+     * 「收藏态 / 播放模式」的**可选**监听。
      *
      * ## 为什么单独开一个接口
      *
@@ -70,10 +70,10 @@ class MusicController private constructor() {
     /** 上次歌曲状态的持久化（MMKV 那 5 个键）。 */
     private var store: LastTrackStore? = null
 
-    /** 设置项（读「默认媒体源」用；第126轮）。 */
+    /** 设置项（读「默认媒体源」用；）。 */
     private var prefs: com.cardesk.launcher.core.Prefs? = null
 
-    // ---------------------------------------------------- QQ 广播统计（第126轮）
+    // QQ 广播统计
 
     /** 收到的 QQ 车机广播总条数。 */
     var qqBroadcastCount: Int = 0
@@ -92,7 +92,7 @@ class MusicController private constructor() {
         private set
 
     /**
-     * QQ 音乐的「允许对外发送」开关**是不是已经开了**（第126轮）。
+     * QQ 音乐的「允许对外发送」开关**是不是已经开了**。
      *
      * 判据是**收到过广播** —— QQ 音乐一旦收到 `action=100`，
      * 就会**立刻**回一条 `update_state`（实测：
@@ -103,7 +103,7 @@ class MusicController private constructor() {
         private set
 
     /**
-     * 已发出的 QQ 音乐方控命令条数（第126轮）。
+     * 已发出的 QQ 音乐方控命令条数。
      *
      * 原车把方向盘方控交给我们之后，按键要靠它才能作用到 QQ 音乐上；
      * 这条计数能看出「方控有没有真的落到 QQ 音乐」。
@@ -118,13 +118,13 @@ class MusicController private constructor() {
     private var qqSourceCache: String = ""
 
     /**
-     * 缓存的「**当前**媒体源」id（第128轮）。
+     * 缓存的「**当前**媒体源」id。
      *
      * 为什么单独缓存：用户在**卡片来源行**里选 QQ 音乐，写的是
      * `design_music_source_v1`（[Prefs.musicSource]），
      * 与设置页里的「默认媒体源」（`default_music_source_v1`）**是两个不同的键**。
      * 真车诊断包实测：用户只在前者上选过 QQ 音乐，后者**压根没写过**，
-     * 于是第126轮只读后者 → 采纳门永远关着、开门广播一次都没发。
+     * 于是只读后者 → 采纳门永远关着、开门广播一次都没发。
      */
     private var qqCurrentCache: String = ""
 
@@ -232,7 +232,7 @@ class MusicController private constructor() {
         return running
     }
 
-    /** 「允许对外发送」开门命令**已发送次数**（第128轮，诊断用）。 */
+    /** 「允许对外发送」开门命令**已发送次数**（诊断用）。 */
     var qqDoorSentCount: Int = 0
         private set
 
@@ -245,7 +245,7 @@ class MusicController private constructor() {
     private var qqDoorDecision: Boolean? = null
 
     /**
-     * QQ 广播的 **method 计数表**（第128轮，诊断用）。
+     * QQ 广播的 **method 计数表**（诊断用）。
      *
      * 形如 `update_song×3, update_state×12, update_app_foreground×4`。
      *
@@ -269,7 +269,7 @@ class MusicController private constructor() {
     private var sessionTrack: TrackInfo? = null
 
     /**
-     * 从 **QQ 车机广播**合成的曲目（第126轮）。
+     * 从 **QQ 车机广播**合成的曲目。
      *
      * ## 为什么需要它
      *
@@ -283,7 +283,7 @@ class MusicController private constructor() {
      */
     private var broadcastTrack: TrackInfo? = null
 
-    // ------------------------------------------------- 收藏态 / 播放模式（第一九五轮）
+    // 收藏态 / 播放模式
 
     /**
      * 当前**收藏态**（三态：已收藏 / 未收藏 / 不知道）。
@@ -335,7 +335,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * **挂起中的乐观收藏更新**（第一九五轮）。
+     * **挂起中的乐观收藏更新**。
      *
      * ## 为什么不立即乐观更新
      *
@@ -390,7 +390,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 换歌 → 收藏态复位成「**不知道**」（第一九五轮）。
+     * 换歌 → 收藏态复位成「**不知道**」。
      *
      * 新歌的收藏态要么由播放器重发 metadata 带来（网易云），
      * 要么由下一条 `update_song` 广播带来（QQ 音乐）。
@@ -399,7 +399,7 @@ class MusicController private constructor() {
         setFavoriteState(MediaActions.FavoriteState.UNKNOWN)
         // 换歌了 → 上一首歌挂起的乐观更新没有意义。
         cancelPendingFavorite()
-        // 换歌了 → 上一首歌的指令目标/回滚快照一并作废（第二轮二三）：
+        // 换歌了 → 上一首歌的指令目标/回滚快照一并作废（二三）：
         // onFavoriteResult 再带着旧歌的结果来，也不能写进新歌的状态。
         lastFavoriteTarget = null
         favoriteStateBeforeSend = null
@@ -407,7 +407,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 当前会话的**运行时探测**结果（第一九六轮）。
+     * 当前会话的**运行时探测**结果。
      *
      * ## 干什么用
      *
@@ -446,7 +446,7 @@ class MusicController private constructor() {
         get() = MediaActions.capsOf(track?.pkg, actionProbe)
 
     /**
-     * 从**当前会话的 metadata** 里读收藏态（第一九五轮 → 第一九六轮通用化）。
+     * 从**当前会话的 metadata** 里读收藏态（→ 通用化）。
      *
      * 走标准通道的播放器（网易云 / 汽水 / 其它）都把收藏态放在**心形评分**里，
      * 收藏 / 取消收藏后都会重发 metadata → 这里直接读当前控制器的那份。
@@ -475,7 +475,7 @@ class MusicController private constructor() {
     private var favoriteStateBeforeSend: MediaActions.FavoriteState? = null
 
     /**
-     * 上一次**成功下发**收藏指令的时刻（第二轮二三）。
+     * 上一次**成功下发**收藏指令的时刻（二三）。
      *
      * QQ 的收藏回报走服务器推送、会迟到且乱序（实测 61 秒）——
      * 刚下发之后的短暂窗口里，与目标相反的回报是**上一次切换的回声**，
@@ -484,7 +484,7 @@ class MusicController private constructor() {
     private var lastFavoriteSentAt = 0L
 
     /**
-     * **收藏 / 取消收藏**当前歌曲（第一九五轮）。
+     * **收藏 / 取消收藏**当前歌曲。
      *
      * ## 三态在这里怎么用
      *
@@ -527,7 +527,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * **切播放模式**（顺序 → 单曲 → 随机 → 顺序）（第一九五轮）。
+     * **切播放模式**（顺序 → 单曲 → 随机 → 顺序）。
      *
      * ## 状态未知时先落到「顺序播放」
      *
@@ -599,7 +599,7 @@ class MusicController private constructor() {
     private var broadcastSongKey = ""
 
     /**
-     * 来自**会话事件**的歌词（第127轮）。
+     * 来自**会话事件**的歌词。
      *
      * 网易云音乐车机版把歌词塞进 `MediaMetadata`（`android.media.metadata.LYRIC`）
      * **或**用会话事件推（`wt_music_lyric`）—— 走哪一条由车机配置决定，
@@ -611,7 +611,7 @@ class MusicController private constructor() {
     private var sessionLyricSongKey = ""
 
     /**
-     * 收到的**会话歌词事件**条数（第127轮）。
+     * 收到的**会话歌词事件**条数。
      *
      * 真车排障时最想知道的是「网易云到底有没有往会话里推歌词」——
      * 计数为 0 就说明那台车的 `notifyLyricManner` 走的是 metadata 通道，
@@ -645,7 +645,7 @@ class MusicController private constructor() {
     /**
      * 当前歌词**来源候选自带的时长**（ms）；0 = 不知道（本地缓存 / 旧接口兜底）。
      *
-     * 第四十轮新增：用来复核「挂上去的歌词是不是这首歌的那个长度」。
+     * 用来复核「挂上去的歌词是不是这首歌的那个长度」。
      * 车机会话的总时长常常晚几秒才推过来（诊断包实测晚 3.1 秒），
      * 取词那一刻时长可能是 0 —— 那时只能靠「同分取更长」来猜；
      * 等真实时长到齐，这里就能复核，差太多就重取（见 [revalidateLyricVersion]）。
@@ -653,7 +653,7 @@ class MusicController private constructor() {
     private var lyricSourceDurationMs = 0L
 
     /**
-     * 播放器自报的「当前正在唱的那一句」（第七十八轮新增）。
+     * 播放器自报的「当前正在唱的那一句」。
      *
      * 空串 = 这个来源不报（普通播放器），或这一帧拿不到。
      * 有值时**它优先于** LRC 时间轴算出来的当前行 —— 见 [recomputeLyric]。
@@ -661,7 +661,7 @@ class MusicController private constructor() {
     private var playerCurrentLine: String = ""
 
     /**
-     * 上一次**显示**出去的当前行文字（第七十八轮新增）。
+     * 上一次**显示**出去的当前行文字。
      *
      * 用来判断「播放器自报的当前句变了」——
      * LRC 的行号没变但自报句变了时，界面也得跟着刷新，
@@ -674,7 +674,7 @@ class MusicController private constructor() {
     private var pendingClearGeneration = 0
 
     /**
-     * 连续收到多少次「没有会话」的通知（第202轮）。
+     * 连续收到多少次「没有会话」的通知。
      *
      * 用来判断会话是不是**真的**没了：追一次 null 可能只是重扫的空档，
      * 连续两次（约 5s）就是真没了。
@@ -685,7 +685,7 @@ class MusicController private constructor() {
         override fun run() {
             if (!tickerRunning) return
             recomputeLyric()
-            // 第126轮：开门重试（只在「默认源是 QQ 且门还没开」时才真的发广播）
+            // 开门重试（只在「默认源是 QQ 且门还没开」时才真的发广播）
             maybeOpenQqDoor()
             main.postDelayed(this, LYRIC_TICK_MS)
         }
@@ -730,7 +730,7 @@ class MusicController private constructor() {
         started = true
         // 上次歌曲状态：启动时恢复
         store = LastTrackStore(app)
-        // 第126轮：读「默认媒体源」—— QQ 广播的采纳条件之一。
+        // 读「默认媒体源」—— QQ 广播的采纳条件之一。
         runCatching {
             val p = com.cardesk.launcher.core.Prefs(app)
             prefs = p
@@ -740,12 +740,12 @@ class MusicController private constructor() {
         MusicSessionTracker.get().addListener(trackerListener)
         MusicSessionTracker.get().addActionStateListener(trackerActionListener)
         MusicSessionTracker.get().start(context)
-        // 第126轮：把「广播来源的方控」落点交给 tracker ——
+        // 把「广播来源的方控」落点交给 tracker ——
         // 原车把方向盘方控交给我们之后，按键要能真的作用到 QQ 音乐上
         //（它没有可用会话，`transportControls` 发过去没人接）。
         MusicSessionTracker.get().broadcastControl = { action -> sendQqControl(action) }
         registerQqReceiver(app)
-        // 第126轮：默认源是 QQ 音乐的话，先把「允许对外发送」这扇门打开 ——
+        // 默认源是 QQ 音乐的话，先把「允许对外发送」这扇门打开 ——
         // 不开门，QQ 音乐一个字节都不会往外广播（歌名、歌词全都没有）。
         maybeOpenQqDoor(force = true)
         tickerRunning = true
@@ -768,7 +768,7 @@ class MusicController private constructor() {
         MusicSessionTracker.get().removeListener(trackerListener)
         MusicSessionTracker.get().removeActionStateListener(trackerActionListener)
         MusicSessionTracker.get().stop()
-        // 第126轮：广播来源的方控落点也要一起摘掉。
+        // 广播来源的方控落点也要一起摘掉。
         MusicSessionTracker.get().broadcastControl = null
         runCatching { context?.unregisterReceiver(qqReceiver) }
     }
@@ -784,7 +784,7 @@ class MusicController private constructor() {
         listeners.remove(l)
     }
 
-    // ---------------------------------------------- 收藏态 / 播放模式（第一九五轮）
+    // 收藏态 / 播放模式
 
     /** 注册「收藏态 / 播放模式」监听（可选，见 [ActionStateListener]）。 */
     fun addActionStateListener(l: ActionStateListener) {
@@ -801,7 +801,7 @@ class MusicController private constructor() {
 
     private val trackerListener = object : MusicSessionTracker.Listener, MusicSessionTracker.SessionLyricListener {
         /**
-         * 会话推来了歌词（第127轮：网易云 `wt_music_lyric`）。
+         * 会话推来了歌词（网易云 `wt_music_lyric`）。
          */
         override fun onSessionLyric(pkg: String, lrc: String, lines: List<String>, cleared: Boolean) {
             handleSessionLyric(pkg, lrc, lines, cleared)
@@ -813,7 +813,7 @@ class MusicController private constructor() {
                 // —— 会话消失后延迟 NULL_SESSION_CLEAR_MS 再清空
                 // 排障场景：界面突然变成「暂无播放」时，这里能看到会话是被谁收回的
                 //
-                // 第202轮：追踪器是 2.5s 一轮，而延迟是 3s —— 只要它**持续**发 null，
+                // 追踪器是 2.5s 一轮，而延迟是 3s —— 只要它**持续**发 null，
                 // 这颗延迟 Runnable 就永远被重排，清空**从来不会发生**：
                 // 之前绑定的那个会话曲目会一直挂在卡片上（选定来源被僵尸会话占住时，
                 // 广播那份也被它挡着）。所以这里加两条立即清空的出口：
@@ -845,7 +845,7 @@ class MusicController private constructor() {
             main.removeCallbacks(nullClearRunnable)
             val prev = track
             val changed = isTrackChanged(track, t)
-            // 第126轮：**会话优先** —— 真的有会话了，就把广播合成的曲目让位。
+            // **会话优先** —— 真的有会话了，就把广播合成的曲目让位。
             //
             // QQ 音乐车机版那种「只有广播、没有会话」的来源，全靠广播撑着；
             // 一旦有别的 App（爱趣听 / 网易云…）真的接管了会话，
@@ -860,10 +860,10 @@ class MusicController private constructor() {
             val merged = mergeCachedCover(t)
             track = merged
             listeners.forEach { it.onMediaChanged(merged) }
-            // 第134轮：会话**自带**位图时也要推给桥（会话没给 Uri 的话，
+            // 会话**自带**位图时也要推给桥（会话没给 Uri 的话，
             // 桥只能靠我们这份位图来给仪表出图）。
             pushArtworkToBridge(merged)
-            // —— 播放器自报的当前句（第七十八轮新增）
+            // 播放器自报的当前句
             //
             // 变了就要重算当前行：LRC 的行号没动、但播放器报的那句变了，
             // 界面也得立刻换成新的一句。
@@ -891,7 +891,7 @@ class MusicController private constructor() {
             // 元数据变了 → 立刻落盘
             persistTrack(t, force = changed)
             if (changed) {
-                // 第一九五轮：换歌 → 收藏态复位成「不知道」。
+                // 换歌 → 收藏态复位成「不知道」。
                 //
                 // 新歌的收藏态由播放器自己带回来：
                 // 网易云重发 metadata（心形评分），QQ 音乐重发 `update_song`（`key_is_fav`）。
@@ -909,7 +909,7 @@ class MusicController private constructor() {
                     requestQqFavoriteSnapshot(t.title)
                 }
             }
-            // —— 歌词版本复核（第四十轮新增，第七十八轮把触发条件补齐）
+            // 歌词版本复核（把触发条件补齐）
             //
             // 取词那一刻如果车机会话还没给出总时长（换歌瞬间很常见），
             // 就判别不出「专辑原版」和「电台剪辑版」—— 两者歌名歌手都相同，分数一样，
@@ -949,14 +949,14 @@ class MusicController private constructor() {
     }
 
     /**
-     * 会话侧的**收藏态 / 播放模式**监听（第一九五轮 → 第一九六轮通用化）。
+     * 会话侧的**收藏态 / 播放模式**监听（→ 通用化）。
      *
      * ## 这条通道是谁
      *
      * [MusicSessionTracker] 从**会话元数据**里读**心形评分**（= 收藏态），
      * 从**会话事件**里读网易云答回来的播放模式。
      *
-     * ## 收藏态为什么不再只认网易云（第一九六轮）
+     * ## 收藏态为什么不再只认网易云
      *
      * 汽水（`com.luna.music.car`）也把收藏态放在**心形评分**里
      * （逆向：`CoreRemoteControlListener.onSetRating` → `handleCollectOrUnCollectCommand`），
@@ -986,7 +986,7 @@ class MusicController private constructor() {
         }
 
         /**
-         * 播放器回报了「收藏指令的结果」（第一九六轮）。
+         * 播放器回报了「收藏指令的结果」。
          *
          * ## 为什么要校正
          *
@@ -1048,7 +1048,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 把封面推给原车媒体桥（第134轮）。
+     * 把封面推给原车媒体桥。
      *
      * ## 为什么需要这一步
      *
@@ -1120,7 +1120,7 @@ class MusicController private constructor() {
                 broadcastTrack = cur.copy(artwork = bmp)
             }
             listeners.forEach { it.onMediaChanged(track) }
-            // 第134轮：把封面推给原车媒体桥 → 仪表才有图。
+            // 把封面推给原车媒体桥 → 仪表才有图。
             pushArtworkToBridge(track)
             Logx.i(
                 LogTags.MEDIA, "封面已回填",
@@ -1233,7 +1233,7 @@ class MusicController private constructor() {
      *
      */
     private fun clearToIdle() {
-        // 第九十七轮：已经空过了就别再空一次。
+        // 已经空过了就别再空一次。
         //
         // 诊断包里「清空媒体状态」出现 164 次、每 2.5s 一次：没有可用会话时
         // 每次 reconcile 都会发一次 null，界面被反复通知「暂无播放」，
@@ -1242,11 +1242,11 @@ class MusicController private constructor() {
         // 排障场景：界面变成「暂无播放 / 等待播放」时，这里能看到清空时机
         Logx.i(LogTags.MEDIA, "清空媒体状态（回到暂无播放）")
         track = null
-        // ——第126轮：广播那份**不能**被会话清空带走——
+        // 广播那份**不能**被会话清空带走——
         //
         // QQ 音乐车机版没有可用会话，它的歌名/歌词只能来自广播；
         // 会话追踪器每 2.5s 扫一次、每 2.5s 发一次 null → 清空每 3 秒触发一次。
-        // 全清的话，卡片上的歌名和歌词就每 3 秒跳一次（第97轮修过的老毛病）。
+        // 全清的话，卡片上的歌名和歌词就每 3 秒跳一次（修过的老毛病）。
         // 规则见 [SessionClearPolicy]。
         val keep = SessionClearPolicy.afterSessionClear(broadcastTrack, lyric != null)
         if (!keep.keepLyric) {
@@ -1261,7 +1261,7 @@ class MusicController private constructor() {
             lyricSourceDurationMs = 0L
             lastLyricSongKey = ""
             lastFailKey = ""
-            // 第127轮：会话歌词也一起清（会话都没了，那份歌词已经没有归属）
+            // 会话歌词也一起清（会话都没了，那份歌词已经没有归属）
             sessionLyric = null
             sessionLyricSongKey = ""
             lyricFromSession = false
@@ -1282,7 +1282,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 收到会话事件歌词（第127轮：网易云 `wt_music_lyric`）。
+     * 收到会话事件歌词（网易云 `wt_music_lyric`）。
      *
      * ## 这条通道解决什么
      *
@@ -1415,7 +1415,7 @@ class MusicController private constructor() {
             recomputeLyric()
             return
         }
-        // 1.2) 会话事件歌词（第127轮：网易云 `wt_music_lyric`）
+        // 1.2) 会话事件歌词（网易云 `wt_music_lyric`）
         //
         // 网易云的歌词有两条通道：metadata 的 `android.media.metadata.LYRIC`
         // 与会话事件 `wt_music_lyric` —— 走哪条由**车机配置**决定，我们都得接。
@@ -1434,7 +1434,7 @@ class MusicController private constructor() {
             recomputeLyric()
             return
         }
-        // 1.5) 播放器自供歌词（第四十一轮新增）
+        // 1.5) 播放器自供歌词
         //
         //  里带的 LRC（metadata 自定义 key / description extras）。
         // 这是**播放器自己那份**，跟播放的是同一首歌，比联网查更准 ——
@@ -1516,8 +1516,8 @@ class MusicController private constructor() {
     /**
      * 复核：挂上去的歌词是不是这首歌**那个长度**的版本。
      *
-     * 第四十轮新增（对应用户反馈「歌词和歌曲播放速度不匹配」）；
-     * 第七十八轮把调用点补齐（原来只在「曲目没变」的分支里调，等于没跑过）。
+     * （对应用户反馈「歌词和歌曲播放速度不匹配」）；
+     * 把调用点补齐（原来只在「曲目没变」的分支里调，等于没跑过）。
      *
      * 取词那一刻如果车机会话还没给出总时长（本地音乐来源很常见），
      * 就没法判别「专辑原版」和「电台剪辑版」—— 后者的歌词时间轴更短，
@@ -1622,7 +1622,7 @@ class MusicController private constructor() {
             "sourceDurationMs" to sourceDurationMs,
         )
         recomputeLyric()
-        // —— 立刻复核一次版本（第七十八轮新增）
+        // 立刻复核一次版本
         //
         // 取词那一刻歌曲时长可能还是 0（换歌瞬间车机常常先推歌名、后推时长），
         // 这时 [LyricCandidatePicker.durationTier] 判别不出「专辑原版」和
@@ -1689,13 +1689,13 @@ class MusicController private constructor() {
         val effectivePosMs = (t.positionMs + lyricTimeOffsetMs).coerceAtLeast(0L)
         val index = timeline.indexAt(effectivePosMs)
         val wipe = if (index < 0) 0f else timeline.wipeFraction(effectivePosMs, index, t.durationMs)
-        // —— 播放器自报的当前句（第七十八轮新增）
+        // 播放器自报的当前句
         //
         // 「现在唱到哪一句」有两条来源：
         // 1. 联网查来的 LRC 时间轴 + 播放位置（**猜**的：版本/分段一对不上就错位）；
         // 2. 播放器自己报的那一句（**真值**：它就在播放的东西里）。
         //
-        // 有第 2 条就用第 2 条 —— 口径跟 uni-launcher 一致
+        // 有第 2 条就用第 2 条 —— 口径跟 车机参考实现 一致
         // （`liveLine.isNotEmpty ? liveLine : lrc[active]`）。
         // 行号 / 擦除进度仍按 LRC 时间轴走（那是唯一有「上一句/下一句」的数据源）。
         val live = playerCurrentLine
@@ -1707,12 +1707,12 @@ class MusicController private constructor() {
         lyricLiveText = live
         // 排障场景：歌词行跳得太快 / 停住不动时，这里能看到当前行与总行数。
         //
-        // 第三十三轮加两个字段（**歌词不同步**的取证）：
+        // 加两个字段（**歌词不同步**的取证）：
         // - `lineMs`：当前行自己的时间戳；
         // - `offsetMs`：播放位置 − 当前行时间戳 = 「这首歌的歌词整体偏了多少」，
         //   正常应该是 0 ~ 下一行时间戳；**长期偏一个固定值 = 歌词源的时间轴不对**。
         //
-        // 第七十八轮加 `live`：播放器自报的当前句（空 = 这个来源不报）。
+        // 加 `live`：播放器自报的当前句（空 = 这个来源不报）。
         // 有 `live` 而 `lineText` 与它不一致 → 这首歌的歌词版本 / 分段跟实际唱的**对不上**，
         // 这是「歌词对不上」最直接的证据。
         if (indexChanged || liveChanged) {
@@ -1756,13 +1756,13 @@ class MusicController private constructor() {
     }
 
     /**
-     * QQ 车机广播（第126轮重写）。
+     * QQ 车机广播（重写）。
      *
      * ## 旧实现错在哪
      *
      * 旧实现只认 `command.method == "update_lyric"` **且**要求「当前绑定的会话是
      * QQ 音乐」。但 QQ 音乐车机版**根本不发可用的 MediaSession** ——
-     * 第126轮在模拟器上装了真的 `com.tencent.qqmusiccar` 1.9.8.22，
+     * 在模拟器上装了真的 `com.tencent.qqmusiccar` 1.9.8.22，
      * `dumpsys media_session` 实测：
      *
      * ```
@@ -1804,12 +1804,12 @@ class MusicController private constructor() {
         if (intent.action != QQ_LYRIC_ACTION) return
         val raw = intent.getStringExtra(QQ_LYRIC_EXTRA)?.takeIf { it.isNotEmpty() } ?: return
         qqBroadcastCount++
-        // 收到广播 = 「允许对外发送」那扇门确实开了（第126轮新增的判据）。
+        // 收到广播 = 「允许对外发送」那扇门确实开了（的判据）。
         qqDoorOpened = true
         // 原始内容留一份（截断）—— 下次诊断包就能看到 QQ 音乐到底发了什么字段。
         lastQqBroadcastRaw = if (raw.length > 600) raw.take(600) + "…" else raw
 
-        // method 计数表（第128轮）：先记，解析失败也要记
+        // method 计数表：先记，解析失败也要记
         val method = QqBroadcast.methodOf(raw)
         qqBroadcastMethods[method] = (qqBroadcastMethods[method] ?: 0) + 1
 
@@ -1842,14 +1842,14 @@ class MusicController private constructor() {
         // ——歌名 / 歌手 / 进度：合成曲目（没有会话时，这是唯一的来源）——
         //
         // `update_fav` **不是播放事件**：它只回报收藏态，绝不能拿它合成/切换曲目 ——
-        // 它走 TME 服务器推送、延迟可达分钟级（第二轮二三实测 61 秒），
+        // 它走 TME 服务器推送、延迟可达分钟级（二三实测 61 秒），
         // 迟到的旧歌 update_fav 会把整个卡片拖回上一首。
         val isFavEvent = payload.method == "update_fav"
         if (payload.hasSong && !isFavEvent) {
             applyQqBroadcastTrack(payload)
         }
 
-        // ——收藏态（第一九五轮）：QQ 音乐在 `update_song` 这类广播里带 `key_is_fav` ——
+        // 收藏态：QQ 音乐在 `update_song` 这类广播里带 `key_is_fav` ——
         //
         // 出处：`BroadcastSenderCenterForThird.putSongInfo()`
         // （`i4 = (songInfo == null || !MyFavManager.H().R(songInfo)) ? 0 : 1`）
@@ -1861,7 +1861,7 @@ class MusicController private constructor() {
         // 放在 [applyQqBroadcastTrack] **之后**：换歌时那里会先把收藏态复位成「不知道」，
         // 这里再把**这首歌**的收藏态写进去。
         //
-        // ——第二轮二三：收藏回报的**采纳判定**——
+        // 二三：收藏回报的**采纳判定**——
         //
         // 迟到的旧歌回报（key_title 对不上当前曲目）不能写到当前心形上；
         // 挂起指令未决时，与目标相反的回报是上一次切换的回声（推送乱序），同样丢弃。
@@ -1945,7 +1945,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 这条 QQ 广播要不要采纳（第126轮）。
+     * 这条 QQ 广播要不要采纳。
      *
      * 判定规则在 [QqBroadcast.shouldAccept]（纯 Kotlin，可单测）；
      * 这里只负责把「设置里的默认媒体源」塞进去。
@@ -1958,7 +1958,7 @@ class MusicController private constructor() {
         )
 
     /**
-     * 把「允许对外发送」的门打开（第126轮）。
+     * 把「允许对外发送」的门打开。
      *
      * ## 为什么这一步是**第一因**
      *
@@ -1984,9 +1984,9 @@ class MusicController private constructor() {
             qqSourceCache = runCatching { prefs?.defaultMusicSource }.getOrNull().orEmpty()
             qqCurrentCache = runCatching { prefs?.musicSource }.getOrNull().orEmpty()
         }
-        // 「默认媒体源」或「当前媒体源」任一选了 QQ 音乐即可（第128轮）。
+        // 「默认媒体源」或「当前媒体源」任一选了 QQ 音乐即可。
         // 真车诊断包：用户只在卡片来源行选了 QQ（design_music_source_v1=qq），
-        // 设置页的 default_music_source_v1 压根没写过 → 第126轮的门永远关着，
+        // 设置页的 default_music_source_v1 压根没写过 → 的门永远关着，
         // 开门广播一次都没发出去 → QQ 音乐不往外挂 update_song → 我们拿不到歌名。
         if (!QqBroadcast.isQqSelected(qqSourceCache, qqCurrentCache)) {
             // 只在**判定结果变化**时记一条。
@@ -2039,7 +2039,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 把 QQ 音乐的传输控制命令发出去（第126轮）。
+     * 把 QQ 音乐的传输控制命令发出去。
      *
      * 走 QQ 音乐自己的三方协议（`qqmusiccar://?action=20&m0=…`）——
      * 广播通道的 `action=0/2/3` 只会把 QQ 音乐的界面打开，**不会**切歌。
@@ -2053,7 +2053,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 用户换了「默认媒体源」（第126轮）。
+     * 用户换了「默认媒体源」。
      *
      * 换成 QQ 音乐的话，**立刻**把「允许对外发送」的门打开 ——
      * 不开门，QQ 音乐不会往外挂任何广播（歌名、歌词、方控全都没有）。
@@ -2065,7 +2065,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 用户在**卡片来源行**里换了媒体源（第128轮）。
+     * 用户在**卡片来源行**里换了媒体源。
      *
      * 与设置页的「默认媒体源」是**两个不同的键**，但对「我要用 QQ 音乐」
      * 这件事来说是同一个意思 —— 开门广播要跟着它走。
@@ -2077,7 +2077,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * 把广播里的曲目喂给原车媒体桥（第126轮）。
+     * 把广播里的曲目喂给原车媒体桥。
      *
      * 没有这一条，桥拿不到 QQ 音乐的样本 → 不会注册到原车 →
      * **方向盘方控还在原车音源（爱趣听）上**（真车实测的现象）。
@@ -2134,7 +2134,7 @@ class MusicController private constructor() {
             sourceId = MediaSources.QQ_ID,
         )
         broadcastTrack = synthetic
-        // 第一九五轮：换歌了 → 收藏态复位成「不知道」。
+        // 换歌了 → 收藏态复位成「不知道」。
         //
         // 这条广播自己就带着**这首歌**的 `key_is_fav`，
         // 复位之后调用方会把它的收藏态写回来（顺序在 [handleQqLyricBroadcast] 里）。
@@ -2222,7 +2222,7 @@ class MusicController private constructor() {
      * 那是 [playPause] 的 UI 语义（用户点了播放键），不是按键语义。
      * 没有可控制对象时返回 `false`，让按键继续交给系统处理。
      *
-     * 第 333 轮返工：只对**有活动会话**的目标生效；没有会话一律返回 false
+     * 返工：只对**有活动会话**的目标生效；没有会话一律返回 false
      * （`MediaKeyRoute` 会把它当成 CONSUME，不转发、不拉起播放器）。
      * 这里也删掉了 QQ 车机版的广播特判 —— 那条通道走 `startActivity(ACTION_VIEW)`，
      * 正是「按一下媒体键就把 QQ 音乐拉到台前」的根因。
@@ -2312,7 +2312,7 @@ class MusicController private constructor() {
     }
 
     /**
-     * **幂等**设置播放态（第八十七轮）：`true` = 播放，`false` = 暂停。
+     * **幂等**设置播放态：`true` = 播放，`false` = 暂停。
      *
      * 全局 Dock 的播放键、仪表盘、方控（原车 MediaCenter 桥）都调这个，
      * 而不是各自调 [playPause] 的「切换」——「切换」在多点并发 / 连点时会互相抵消。
@@ -2328,7 +2328,7 @@ class MusicController private constructor() {
     fun seekTo(positionMs: Long) = MusicSessionTracker.get().seekTo(positionMs)
 
     /**
-     * 设置页「桥接开关」切换后立刻应用（第八十七轮）。
+     * 设置页「桥接开关」切换后立刻应用。
      *
      * 桥的启停在 [MusicSessionTracker] 里按 `session_bridge_enabled` 判，
      * 只有桌面启动时读一次；这里让用户不用重启桌面就能生效。
@@ -2397,11 +2397,11 @@ class MusicController private constructor() {
         private val instance = MusicController()
         fun get(): MusicController = instance
 
-        // 第九十七轮：会话短暂消失（音乐 App 暂停/缓冲时会把会话销毁几秒）不再 600ms 就清屏，
+        // 会话短暂消失（音乐 App 暂停/缓冲时会把会话销毁几秒）不再 600ms 就清屏，
         // 否则界面会在「暂无播放」和歌名之间来回跳；3s 覆盖 2.5s 周扫的空窗。
         const val NULL_SESSION_CLEAR_MS = 3_000L
 
-        /** 连续收到这么多次「没有会话」就直接清空（第202轮，约 5s）。 */
+        /** 连续收到这么多次「没有会话」就直接清空（约 5s）。 */
         const val NULL_CLEAR_AFTER_NOTIFIES = 2
 
         const val LYRIC_IDLE = "等待播放"
@@ -2420,7 +2420,7 @@ class MusicController private constructor() {
         const val POSITION_PUSH_MS = 1_000L
 
         /**
-         * 收藏的**乐观更新延迟**（第一九五轮）。
+         * 收藏的**乐观更新延迟**。
          *
          * 下发收藏指令后，等这么久还没等到播放器的权威回报，才落乐观值。
          *
@@ -2431,7 +2431,7 @@ class MusicController private constructor() {
         const val OPTIMISTIC_FAVORITE_MS = 600L
 
         /**
-         * 收藏「回声宽限窗」（第二轮二三）。
+         * 收藏「回声宽限窗」（二三）。
          *
          * QQ 的收藏回报走服务器推送、会迟到且乱序（实测 61 秒、同一条发两遍）——
          * 刚下发收藏指令之后这个窗口内，与目标相反的回报按**上一次切换的回声**
@@ -2457,14 +2457,14 @@ class MusicController private constructor() {
         const val QQ_LYRIC_EXTRA = "com.tencent.qqmusiccar.EXTRA_COMMAND_DATA"
 
         /**
-         * 「允许对外发送」的重试间隔（第126轮）。
+         * 「允许对外发送」的重试间隔。
          *
          * QQ 音乐没在运行 / 没装 / 版本不同协议时，开门广播会**没人接**，
          * 于是歌名、歌词、方控全都拿不到 —— 这条重试就是给这种情况兜底。
          */
         const val QQ_DOOR_RETRY_MS = 30_000L
 
-        /** 「默认媒体源」的缓存时长（第126轮；ticker 是 16ms 一次，别每次都读 prefs）。 */
+        /** 「默认媒体源」的缓存时长（；ticker 是 16ms 一次，别每次都读 prefs）。 */
         const val QQ_SOURCE_CACHE_MS = 5_000L
 
         /** 预到达的 QQ 广播收藏态缓存有效期（覆盖广播比 MediaSession 早到 1~6 秒的窗口）。 */

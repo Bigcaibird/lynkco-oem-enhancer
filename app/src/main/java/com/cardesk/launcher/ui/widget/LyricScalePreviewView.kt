@@ -15,7 +15,7 @@ import com.cardesk.launcher.core.media.LyricSizeTier
 import com.cardesk.launcher.ui.pages.ScenePage
 
 /**
- * 设置页里的「首页中央歌词」**预览条**（第 115 轮；第 117 轮改成跟布局联动）。
+ * 设置页里的「首页中央歌词」**预览条**（；成跟布局联动）。
  *
  * 画的是**桌面正中那块歌词的缩小版**：同样的行数、同样的字号比例、同样的行距、
  * 同样的配色档、同样的居中规则 —— 拖滑杆、换布局时能立刻看到「长什么样」。

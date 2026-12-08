@@ -22,7 +22,7 @@ import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.ui.anim.Motion
 
 /**
- * 最近任务页（第九十五轮 C3，对照 UNI 的 `recent_tasks_panel.dart`）。
+ * 最近任务页（C3，对照 UNI 的 `recent_tasks_panel.dart`）。
  *
  * 版面复用抽屉的页面级卡片：面板 1876×867 @ (44,73)，标题「最近任务」40px，
  * 右侧「清空」+ 关闭；下面是 4 列任务卡（图标 + 名称 + 包名 + 锁定 / 关闭）。

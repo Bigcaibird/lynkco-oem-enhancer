@@ -5,7 +5,7 @@ import java.net.URI
 import java.net.URLEncoder
 
 /**
- * 云端应用库里的一个 APK 条目（第八十四轮）。
+ * 云端应用库里的一个 APK 条目。
  *
  * @property name 展示名（`酷狗音乐`；空 = 用文件名去掉 `.apk`）。
  * @property file 原始文件名（落盘用）。
@@ -24,7 +24,7 @@ data class ApkEntry(
 )
 
 /**
- * 云端应用库的清单（第八十四轮）。
+ * 云端应用库的清单。
  *
  * ## 清单长什么样
  *

@@ -10,7 +10,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 原车最近任务（第九十五轮 C3，对照 UNI 的 `RecentTasksRepository`）。
+ * 原车最近任务（C3，对照 UNI 的 `RecentTasksRepository`）。
  *
  * 车机是平台签名应用（`android.uid.system`），`ActivityManager.getRecentTasks` /
  * `removeTask` / `moveTaskToFront` 都可用；权限不足时整页降级为提示，不再像以前那样

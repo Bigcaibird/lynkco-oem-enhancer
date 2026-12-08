@@ -8,12 +8,12 @@ import android.graphics.RectF
 import android.graphics.Shader
 
 /**
- * 俯视车模自绘（第136轮从 `ui/pages/ScenePage.kt` **提取**到这里）。
+ * 俯视车模自绘（从 `ui/pages/ScenePage.kt` **提取**到这里）。
  *
  * ## 为什么要提取
  *
  * 原来这坨绘制只住在 `ScenePage` 里（胎压卡、车况卡各画一次车模）。
- * 第136轮要加「车门未关」弹窗，弹窗里也要画同一台车模
+ * 要加「车门未关」弹窗，弹窗里也要画同一台车模
  * —— 否则弹窗画出来的东西和桌面卡片**长得不一样**，用户会觉得是两个 App。
  *
  * 提取成公共组件后：

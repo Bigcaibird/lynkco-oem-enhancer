@@ -18,7 +18,7 @@ import kotlin.math.sin
 
 /**
  * 顶部状态栏：时间/日期 + 车辆信息 + 连接图标 + 设置入口。
- * 高度按设计稿 76px。
+ * 高度按。
  */
 class StatusBarView(context: Context) : View(context) {
 

@@ -1,11 +1,11 @@
 package com.cardesk.launcher.core.dock
 
 /**
- * 第144轮：全局 Dock **风量键**的语义决策（纯函数，可单测）。
+ * 全局 Dock **风量键**的语义决策（纯函数，可单测）。
  *
  * ## 背景：桌面上那条 Dock 就是「全局 Dock 窗口」
  *
- * 第101轮起用 RRO 覆盖包把系统导航栏高度改成 112px，
+ * 用 RRO 覆盖包把系统导航栏高度改成 112px，
  * 全局 Dock 用 `TYPE_NAVIGATION_BAR_PANEL`(2024) 占住这块区域；
  * 桌面自己那条 Dock 在 `globalReserved` 时被 GONE 掉了
  * （否则会出现「两条 Dock 叠在一起」）。
@@ -18,7 +18,7 @@ package com.cardesk.launcher.core.dock
  *
  * ## 第142~143轮踩的坑：用「有没有焦点」判断「用户眼前是不是桌面」
  *
- * 第142轮拿 `MainActivity` 的 `onResume`/`onPause` 当判据（`homeForeground`），
+ * 拿 `MainActivity` 的 `onResume`/`onPause` 当判据（`homeForeground`），
  * 真机上**没生效**：桌面上点风量键还是「风量 +1」。
  *
  * 原因在 2026-11-07 的真机日志里写着（见 `core/HomeForeground` 的类注释）：

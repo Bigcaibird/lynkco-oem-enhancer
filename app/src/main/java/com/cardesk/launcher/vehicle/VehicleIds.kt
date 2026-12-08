@@ -10,7 +10,7 @@ package com.cardesk.launcher.vehicle
  * `android.car.Car` → `getCarManager("property")` → `CarPropertyManager`，
  * 属性 id 与标准 `VehiclePropertyIds` 一致，只是车机上还**额外注册了厂商扩展属性**。
  *
- * 第三十六轮核对《车辆运行数据 API 对照表》时确认：文档只写了 `com.android.car` 的
+ * 核对《车辆运行数据 API 对照表》时确认：文档只写了 `com.android.car` 的
  * `CarPropertyManager`，却完全没提实际用的这条属性通道——
  * 而这正是「车门/车窗/总里程」这些量的真实来源。
  *

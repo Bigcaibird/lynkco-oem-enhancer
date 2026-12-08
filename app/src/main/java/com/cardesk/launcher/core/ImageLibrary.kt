@@ -7,16 +7,16 @@ import com.cardesk.launcher.core.log.Logx
 import java.io.File
 
 /**
- * 第230轮：**图片库**（应用内壁纸选择器用，纯逻辑可 JVM 单测）。
+ * **图片库**（应用内壁纸选择器用，纯逻辑可 JVM 单测）。
  *
  * ## 为什么要有这个
  *
  * 用户反馈（真车）：静态壁纸「导入」点了只弹一句「没有可用的图片选择器」。
- * 根因和视频壁纸第218轮一模一样 —— 车机上**没有系统相册 / DocumentsUI**接管
+ * 根因和视频壁纸一模一样 —— 车机上**没有系统相册 / DocumentsUI**接管
  * `ACTION_OPEN_DOCUMENT`，`startActivityForResult` 直接抛
  * `ActivityNotFoundException`。
  *
- * 视频那条路第219轮已经用「应用内文件列表」兜住了（[VideoLibrary] +
+ * 视频那条路已经用「应用内文件列表」兜住了（[VideoLibrary] +
  * `VideoPickerOverlay`），图片这里照同一套做。
  *
  * ## 扫哪些目录

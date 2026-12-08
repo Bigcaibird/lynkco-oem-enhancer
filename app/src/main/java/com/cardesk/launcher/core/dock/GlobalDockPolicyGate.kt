@@ -8,7 +8,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 全局 Dock 的 `policy_control` 闸口（第八十七轮）。
+ * 全局 Dock 的 `policy_control` 闸口。
  *
  * ## 为什么需要这个对象
  *
@@ -17,7 +17,7 @@ import com.cardesk.launcher.core.log.Logx
  * 1. `NavInsets.applied()` 为真（真车、平台签名 + RRO 生效）：
  *    原车导航栏的 112px 已经由系统预留。这条路径默认只保留状态栏沉浸，
  *    交给 [SystemNavigationPolicy]。
- *    **第189轮例外**：用户要求「隐藏原车 Dock」对**所有 App** 生效，
+ * **例外**：用户要求「隐藏原车 Dock」对**所有 App** 生效，
  *    所以开关打开时这里也会写 `immersive.navigation=*`。
  *    代价要说清楚：预留区会因此塌陷，其它应用的内容可能跑到我们的 Dock 底下
  *    （设置页的 note 已经写明这一点）—— 这是「全局隐藏」的必然代价。
@@ -28,7 +28,7 @@ import com.cardesk.launcher.core.log.Logx
  *    2038 窗口才能贴底画满、把这块位置占住。
  *    代价：其它应用底部 112px 会被 Dock 盖住（设置页 note 已写明）。
  *
- * ## 第 159 轮补充：真车上的实际表现
+ * ## 真车上的实际表现
  *
  * 真车上「底部被挡」**不是普遍现象**，只发生在**沉浸型** App 上：
  *
@@ -43,7 +43,7 @@ import com.cardesk.launcher.core.log.Logx
  *
  * ⚠️ 但「预留区在真车上到底通没通」目前**只是推断**（QQ 音乐也可能是自己做了
  * 安全区适配）。要坐实得用 [DockBottomProbe.systemNavBarHeightPx] 读实测值 ——
- * 那正是第159轮新增的诊断输出。
+ * 那正是的诊断输出。
  *
  * ## 为什么要「运行时」判分支
  *
@@ -77,7 +77,7 @@ object GlobalDockPolicyGate {
         val prefs = Prefs(app)
         val globalDock = prefs.globalDockEnabled
         val navInsets = runCatching { NavInsets.applied(app) }.getOrDefault(false)
-        // 第九十四轮：全局 Dock 默认开启后，必须确认这台车**真的能显示**全局窗口
+        // 全局 Dock 默认开启后，必须确认这台车**真的能显示**全局窗口
         // （RRO 预留区或悬浮窗权限），否则原车导航栏被 `immersive.navigation=*`
         // 摘掉、CarDesk 窗口又起不来 —— 用户会既没有原车 Dock 也没有我们的 Dock。
         val overlay = runCatching {
@@ -151,14 +151,14 @@ object GlobalDockPolicyGate {
     /**
      * 全局 Dock 开启中：两条路径。
      *
-     * 第189轮起**要看** `prefs.hideDock` 了：以前完全不看，
+     * **要看** `prefs.hideDock` 了：以前完全不看，
      * 于是「隐藏原车 Dock」这个开关在全局 Dock 模式下**一点用没有**
      * （原车 Dock 要么被 RRO 预留、要么被 `immersive.navigation=*` 整体关掉），
      * 用户看到的就是「这个开关只对桌面 App 生效」。
      *
-     * ## 第193轮：预留区路径**不写** `immersive.navigation=*`
+     * ## 预留区路径**不写** `immersive.navigation=*`
      *
-     * 第189轮把 `hideNavigation = prefs.hideDock` 接到了**预留区路径**上，
+     * 把 `hideNavigation = prefs.hideDock` 接到了**预留区路径**上，
      * 结果和这个类自己的设计契约、以及
      * [SystemNavigationPolicy] 的类注释**直接矛盾**：
      *
@@ -194,7 +194,7 @@ object GlobalDockPolicyGate {
     ): Boolean {
         if (navInsetsApplied) {
             // 预留区由 RRO 保住：状态栏按开关沉浸；
-            // `immersive.navigation=*` **一律不写**（第193轮）——
+            // `immersive.navigation=*` **一律不写**——
             // 写了就把预留带摘掉，App 全屏、Dock 盖内容、让位探测也会全乱。
             Logx.event(
                 LogTags.SYS,
@@ -214,9 +214,9 @@ object GlobalDockPolicyGate {
                 hideStatus = prefs.hideStatus,
                 hideStatusPackages = prefs.hideStatusApps.toSet(),
                 navInsets = true,
-                // 第193轮：预留带路径**禁止**写 immersive.navigation=*。
+                // 预留带路径**禁止**写 immersive.navigation=*。
                 hideNavigation = false,
-                // 第204轮：改成按 App 写 immersive.navigation=<包名>。
+                // 改成按 App 写 immersive.navigation=<包名>。
                 //
                 // 这些 App 在前台时 [GlobalDockService] 会让位（Dock 隐藏），
                 // 原车 CarNavigationBar 就靠这条策略一起藏住 —— 真车 A/B 实测
@@ -240,7 +240,7 @@ object GlobalDockPolicyGate {
             "全局 Dock：覆盖原车 Dock 路径（immersive.navigation=*）",
             "policy" to value,
         )
-        // 第204轮：不再整条写死，别人的 immersive.full / 非沉浸段要留着。
+        // 不再整条写死，别人的 immersive.full / 非沉浸段要留着。
         return SystemNavigationPolicy.overwriteOwned(context, value)
     }
 
@@ -267,7 +267,7 @@ object GlobalDockPolicyGate {
             "policy" to value,
             "hideDock" to prefs.hideDock,
         )
-        // 第204轮：同样走合并写入，别把用户其它 App 的沉浸策略清空。
+        // 同样走合并写入，别把用户其它 App 的沉浸策略清空。
         return SystemNavigationPolicy.overwriteOwned(context, value)
     }
 }

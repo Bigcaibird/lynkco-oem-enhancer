@@ -13,9 +13,9 @@ import com.cardesk.launcher.ui.Ui
 import com.cardesk.launcher.ui.pressFeedback
 
 /**
- * 云端应用列表的一行（第九十八轮）。
+ * 云端应用列表的一行。
  *
- * 第八十四轮那版只有「文件名 + 一行 meta」：几个包都以 `.apk` 结尾时，
+ * 那版只有「文件名 + 一行 meta」：几个包都以 `.apk` 结尾时，
  * 名称/大小/SHA 挤在一行里很难分辨谁是谁（用户反馈「不清晰」）。
  * 现在一卡一人：
  *

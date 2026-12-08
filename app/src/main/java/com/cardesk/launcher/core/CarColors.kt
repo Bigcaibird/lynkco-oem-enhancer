@@ -7,14 +7,14 @@ package com.cardesk.launcher.core
  *
  * 车模的颜色**不能**写死成夜间的深蓝：日间卡是白底，
  * 深蓝车身在日间会变成「白底上摆了一辆夜里的车」。
- * 设计板 `s01-home-day` / `s13-float-day` 的车模是
+ * 的车模是
  * 车漆 `#8C97B0`、玻璃 `#C9D2E4`、轮胎 `#2A2F3A`、门缝 = `--stroke`。
  *
  * 所以这里把车模用到的每一笔颜色都列成日夜两套，
  * 由 [ScenePage] 按当前主题挑一套（[Skin.isNight]）。
  *
- * 夜间的取值 = 第四十九轮之前的写死值（不变，避免夜间回退）；
- * 日间的取值 = 设计板 `build_design_board.py:car_svg` 的日间 token。
+ * 夜间的取值 = 之前的写死值（不变，避免夜间回退）；
+ * 日间的取值 = 的日间 token。
  */
 data class CarColors(
     /** 车身渐变两端（暗）。 */
@@ -55,7 +55,7 @@ data class CarColors(
     val panelGapLine: Int,
 ) {
     companion object {
-        /** 夜间（第四十九轮之前的写死值）。 */
+        /** 夜间（之前的写死值）。 */
         val night = CarColors(
             bodyEdge = 0xFF33405F.toInt(),
             bodyMid = 0xFF5A6EA6.toInt(),
@@ -78,7 +78,7 @@ data class CarColors(
         )
 
         /**
-         * 日间（设计板 的日间 token）。
+         * 日间。
          *
          * 车漆基准 = `--carBody` = `#8C97B0`，玻璃 `#C9D2E4`，轮胎 `#2A2F3A`，
          * 门缝 = `--stroke`（日间 `#DFE3EA`）—— 门/窗面板的描边改用中性灰，

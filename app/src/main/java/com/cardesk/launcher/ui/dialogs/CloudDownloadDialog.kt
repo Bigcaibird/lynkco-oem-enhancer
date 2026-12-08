@@ -18,7 +18,7 @@ import com.cardesk.launcher.ui.anim.Motion
 import java.io.File
 
 /**
- * 云端应用「下载 + 安装」进度弹窗（第九十八轮）。
+ * 云端应用「下载 + 安装」进度弹窗。
  *
  * 行为：
  * 1. 打开即开始下载，显示**百分比 + 下载速度 + 已下载/总大小 + 用时**；

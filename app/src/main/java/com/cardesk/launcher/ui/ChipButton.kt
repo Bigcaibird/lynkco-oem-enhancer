@@ -31,7 +31,7 @@ class ChipButton(context: Context, private val palette: Palette, textPx: Float =
         private set
 
     /**
-     * 档位指示（第248轮）：`showLevel = true` 时在**右上角**画三根竖条，
+     * 档位指示：`showLevel = true` 时在**右上角**画三根竖条，
      * 点亮到 [level] 根。座椅加热/通风是 0~3 档，胶囊只表达「开没开」，
      * 用户看不出「第几档」，所以在按钮上补一个档位条 —— 与首页快捷车控的
      * 档位条同一套画法（右上角，不压文字）。
@@ -120,7 +120,7 @@ class ChipButton(context: Context, private val palette: Palette, textPx: Float =
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
         if (!showLevel) return
-        // 第249轮：用户要求「档位放到按钮底部，改成 --- 这种形式」。
+        // 用户要求「档位放到按钮底部，改成 --- 这种形式」。
         // 三根横杠（不是右上角的竖条），点亮几档就亮几根：
         //   横杠宽 11dp、高 2.5dp、间距 4dp，整组水平居中、离底边 8dp。
         // 底部留白足够，横杠不会压到「加热 / 通风」两个字。
@@ -142,7 +142,7 @@ class ChipButton(context: Context, private val palette: Palette, textPx: Float =
     }
 
     private fun refresh(animate: Boolean) {
-        // 第四十九轮「浮屿」：激活态 = 强调色软底 + 强调色描边 + 强调色文字；
+        // 「浮屿」：激活态 = 强调色软底 + 强调色描边 + 强调色文字；
         // 未激活 = 内嵌块底 + 1px 描边 + 弱化文字。
         val textColor = if (active) palette.accent else palette.textDim
         val bgColor = if (active) palette.accentSoft else palette.surfaceSoft

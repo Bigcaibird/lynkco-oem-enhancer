@@ -7,7 +7,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 网易云车机版（`com.netease.cloudmusic.iot`）的**收藏 / 播放模式**通道（第一九五轮）。
+ * 网易云车机版（`com.netease.cloudmusic.iot`）的**收藏 / 播放模式**通道。
  *
  * ## 为什么走「标准 MediaSession」而不是它的私有 JSK
  *
@@ -113,7 +113,7 @@ import com.cardesk.launcher.core.log.Logx
  *
  * → 两种都找，**优先用参数少的那个**（少传隐藏参数更稳）。
  *
- * ## 第一九六轮：代理层抽到公共文件
+ * ## 代理层抽到公共文件
  *
  * 这套「找代理 → 找方法 → 按签名拼参数」的逻辑**不是网易云专有的** ——
  * 通用兜底通道（[StandardMediaActions]）也要用同一套

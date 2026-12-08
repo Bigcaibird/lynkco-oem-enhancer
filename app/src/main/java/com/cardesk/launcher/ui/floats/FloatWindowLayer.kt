@@ -292,7 +292,7 @@ class FloatWindowLayer(
         active = box
         box.view.bringToFront()
         for (other in windows) {
-            // 媒体浮窗同时只能有一个，不需要「选中框」来区分（设计板 `s13-float` 也没有），
+            // 媒体浮窗同时只能有一个，不需要「选中框」来区分，
             // 否则整张卡会多一圈强调色描边。
             val frame = if (other === box && other.packageName != MEDIA_FLOAT_KEY) activeFrame() else null
             other.view.foreground = frame
@@ -391,7 +391,7 @@ class FloatWindowLayer(
     }
 
     /**
-     * 打开**媒体浮窗**（设计板 `s13-float` 的 460×250 卡片）。
+     * 打开**媒体浮窗**。
      *
      * 与 [open] 的「承载三方 App 的浮窗」是两种形态：
      * - 承载 App 的浮窗：抽屉「小窗打开」走 [open]（口径不变）
@@ -444,7 +444,7 @@ class FloatWindowLayer(
         val grip = View(context).apply { alpha = 0.01f }
         root.addView(grip, LayoutParams(46, 46, Gravity.END or Gravity.BOTTOM))
 
-        // 右上角关闭键：44×44 圆形（设计板 `s13-float`）
+        // 右上角关闭键：44×44 圆形
         val close = Ui.text(context, "✕", 24f, pal.textFaint).apply {
             gravity = Gravity.CENTER
             background = Ui.round(pal.surfaceSoft, 999f)
@@ -539,7 +539,7 @@ class FloatWindowLayer(
 
     private fun buildWindow(pkg: String, appLabel: String, avatar: Drawable?): WindowBox {
         val root = FrameLayout(context).apply {
-            // 第四十九轮「浮屿」：浮窗卡片 = 纯扁平面 + 1px 描边，圆角 28。
+            // 「浮屿」：浮窗卡片 = 纯扁平面 + 1px 描边，圆角 28。
             background = Ui.round(pal.surface, com.cardesk.launcher.core.Shape.CARD, 1f, Skin.NAV_STROKE)
             isClickable = true
             clipToOutline = true
@@ -734,7 +734,7 @@ class FloatWindowLayer(
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    // drag():576-580 —— 整层已按设计稿缩放，位移要除以累计缩放比
+                    // drag:576-580 —— 整层已按缩放，位移要除以累计缩放比
                     val scale = com.cardesk.launcher.core.Design.scaleFor(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
                     val dx = (ev.rawX - startX) / scale
                     val dy = (ev.rawY - startY) / scale
@@ -845,7 +845,7 @@ class FloatWindowLayer(
      * 竖直方向居中于「场景页 assist 区 ↔ 底部卡」之间的空档，至少留 20px 顶距。
      *
      * 用 量出这段空档；本应用没有 Activity 视图树
-     * 用设计稿里的等效位置（assist 区底部 ~ 300、底部卡顶部 ~ 780）来算。
+     * 用里的等效位置（assist 区底部 ~ 300、底部卡顶部 ~ 780）来算。
      */
     private fun defaultTop(): Int {
         val gapTop = 300f

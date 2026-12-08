@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core.media
 
 /**
- * 播放态「暂停迟滞」（第201轮）。
+ * 播放态「暂停迟滞」。
  *
  * ## 为什么需要
  *
@@ -15,7 +15,7 @@ package com.cardesk.launcher.core.media
  * 18:36:33 playing=false pos=16044
  * ```
  *
- * 界面上的播放键就跟着一跳一跳。第97轮的 [PlaybackUiPolicy] 只处理
+ * 界面上的播放键就跟着一跳一跳。的 [PlaybackUiPolicy] 只处理
  * 「会话说 PLAYING、但进度停滞」，管不了「会话自己报 PAUSED」，于是
  * 停滞判据还会和会话抖动叠加，跳得更明显。
  *
@@ -80,7 +80,7 @@ class PlaybackStateHold(
     /**
      * 当前对外展示的播放态（null = 还没采过样）。
      *
-     * 第三百三十四轮新增：**别的入口**要用同一个结论时就拿它，
+     * **别的入口**要用同一个结论时就拿它，
      * 而不是自己再判一遍（自己判就会出现两个口径打架）。
      */
     fun peek(): Boolean? = shown

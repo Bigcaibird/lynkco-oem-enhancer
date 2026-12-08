@@ -11,13 +11,13 @@ import com.cardesk.launcher.core.Palettes
 import java.util.Locale
 
 /**
- * **媒体浮窗卡**（设计板 `s13-float` 的那张 460×250 卡片）。
+ * **媒体浮窗卡**。
  *
  * ## 为什么多这一种浮窗
  *
  * 桌面浮窗体系原本只有一种形态：**承载三方 App 的浮窗**
  * （`ActivityView` 嵌入，失败时降级成「图标 + 名称 + 全屏打开」卡片）。
- * 设计板 画的是另一种形态 —— **媒体浮窗**：一块 460×250 的小卡片，
+ * 画的是另一种形态 —— **媒体浮窗**：一块 460×250 的小卡片，
  * 上面是当前曲目、歌手、进度和关闭键，不承载 App。
  *
  * 两者都保留：
@@ -155,10 +155,10 @@ class MediaFloatCard(context: Context) : View(context) {
         /** 卡片高（设计 px）。 */
         const val CARD_H = 250
 
-        /** 卡片左上角（设计 px）—— 设计板 `s13-float`。 */
+        /** 卡片左上角（设计 px）—— 。 */
         const val CARD_LEFT = 1300
 
-        /** 卡片左上角（设计 px）—— 设计板 `s13-float`。 */
+        /** 卡片左上角（设计 px）—— 。 */
         const val CARD_TOP = 320
     }
 }

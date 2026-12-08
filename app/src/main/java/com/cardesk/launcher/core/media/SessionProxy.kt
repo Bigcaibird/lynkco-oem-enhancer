@@ -9,7 +9,7 @@ import com.cardesk.launcher.core.log.Logx
 import java.lang.reflect.Method
 
 /**
- * **标准 MediaSession 的隐藏 API 代理**（第一九六轮）。
+ * **标准 MediaSession 的隐藏 API 代理**。
  *
  * ## 为什么要有这一层
  *

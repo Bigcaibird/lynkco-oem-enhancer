@@ -51,14 +51,14 @@ object AdaptapiDayNight {
     private const val RETRY_INTERVAL_MS = 5_000L
 
     /**
-     * 重试间隔的上限（毫秒）—— 第220轮。
+     * 重试间隔的上限（毫秒）—— 。
      *
      * 失败时逐次拉长（5 → 10 → 20 → 30 秒封顶），
      * 成功一次就复位回 [RETRY_INTERVAL_MS]。
      */
     private const val MAX_RETRY_INTERVAL_MS = 30_000L
 
-    /** 连续失败多少次记一条日志（第一次必记）—— 第220轮。 */
+    /** 连续失败多少次记一条日志（第一次必记）—— 。 */
     private const val FAIL_LOG_EVERY = 10
 
     /**
@@ -152,7 +152,7 @@ object AdaptapiDayNight {
     /**
      * 挂载失败后的退避。
      *
-     * ## 第220轮：失败要退避，失败日志要节流
+     * ## 失败要退避，失败日志要节流
      *
      * 之前不管成不成都按 [RETRY_INTERVAL_MS]（5 秒）重试，
      * 而失败时那一条 WARN 会**把异常对象整个记下来** ——
@@ -197,7 +197,7 @@ object AdaptapiDayNight {
         device != null
     }.getOrElse { t ->
         device = null
-        // 第220轮：**这里不再逐次记 WARN** ——
+        // **这里不再逐次记 WARN** ——
         // 失败原因统一由 [onAttachFailed] 按「第一次 + 每第 10 次」记一条，
         // 异常对象本身（带栈）只在那几条里带出去。
         Logx.d(
@@ -219,7 +219,7 @@ object AdaptapiDayNight {
     }.getOrElse { t ->
         mode = null
         getDayNightMethod = null
-        // 第220轮：同 [createDevice] —— 失败原因统一由 [onAttachFailed] 节流记。
+        // 同 [createDevice] —— 失败原因统一由 [onAttachFailed] 节流记。
         Logx.d(
             LogTags.THEME,
             "取昼夜通道失败",
@@ -282,7 +282,7 @@ object AdaptapiDayNight {
      * @return true=夜间 / false=白天；null = 读不到（调用方回落到下一个来源）
      */
     fun nightUi(): Boolean? {
-        // 还没挂上时顺手再试一次（内部有节流 + **失败退避**，第220轮）：
+        // 还没挂上时顺手再试一次（内部有节流 + **失败退避**，）：
         // 车机服务连上后自然就接上了；一直连不上也不会每 5 秒就试一次。
         if (!registered) appContext?.let { attach(it) }
         val dn = mode ?: return null

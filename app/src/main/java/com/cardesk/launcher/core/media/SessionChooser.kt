@@ -8,7 +8,7 @@ import com.cardesk.launcher.core.log.Logx
  *
  * 全部
  * - 锁定包：优先「活跃」的锁定会话，其次「有元数据」的锁定会话；
- *   **锁定包一个可用会话都没有时不算数** —— 继续走下面的正常选择（第126轮）；
+ * **锁定包一个可用会话都没有时不算数** —— 继续走下面的正常选择；
  * - 非锁定：活跃的非 mediacenter 会话直接胜出；
  * - 其次是活跃的 mediacenter 会话；
  * - 再看「最近被 touch 过且有元数据」的会话；
@@ -27,7 +27,7 @@ data class SessionCandidate(
     /** `isMediaCenter(pkg)`：mediacenter 包降权。 */
     val mediaCenter: Boolean = false,
     /**
-     * 是不是**真的在放**（第202轮，见 [SessionAudibility]）。
+     * 是不是**真的在放**（见 [SessionAudibility]）。
      *
      * 会话自报 PLAYING 但位置几秒没推进的「僵尸会话」不算 ——
      * 它们**不允许抢占**已在显示的会话（真车诊断包里的 wecarflow 就是这种）。
@@ -120,9 +120,9 @@ object SessionChooser {
         // 遍历的是**会话列表** —— 同一个包的多个会话都会被考虑
         // 谁活跃 / 谁有 metadata 就选谁。
         //
-        // ——第126轮：锁定包**没有可用会话**时不再清空界面 ——
+        // 锁定包**没有可用会话**时不再清空界面 ——
         //
-        // 以前这里是 `return fallback`（锁定包没会话就返回 null）。配上第125轮的
+        // 以前这里是 `return fallback`（锁定包没会话就返回 null）。配上的
         // 「默认媒体源 → 启动时锁包」，真车就翻车了：
         // 用户把默认媒体源设成 QQ音乐，但车机上 QQ音乐**不发布可枚举的
         // MediaSession**（真车日志：24 分钟里 `getActiveSessions` 只有
@@ -156,7 +156,7 @@ object SessionChooser {
             val isLast = c.pkg == lastMusicPkg
             // 241-243 —— 上次记住的包正在活跃，直接选它
             //
-            // 第202轮：「活跃」必须是**真的在放**（位置在推进），
+            // 「活跃」必须是**真的在放**（位置在推进），
             // 僵尸会话不许靠「活跃」抢占已经在显示的会话。
             if (c.audible && isLast) return c
             if (c.audible && !c.mediaCenter && activeNormal == null) activeNormal = c

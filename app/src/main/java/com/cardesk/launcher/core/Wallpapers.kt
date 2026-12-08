@@ -1,11 +1,11 @@
 package com.cardesk.launcher.core
 
 /**
- * 壁纸目录（第五十七轮）。
+ * 壁纸目录。
  *
  * ## 为什么重新做壁纸
  *
- * 第四十九轮「浮屿」把壁纸从**拟物山峦 / 湖面 / 城市剪影**改成了
+ * 「浮屿」把壁纸从**拟物山峦 / 湖面 / 城市剪影**改成了
  * 「纯色底 + 一层极淡的柔和渐变」（[com.cardesk.launcher.ui.widget.BackgroundView] 的），
  * 结果默认壁纸就是一块**纯色**，桌面看上去像没上壁纸。
  *
@@ -97,7 +97,7 @@ object Wallpapers {
         val name: String,
         val desc: String,
         val style: Style,
-        /** 夜间配色（设计稿本体）。 */
+        /** 夜间配色。 */
         val night: Tone,
     ) {
         /**

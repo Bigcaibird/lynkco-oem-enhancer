@@ -50,7 +50,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     private var last360State: Boolean? = null
 
     /**
-     * 反射方法的缓存（第七十九轮 P0）。
+     * 反射方法的缓存（P0）。
      *
      * `Class.getMethod()` 每次都要拷参数数组、跑权限校验、新建一个 `Method` 对象。
      * 氛围灯是 10Hz 一帧，每帧 2 次 `findMethod` ⇒ 每秒 20 次反射，全在调用线程上。
@@ -146,7 +146,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
         }
         function = fn
         Logx.i(LogTags.VEHICLE, "ICarFunction 句柄就绪", "channel" to id, "class" to fn.javaClass.name)
-        // 第六十六轮：把句柄的类注册成「常量根类」。
+        // 把句柄的类注册成「常量根类」。
         // Adapt 的 `BCM_FUNC_*` / `DOOR_ROW_*` / `WINDOW_ROW_*` 常量就在**同一个 jar** 里，
         // 从句柄的类出发按名字找，比猜候选类名准得多。
         AdaptapiConstants.registerRoot(fn.javaClass)
@@ -263,7 +263,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
         val m2 = findMethod(f, "setFunctionValue", INT, INT)
         // 排障场景：固件重载不同会导致「方法不存在」而被误判成「写入失败」，
         // 这里把当前句柄上到底有哪些重载记下来，方便对照固件版本。
-        // 第七十九轮：只在**首次**探测时记（每帧都记会把日志刷满）。
+        // 只在**首次**探测时记（每帧都记会把日志刷满）。
         if (overloadProbed.compareAndSet(false, true)) {
             Logx.d(
                 LogTags.VEHICLE,
@@ -297,7 +297,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     /**
      * 「写入属性成功」这条日志（**节流**）。
      *
-     * ## 第七十九轮 P0：为什么要节流
+     * ## P0：为什么要节流
      *
      * 这条是 **INFO**（落盘），而 `setHvac` 是**氛围灯每帧都要调**的（10Hz）。
      * 落盘是「开文件 → 写 → 关文件」，而且是在**调用线程**上做的 ——
@@ -337,7 +337,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     /**
      * 写温度：走 float 通道 `setCustomizeFunctionValue(func, zone, celsius)`。
      *
-     * ## 第七十四轮：删掉整型回退
+     * ## 删掉整型回退
      *
      * 之前浮点写失败会退到 `setFunctionValue(FUNC_TEMP, zone, round(celsius*2))`。
      * 但厂商的**整型写对 `HVAC_FUNC_TEMP` 是 unsupported** ——
@@ -584,7 +584,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     }
 
     /**
-     * 选择型功能写入：**两参优先**，失败再按 zone 降级（第一百三十五轮）。
+     * 选择型功能写入：**两参优先**，失败再按 zone 降级。
      *
      * ## 为什么不能直接用 [writeFunction]
      *
@@ -761,7 +761,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     }
 
     /**
-     * 读一个功能属性的**自定义（浮点）值**（第七十一轮）。
+     * 读一个功能属性的**自定义（浮点）值**。
      *
      * 逐扇车窗的开度只在 `getCustomizeFunctionValue(func, zone)`（浮点）里实现，
      * 整型通道对同一个功能号直接返回 `-1`。
@@ -831,7 +831,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
      *
      * 找不到这个方法 → 返回 null（判不了，按「支持」继续读）。
      *
-     * ## 第七十一轮：返回值不是 boolean
+     * ## 返回值不是 boolean
      *
      * 车机端 `ICarFunction.isFunctionSupported(int, int)` 返回的是
      * **`FunctionStatus` 枚举**，不是 `boolean`：
@@ -896,7 +896,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     /**
      * 读一个功能号（整型通道）。
      *
-     * ## 第七十四轮：把厂商的三个错误码一起挡掉
+     * ## 把厂商的三个错误码一起挡掉
      *
      * 之前只挡 `-1` 和 `Int.MIN_VALUE`，于是 `253` / `254` 会流进业务逻辑 ——
      * 最要命的是 `HVAC_FUNC_TEMP` 的整型读**恒返回 253**
@@ -946,7 +946,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     /**
      * 读温度：走 `getCustomizeFunctionValue(func, zone)`（返回 Float）。
      *
-     * ## 第七十四轮：删掉整型回退
+     * ## 删掉整型回退
      *
      * 之前浮点通道失败会退到 `getFunctionValue(func, zone) / 2`。
      * 但厂商的**整型**读对 `HVAC_FUNC_TEMP` 是**恒返回 253**
@@ -984,7 +984,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     /**
      * 找方法：找不到重载返回 null（不同固件的重载集合不一样）。
      *
-     * ## 第七十九轮 P0：加缓存
+     * ## P0：加缓存
      *
      * 以前每次写都要反射两次（`Class.getMethod`），
      * 而氛围灯是 10Hz 一帧 ⇒ 每秒 20 次反射。
@@ -1089,7 +1089,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
                             }
                             on360State?.invoke(on)
                         } else {
-                            // 第220轮：**落盘按功能号节流**（Logcat 仍然全量）。
+                            // **落盘按功能号节流**（Logcat 仍然全量）。
                             //
                             // 实车诊断包实测 21 行/秒 —— 全是氛围灯颜色写回去之后
                             // 车端回显的同一个功能号（0x200A0900）。
@@ -1178,7 +1178,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
          * 氛围灯每帧都要写一次车控（10Hz），这条日志是 INFO（**落盘**），
          * 不节流的话每秒 10 次「开文件→写→关文件」全在调用线程上 ——
          * 主线程被拖住，窗口只剩背景色（黑），再久就被看门狗杀进程
-         * （第七十九轮 P0）。详见 [logWriteSuccess]。
+         * （P0）。详见 [logWriteSuccess]。
          */
         private const val SUCCESS_LOG_INTERVAL_MS = 3000L
 

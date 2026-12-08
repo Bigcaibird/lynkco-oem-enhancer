@@ -21,8 +21,8 @@ import com.cardesk.launcher.core.log.Logx
  *
  * 主路径是 **`Visualizer(0)` = 全局输出混音**（output mix）：
  * 所有 App 播出来的声音混在一起被抓，**不用追别人的会话 id，也不用隐藏 API**。
- * 参照工程 `uni-launcher`（同一款车机，已跑通）就是这么做的：
- * `uni-launcher/app/android/.../audio/SpectrumBridge.java`。
+ * 已跑通）就是这么做的：
+ * 。
  *
  * 次选路径是「挂到某个播放会话上」（`Visualizer(sessionId)`）：
  * 会话 id 要靠隐藏 API 反射 `AudioPlaybackConfiguration.getAudioSessionId()` 才拿得到，
@@ -182,7 +182,7 @@ class SpectrumAnalyzer private constructor() {
     /**
      * 停止采集。
      *
-     * ## 第七十九轮 P0：**Visualizer 必须在采集线程上释放**
+     * ## P0：**Visualizer 必须在采集线程上释放**
      *
      * 以前这里是：
      * ```
@@ -299,7 +299,7 @@ class SpectrumAnalyzer private constructor() {
     /**
      * 起采集线程。
      *
-     * ## 第七十九轮：线程**常驻**，不再用完就退
+     * ## 线程**常驻**，不再用完就退
      *
      * 以前 `stop()` 会 `quitSafely()`，下次 `start()` 再建一条新线程。
      * 那样一来「旧线程还没退出」与「新线程已经建好」会撞在一起 ——
@@ -373,7 +373,7 @@ class SpectrumAnalyzer private constructor() {
     /**
      * 挂到指定的播放会话上。
      *
-     * ## 第七十九轮 P0：**必须排到采集线程上做**
+     * ## P0：**必须排到采集线程上做**
      *
      * 调用点有两个：主线程的播放配置回调、以及采集线程里的降级路径。
      * 主线程那条路以前直接 `releaseVisualizer()`，
@@ -428,7 +428,7 @@ class SpectrumAnalyzer private constructor() {
             val minSize = if (range != null && range.size > 0) range[0] else 0
             val maxSize = if (range != null && range.size > 1) range[1] else 0
             val size = SpectrumCapture.resolveCaptureSize(minSize, maxSize)
-            // 第八十五轮：**设备报支持却实际拒绝时退回兜底点数**，别整个采集起不来。
+            // **设备报支持却实际拒绝时退回兜底点数**，别整个采集起不来。
             //
             // `getCaptureSizeRange()` 是 ROM 自己报的，理论上与 `setCaptureSize` 一致；
             // 但只要有一台机器两者对不上，频谱就整个挂掉（灯再也不动）——
@@ -498,14 +498,14 @@ class SpectrumAnalyzer private constructor() {
      *
      * 失败**必须可见**：以前采集失败是静默的，日志里什么都没有。
      *
-     * ## 第七十九轮 P0：**`getFft()` 的返回值不能拿来判成败**
+     * ## P0：**`getFft` 的返回值不能拿来判成败**
      *
      * `Visualizer.getFft(byte[])` 的返回值语义**在不同 ROM 上不一样**：
      *
      * - 有的实现返回**写入的字节数**（> 0）；
      * - 有的实现成功时返回 `Visualizer.SUCCESS`（= **0**）。
      *
-     * 参照工程 `uni-launcher` 用的是后者口径：
+     * ：
      * `if (visualizer.getFft(fft) != Visualizer.SUCCESS) throw ...` ——
      * 它在这台车机上**跑得通**，说明这台 ROM 成功时返回的就是 0。
      *
@@ -533,7 +533,7 @@ class SpectrumAnalyzer private constructor() {
         // 返回值 > 0 且小于缓冲区长度 ⇒ 只用前这么多个字节；
         // 返回 0（= SUCCESS 口径）⇒ 整个缓冲区都是这一帧的。
         //
-        // 第八十轮：**频率轴要显式用采集点数 N**，不能靠缓冲区长度推 ——
+        // **频率轴要显式用采集点数 N**，不能靠缓冲区长度推 ——
         // 缓冲区现在就是 N 字节（见 [SpectrumCapture.fftBufferSize]），
         // 若某一帧只填了前 k 字节，N 仍然是 captureSize。
         val points = captureSize
@@ -605,7 +605,7 @@ class SpectrumAnalyzer private constructor() {
         const val CAPTURE_SIZE = SpectrumCapture.PREFERRED_CAPTURE_SIZE
 
         /**
-         * 帧间**回落**系数（非对称平滑，第七十九轮对齐 uni-launcher）。
+         * 帧间**回落**系数。
          *
          * `v = max(当前值, 上一帧 × 0.70)`：**瞬时上升、缓慢回落**。
          * 以前是对称 EMA（α=0.35），上升沿只有 35% 权重 ⇒ 灯跟不上鼓点。

@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  * AmbientLightApi（车机端 AdaptAPI 实装，见 AdaptapiAmbientLightApi）
  * ```
  *
- * ## 第八十八轮 V2：把「渲染」从「频谱回调」里拆出来
+ * ## V2：把「渲染」从「频谱回调」里拆出来
  *
  * ### 为什么要拆
  *
@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
  * 旧版路径**仍然按 10Hz 步进**（渲染 tick 只在收到新频谱帧时积分，
  * `dt` 固定 100ms）—— 这才是「现网观感」，不是「新版跑慢一点」。
  *
- * ## 第七十九轮 P0：**写车控一律不在主线程**（仍然有效）
+ * ## P0：**写车控一律不在主线程**（仍然有效）
  *
  * 这一版修的是「一进氛围灯设置页就黑屏、过一会儿闪退」。
  *
@@ -132,7 +132,7 @@ object AmbientLightController {
     private val main = Handler(Looper.getMainLooper())
 
     /**
-     * 氛围灯的**渲染线程**（第220轮）。
+     * 氛围灯的**渲染线程**。
      *
      * ## 为什么要有它
      *
@@ -207,7 +207,7 @@ object AmbientLightController {
     }
 
     /**
-     * 车控写入线程（第七十九轮 P0 新增）。
+     * 车控写入线程（P0 新增）。
      *
      * **所有**对车机的同步调用都在这里，主线程不碰。
      */
@@ -381,7 +381,7 @@ object AmbientLightController {
     /** 订阅（主线程回调）。 */
     fun addListener(l: Listener) {
         listeners.add(l)
-        // 第220轮：界面回调统一回主线程。
+        // 界面回调统一回主线程。
         onMain { l.onAmbientStatus(statusText()) }
     }
 
@@ -477,7 +477,7 @@ object AmbientLightController {
         appContext = app
         desiredEnabled = true
         writtenEnabled = null
-        // 第220轮：**状态变更全在渲染线程上做**（它是氛围灯状态唯一的拥有者）。
+        // **状态变更全在渲染线程上做**（它是氛围灯状态唯一的拥有者）。
         onRender {
             if (!running) {
                 running = true
@@ -560,7 +560,7 @@ object AmbientLightController {
     fun applySettings(context: Context, reason: String) {
         val app = context.applicationContext
         appContext = app
-        // 第220轮：状态重建与重算都在**渲染线程**上做（它是氛围灯状态的唯一拥有者）。
+        // 状态重建与重算都在**渲染线程**上做（它是氛围灯状态的唯一拥有者）。
         onRender {
             val prefs = Prefs(app)
             // 参数变了 → 运动层要按新参数重建（顺带刷新引擎与分区缓存）
@@ -623,7 +623,7 @@ object AmbientLightController {
      * 这里按 [STATE_WRITE_INTERVAL_MS] 节流重试，直到写成功为止。
      * 写成功就不再排下一次（不空转）。
      *
-     * ## 第七十九轮：**重试的判据挪到后台线程上算**
+     * ## **重试的判据挪到后台线程上算**
      *
      * 以前是「在主线程写 → 写完立刻看成没成功 → 决定要不要再排一次」。
      * 现在写本身在后台线程，主线程这里只负责**排下一次**，
@@ -666,7 +666,7 @@ object AmbientLightController {
      * 把「写期望状态」排到后台线程（**主线程不碰车控**）。
      *
      * 开灯一次要写 6~8 个功能号，全是同步 binder；
-     * 在主线程上连着做会卡住一帧（第七十九轮 P0 的成因之一）。
+     * 在主线程上连着做会卡住一帧（P0 的成因之一）。
      */
     private fun writeStateAsync() {
         writer()?.post(stateWriteTask)
@@ -757,7 +757,7 @@ object AmbientLightController {
      */
     private fun onSpectrumFrame(bands: FloatArray, level: Float) {
         val ctx = appContext ?: return
-        // 第220轮：频谱回调**也** post 到渲染线程 ——
+        // 频谱回调**也** post 到渲染线程 ——
         // 于是「频谱目标」与「60Hz 积分」在同一个线程上，状态不需要加锁。
         onRender {
             val prefs = Prefs(ctx)
@@ -825,7 +825,7 @@ object AmbientLightController {
     /**
      * 渲染 tick（**60Hz 独立时钟**）。
      *
-     * ## 这是第八十八轮最核心的一处改动
+     * ## 这是最核心的一处改动
      *
      * 旧版是「频谱回调里算颜色」，整条链 10Hz。
      * 现在渲染与频谱**解耦**：频谱仍然 10Hz 提供目标，
@@ -834,7 +834,7 @@ object AmbientLightController {
      * ## 跑在主线程，但一帧的活是纳秒级的
      *
      * 运动层是纯数学（几个 exp / sin），算一帧的耗时在微秒级；
-     * 真正会卡主线程的**车控写入**全在 [writer] 后台线程上（第七十九轮 P0）。
+     * 真正会卡主线程的**车控写入**全在 [writer] 后台线程上（P0）。
      */
     private val renderTicker = object : Runnable {
         override fun run() {
@@ -949,7 +949,7 @@ object AmbientLightController {
      * 那是一次**突变** —— 必须在限速**之后**才能被限速器看到，
      * 否则切换分区时会出现一次可见的亮度跳变。
      *
-     * ## 写车控挪到后台线程（第七十九轮 P0）
+     * ## 写车控挪到后台线程（P0）
      *
      * 主线程只做「算颜色 + 通知界面」，写交给 [enqueueColor]。
      */
@@ -964,7 +964,7 @@ object AmbientLightController {
         lastColor = adjusted
         logFrame(now, adjusted)
         // 界面预览节流到 20Hz —— 预览不需要 60Hz，再快也看不出来。
-        // 第220轮：预览回调回**主线程**（渲染线程不是 UI 线程）。
+        // 预览回调回**主线程**（渲染线程不是 UI 线程）。
         if (now - lastPublishAt >= PUBLISH_INTERVAL_MS) {
             lastPublishAt = now
             onMain { listeners.forEach { it.onAmbientColor(adjusted) } }
@@ -1198,7 +1198,7 @@ object AmbientLightController {
      * V2 渲染是 60Hz，每帧都记的话一天能写几十兆日志。
      * 50ms 一次（= 写入频率）既看得出「在动」，又压得住日志量。
      *
-     * ## 第220轮：**落盘再节流一层**（Logcat 仍然 50ms 全量）
+     * ## **落盘再节流一层**（Logcat 仍然 50ms 全量）
      *
      * 这一行的内容每帧都变（hue / level 在动），
      * 所以 [com.cardesk.launcher.core.log.Logx] 的「同内容去重」抓不住它 ——
@@ -1291,7 +1291,7 @@ object AmbientLightController {
 
     private fun notifyStatus() {
         val text = statusText()
-        // 第220轮：界面回调回主线程（可能从渲染线程调过来）。
+        // 界面回调回主线程（可能从渲染线程调过来）。
         onMain { listeners.forEach { it.onAmbientStatus(text) } }
     }
 
@@ -1387,7 +1387,7 @@ object AmbientLightController {
     const val FRAME_LOG_INTERVAL_MS = 50L
 
     /**
-     * 逐帧日志的**落盘**间隔（毫秒）—— 250ms（第220轮）。
+     * 逐帧日志的**落盘**间隔（毫秒）—— 250ms。
      *
      * Logcat 里仍是 [FRAME_LOG_INTERVAL_MS]（50ms），
      * 落盘放宽到 250ms —— 内容每帧都变，去重抓不住，

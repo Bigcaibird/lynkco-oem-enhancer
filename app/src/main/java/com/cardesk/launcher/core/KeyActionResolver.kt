@@ -1,7 +1,7 @@
 package com.cardesk.launcher.core
 
 /**
- * 第218轮：**按键增强的动作解析**（纯逻辑，可 JVM 单测）。
+ * **按键增强的动作解析**（纯逻辑，可 JVM 单测）。
  *
  * ## 这一层解决什么
  *
@@ -78,7 +78,7 @@ object KeyActionResolver {
      * 因此**只有「按键增强总开关」打开时**才接这些键，
      * 且接住之后**不再往下传**（不会触发系统默认行为）。
      *
-     * 第三百一十五轮：候选表移到 [OemKeyProtocol.VOICE_KEY_CODES]（单一来源）——
+     * 候选表移到 [OemKeyProtocol.VOICE_KEY_CODES]（单一来源）——
      * 方控广播里语音键是**私有码 `200231`**，卡在 KeyEvent 通路的那份老清单里认不出来。
      */
     val VOICE_KEY_CODES: IntArray get() = OemKeyProtocol.VOICE_KEY_CODES

@@ -23,7 +23,7 @@ import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
 /**
- * 状态栏连接状态**采样器**（第138轮，Android 侧）。
+ * 状态栏连接状态**采样器**（Android 侧）。
  *
  * 采样口径见 [SystemStatusPolicy]（纯逻辑那一份）。
  * 这里只负责**把真机状态读出来**，并按「**变了才回调**」往上送。
@@ -78,7 +78,7 @@ class SystemStatusSampler(private val context: Context) {
     private var lastSignature: String? = null
 
     /**
-     * 最近一次采样的 WiFi 原始 RSSI（实车闪屏诊断，第三百零三轮）。
+     * 最近一次采样的 WiFi 原始 RSSI（实车闪屏诊断，）。
      * 不进快照签名（签名含原值会每 2 秒都变、日志刷屏），
      * 只在「签名变了」时随日志带出来，用于判断是不是档位边缘抖动。
      */
@@ -101,7 +101,7 @@ class SystemStatusSampler(private val context: Context) {
     private var lastBtConnected: Boolean? = null
 
     /**
-     * 上一次车机 OEM 通道的读数（第三百三十六轮）。
+     * 上一次车机 OEM 通道的读数。
      *
      * 形如 `"true:false"` = 「读到了，值是 false」。
      * OEM 证据自己变了也要记一条日志 —— 否则「通道接通了」这件事
@@ -157,7 +157,7 @@ class SystemStatusSampler(private val context: Context) {
         thread = t
         val h = Handler(t.looper)
         worker = h
-        // 第三百三十六轮：**先**接上车机 OEM 蓝牙通道，再注册广播。
+        // **先**接上车机 OEM 蓝牙通道，再注册广播。
         //
         // 顺序反了会踩竞态（真车/AVD 都实测到过）：注册广播后如果立刻来一条
         // 蓝牙广播，广播会触发一次「补采」；而那会儿 OEM 通道还在建
@@ -170,7 +170,7 @@ class SystemStatusSampler(private val context: Context) {
         registerBtEvents()
         // 热点客户端数没有可轮询的公开 API，只能挂隐藏回调（见 [registerSoftApCallback]）。
         registerSoftApCallback(h)
-        // 第三百三十五轮：车机主动推蓝牙连接变化时，立刻补采一次，不等 2 秒轮询。
+        // 车机主动推蓝牙连接变化时，立刻补采一次，不等 2 秒轮询。
         com.cardesk.launcher.vehicle.AdaptapiBluetooth.onConnectionChanged = {
             poke()
         }
@@ -221,7 +221,7 @@ class SystemStatusSampler(private val context: Context) {
         if (sig == lastSignature) return
         lastSignature = sig
         val rssi = lastWifiRawRssi
-        // 实车闪屏诊断（第三百零三轮）：签名变化日志带原始 RSSI。
+        // 实车闪屏诊断：签名变化日志带原始 RSSI。
         Logx.i(
             LogTags.SYS, "系统状态变化",
             "status" to sig,
@@ -282,7 +282,7 @@ class SystemStatusSampler(private val context: Context) {
      * 回调跑在传入的 [handler]（采样线程）上，改完 [softApClients] 立刻 [poke] 补采，
      * 用户插拔设备时图标不用等 2 秒轮询。
      *
-     * ## 第三百三十五轮：补「注册后主动拉一次初值」
+     * ## 补「注册后主动拉一次初值」
      *
      * AOSP 的 `WifiServiceImpl` **只在客户端数变化时**才回调
      * `onNumClientsChanged`，**不会**因为注册就立刻回吐当前值。
@@ -322,7 +322,7 @@ class SystemStatusSampler(private val context: Context) {
                         softApState = (args?.firstOrNull() as? Int) ?: SOFT_AP_STATE_UNKNOWN
                         poke()
                     }
-                    // 第三百三十五轮：Object 的三个方法**必须单独处理**。
+                    // Object 的三个方法**必须单独处理**。
                     //
                     // `java.lang.reflect.Proxy` 会把 `hashCode` / `equals` / `toString`
                     // 也转交给 InvocationHandler。旧实现让 handler 对它们**返回 null**，
@@ -412,7 +412,7 @@ class SystemStatusSampler(private val context: Context) {
         val hotspot = readHotspot()
         val bt = readBluetooth()
         val mobile = readMobile()
-        // 排障场景（第三百零三轮实车闪屏诊断）：档位签名在两档间抖动时
+        // 排障场景（实车闪屏诊断）：档位签名在两档间抖动时
         // （WiFi RSSI 在档位边缘来回跳），图标区周期性闪。
         // 原始 RSSI 只进这条日志（不进签名），用来判断「是不是边缘抖动」。
         lastWifiRawRssi = wifi.rawRssi
@@ -561,7 +561,7 @@ class SystemStatusSampler(private val context: Context) {
             BtProbe(profile = false, devices = false, acl = aclDevices.isNotEmpty(), audio = false)
         }
         // 连接态翻转落一条 —— 实车排查时能直接看出是哪条证据成立的。
-        // 第三百三十六轮：**OEM 证据本身变了也记**（原来只在「连上/断开」时记，
+        // **OEM 证据本身变了也记**（原来只在「连上/断开」时记，
         // 于是「OEM 通道接通了」这件事在日志里根本看不见）。
         val oemTag = "${probe.oemKnown}:${probe.oem}"
         if (lastBtConnected != probe.connected || lastBtOem != oemTag) {
@@ -574,7 +574,7 @@ class SystemStatusSampler(private val context: Context) {
                 "devices" to probe.devices,
                 "acl" to probe.acl,
                 "audio" to probe.audio,
-                // 第三百三十五轮：OEM 通道（车机自己的 BT 状态）单独列出。
+                // OEM 通道（车机自己的 BT 状态）单独列出。
                 "oem" to if (probe.oemKnown) probe.oem else "n/a",
             )
         }
@@ -587,7 +587,7 @@ class SystemStatusSampler(private val context: Context) {
         val devices: Boolean,
         val acl: Boolean,
         val audio: Boolean,
-        /** 第三百三十五轮：车机 OEM 通道（`IBtExtension.isConnected()`）。 */
+        /** 车机 OEM 通道（`IBtExtension.isConnected`）。 */
         val oem: Boolean = false,
         /** OEM 通道是否读到了（false = 读不到，不能当「没连」）。 */
         val oemKnown: Boolean = false,
@@ -598,7 +598,7 @@ class SystemStatusSampler(private val context: Context) {
     /**
      * 探测蓝牙连接态（五条证据各自独立 try/catch，读不到不影响其它几条）。
      *
-     * ## 第三百三十五轮：OEM 通道排第一
+     * ## OEM 通道排第一
      *
      * 原来只有四条 AOSP 侧证据（profile / devices / acl / audio），
      * 读的都是 **Android 自己的 BT 服务**。而领克车机的蓝牙栈由车厂自管
@@ -615,7 +615,7 @@ class SystemStatusSampler(private val context: Context) {
             com.cardesk.launcher.vehicle.AdaptapiBluetooth.readConnected()
         }.getOrNull()
         if (oemConnected == null) {
-            // 第三百三十六轮：OEM 读不到时**明说**，别让排查的人以为
+            // OEM 读不到时**明说**，别让排查的人以为
             // 「车机蓝牙没连上」—— 读不到只是「这一条证据缺席」，
             // 判定仍由 Android 侧那几条证据顶着。
             warnOnce(
@@ -653,7 +653,7 @@ class SystemStatusSampler(private val context: Context) {
     /**
      * 有没有任何蓝牙档位处于「已连接」。
      *
-     * ## 第三百三十六轮：必须按**角色**查档位
+     * ## 必须按**角色**查档位
      *
      * 旧实现只查 `BluetoothProfile.A2DP`（= 2）和 `BluetoothProfile.HEADSET`（= 1）。
      * 真机实测（领克 AAOS 820A 车机，手机「老大的vivo X Fold6」**确实连着**，
@@ -689,7 +689,7 @@ class SystemStatusSampler(private val context: Context) {
     }.getOrNull()
 
     /**
-     * 一次性把 **Android 侧**的蓝牙证据读数打出来（第三百三十六轮，只打一次）。
+     * 一次性把 **Android 侧**的蓝牙证据读数打出来（只打一次）。
      *
      * ## 为什么要有这个
      *
@@ -746,7 +746,7 @@ class SystemStatusSampler(private val context: Context) {
      *
      * 采样每 2 秒跑一次，不限频就是每 2 秒刷一条日志。
      *
-     * @param extra 附加字段（可多个，第三百三十五轮起支持 vararg）
+     * @param extra 附加字段（可多个，支持 vararg）
      */
     private fun warnOnce(key: String, msg: String, vararg extra: Pair<String, Any>) {
         val now = System.currentTimeMillis()
@@ -776,7 +776,7 @@ class SystemStatusSampler(private val context: Context) {
      * 就为真，所以蜂窝图标几乎一直显示。我们不能因为 TBox 缺失就**整个图标都不画**
      * —— 那会让状态栏看着像「车机没网」。
      *
-     * ## 第三百三十五轮：信号等级改用公开 LTE 字段自己算
+     * ## 信号等级改用公开 LTE 字段自己算
      *
      * 旧实现直接取 `SignalStrength.getLevel()`。但 API 28 的 `getLevel()`
      * 内部走 `getLteLevel()`，依赖 `mLteRsrp` 等**私有字段** ——
@@ -787,7 +787,7 @@ class SystemStatusSampler(private val context: Context) {
      * 现在改读**公开**的 LTE getter 自己换算（见 [SystemStatusPolicy.levelFromRsrp]）：
      * `getLteRsrp()` 优先，没有就退 `getGsmSignalStrength()`（ASU）。
      *
-     * ## 第三百三十六轮：「读不到」不再等于「没信号」
+     * ## 「读不到」不再等于「没信号」
      *
      * 旧实现里 TBox 通道存在但**没吭声**（冷启动 / 休眠唤醒 / 4G 重注册，
      * `getSignalStrength()` 返回 null、`getNetworkType()` 返回空串）时，
@@ -946,7 +946,7 @@ class SystemStatusSampler(private val context: Context) {
     private var tboxDumped = false
 
     /**
-     * 一次性把 TBox 的方法清单与信号读数打出来（第三百三十六轮）。
+     * 一次性把 TBox 的方法清单与信号读数打出来。
      *
      * 真机实测：Android 侧 telephony 完全读不到 4G 强度
      * （`mLteRsrp=2147483647` INVALID、`gsm=99`）—— 调制解调器在 TBox 后面，
@@ -1015,7 +1015,7 @@ class SystemStatusSampler(private val context: Context) {
         )
 
         /**
-         * 要按**角色**查的蓝牙档位（第三百三十六轮）。
+         * 要按**角色**查的蓝牙档位。
          *
          * 真机上车机是 A2DP **Sink**（= 11），只查 `A2DP`（= 2，source 角色）
          * 永远读到断开 ⇒ 图标永远是灰的。
