@@ -2,9 +2,13 @@
 """生成 LynkScape OEM 增强版在 R2 上的最新版本清单（独立路径 oem-enhancer/）。"""
 import argparse
 import datetime
+import glob
 import hashlib
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 
 DEFAULT_KEY_PREFIX = "oem-enhancer"
@@ -25,6 +29,34 @@ def sha256_of(path):
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def find_aapt2():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    hits = sorted(glob.glob(os.path.join(root, "toolchain", "sdk", "build-tools", "*", "aapt2")), reverse=True)
+    if hits:
+        return hits[0]
+    return shutil.which("aapt2")
+
+
+def read_apk_oem_target(apk_path):
+    aapt2 = find_aapt2()
+    if not aapt2:
+        return None
+    res = subprocess.run(
+        [aapt2, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0:
+        return None
+    lines = res.stdout.splitlines()
+    for i, line in enumerate(lines):
+        if "com.cardesk.oem.target" in line:
+            for j in range(i + 1, min(i + 5, len(lines))):
+                m = re.search(r'android:value\([^)]*\)=\"([^\"]+)\"', lines[j])
+                if m:
+                    return m.group(1).strip().lower()
+    return ""
 
 
 def load_target_prefix(target):
@@ -59,19 +91,28 @@ def main():
     if not os.path.isfile(args.apk):
         sys.exit(f"APK 不存在：{args.apk}")
 
+    target = args.target.strip().lower()
+    apk_target = read_apk_oem_target(args.apk)
+    if apk_target is not None:
+        if not apk_target:
+            sys.exit(f"防混装拦截：APK 缺少 com.cardesk.oem.target 标识，无法为 --target {target} 生成清单：{args.apk}")
+        if apk_target != target:
+            sys.exit(f"防混装拦截：APK 机型为 {apk_target}，与 --target {target} 不一致：{args.apk}")
+
     notes = args.notes
     if args.notes_file and os.path.isfile(args.notes_file):
         with open(args.notes_file, "r", encoding="utf-8") as f:
             notes = f.read().strip()
     notes = with_contact_line(notes)
 
-    base_prefix = load_target_prefix(args.target)
+    base_prefix = load_target_prefix(target)
     prefix = args.key_prefix or (f"{base_prefix}/preview" if args.channel == "preview" else base_prefix)
     key = args.key or f"{prefix}/{os.path.basename(args.apk)}"
     published_at = args.published_at or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     manifest = {
         "schema": 1,
+        "target": target,
         "channel": args.channel,
         "version": args.version,
         "versionCode": args.code,
@@ -94,7 +135,7 @@ def main():
         json.dump(manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
-    print(f"== 清单：{args.out}（通道 {args.channel}）")
+    print(f"== 清单：{args.out}（机型 {target}，通道 {args.channel}）")
     print(f"== 对象 key：{key}")
     print(f"== APK：{manifest['apk']['size']} 字节，sha256 {manifest['apk']['sha256']}")
 

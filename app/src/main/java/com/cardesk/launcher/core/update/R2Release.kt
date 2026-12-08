@@ -87,6 +87,8 @@ data class R2Release(
     val notes: String,
     /** 发布时间（ISO 串；可为空）。 */
     val publishedAt: String,
+    /** 车机目标机型标识（如 `820a` / `e03`；空 = 旧清单未声明）。 */
+    val target: String = "",
     /** 安装包（null = 清单没挂包 → 没有可更新的东西）。 */
     val apk: R2Apk?,
 ) {
@@ -112,6 +114,7 @@ data class R2Release(
                 name = JsonLite.str(root, "name").trim(),
                 notes = JsonLite.str(root, "notes"),
                 publishedAt = JsonLite.str(root, "publishedAt").trim(),
+                target = JsonLite.str(root, "target").trim().lowercase(),
                 apk = parseApk(root["apk"], rootUrl),
             )
         }
