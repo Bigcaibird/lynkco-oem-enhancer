@@ -615,12 +615,28 @@ object OemCardEnhancer {
     }
 
     /**
-     * 静默将本应用的 `MediaNotificationListener` 加入 `enabled_notification_listeners` 白名单（保留原车监听项），
+     * 静默授予本应用的 `MediaNotificationListener` 通知使用权（保留原车监听项），
      * 确保原车自带爱趣听（`com.tencent.wecarflow`）等音源的会话与通知级歌词兜底通路畅通。
      */
     private fun ensureNotificationListenerEnabled(appCtx: Context) {
         runCatching {
-            val comp = "${appCtx.packageName}/com.cardesk.launcher.core.media.MediaNotificationListener"
+            val cn = ComponentName(appCtx.packageName, "com.cardesk.launcher.core.media.MediaNotificationListener")
+            val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE)
+            if (nm != null) {
+                val ok = runCatching {
+                    nm.javaClass.getMethod(
+                        "setNotificationListenerAccessGranted",
+                        ComponentName::class.java,
+                        Boolean::class.javaPrimitiveType,
+                    ).invoke(nm, cn, true)
+                    true
+                }.getOrDefault(false)
+                if (ok) {
+                    Log.i(TAG, "granted MediaNotificationListener via NotificationManager: $cn")
+                    return@runCatching
+                }
+            }
+            val comp = cn.flattenToString()
             val cur = Settings.Secure.getString(appCtx.contentResolver, "enabled_notification_listeners").orEmpty()
             val items = cur.split(':').map { it.trim() }.filter { it.isNotEmpty() }
             if (items.any { it.equals(comp, ignoreCase = true) }) return@runCatching
