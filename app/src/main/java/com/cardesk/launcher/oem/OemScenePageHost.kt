@@ -17,12 +17,23 @@ import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.SceneQuickControls
 import com.cardesk.launcher.core.Skin
+import com.cardesk.launcher.core.WEATHER_KEY_CITY
+import com.cardesk.launcher.core.WEATHER_KEY_DISTRICT
+import com.cardesk.launcher.core.WEATHER_KEY_SKY
+import com.cardesk.launcher.core.WEATHER_KEY_TEMP
+import com.cardesk.launcher.core.WEATHER_PREFS_NAME
+import com.cardesk.launcher.core.WeatherDesk
+import com.cardesk.launcher.core.log.LogTags
+import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.core.media.LyricLayout
 import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
 import com.cardesk.launcher.core.media.MediaSources
 import com.cardesk.launcher.core.media.MusicController
 import com.cardesk.launcher.core.media.TrackInfo
+import com.cardesk.launcher.core.nav.AmapDesktopGuide
+import com.cardesk.launcher.core.nav.AmapTrafficLight
+import com.cardesk.launcher.core.nav.NavGuideModel
 import com.cardesk.launcher.ui.pages.ScenePage
 import com.cardesk.launcher.vehicle.HvacIds
 import com.cardesk.launcher.vehicle.HvacState
@@ -42,10 +53,17 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     private val scenePage = ScenePage(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var attached = false
+    private var navGuideSource: AmapDesktopGuide? = null
+    private var navGuideRaw: AmapDesktopGuide.Guide? = null
+    private var navLanesRaw: String? = null
+    private var weatherDesk: WeatherDesk? = null
 
     private val tickRunnable = object : Runnable {
         override fun run() {
             if (!attached) return
+            if (navGuideSource?.isNavigating() == true || navGuideSource?.cruise() != null) {
+                applyNavGuide()
+            }
             scenePage.invalidate()
             mainHandler.postDelayed(this, 1000L)
         }
@@ -90,6 +108,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         attached = true
         MusicController.get().addListener(this)
         VehicleController.addObserver(hvacObserver)
+        startNavGuideAndWeather()
         reloadStyleAndLayout()
         fitScale()
         mainHandler.removeCallbacks(tickRunnable)
@@ -100,8 +119,134 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         super.onDetachedFromWindow()
         attached = false
         mainHandler.removeCallbacks(tickRunnable)
+        stopNavGuideAndWeather()
         MusicController.get().removeListener(this)
         VehicleController.removeObserver(hvacObserver)
+    }
+
+    private fun startNavGuideAndWeather() {
+        // 1) 高德导航引导卡 & 巡航红绿灯数据源
+        if (navGuideSource == null) {
+            runCatching {
+                val src = AmapDesktopGuide(
+                    context.applicationContext,
+                    object : AmapDesktopGuide.Listener {
+                        override fun onGuide(guide: AmapDesktopGuide.Guide) {
+                            navGuideRaw = guide
+                            if (guide.lanes.isNotEmpty()) navLanesRaw = guide.lanes
+                            post { applyNavGuide() }
+                        }
+
+                        override fun onLanes(raw: String) {
+                            navLanesRaw = raw
+                            post { applyNavGuide() }
+                        }
+
+                        override fun onTrafficLight(signal: AmapTrafficLight.Signal?) {
+                            post { applyNavGuide() }
+                        }
+
+                        override fun onCruise() {
+                            post { applyNavGuide() }
+                        }
+
+                        override fun onStopped() {
+                            navGuideRaw = null
+                            navLanesRaw = null
+                            post { applyNavGuide() }
+                        }
+
+                        override fun onCityChanged(city: String) {
+                            if (city.isNotBlank()) {
+                                post {
+                                    scenePage.weatherCity = city
+                                    scenePage.invalidate()
+                                }
+                            }
+                        }
+                    },
+                )
+                src.start()
+                navGuideSource = src
+                Logx.i(LogTags.HOME, "首页导航引导卡广播监听已启动")
+            }.onFailure {
+                Logx.w(LogTags.HOME, "首页导航引导卡启动失败", it)
+            }
+        }
+        // 2) 右上角天气数据源
+        runCatching {
+            val sp = context.applicationContext.getSharedPreferences(WEATHER_PREFS_NAME, Context.MODE_PRIVATE)
+            val c = sp.getString(WEATHER_KEY_CITY, "").orEmpty()
+            val d = sp.getString(WEATHER_KEY_DISTRICT, "").orEmpty()
+            val s = sp.getString(WEATHER_KEY_SKY, "").orEmpty()
+            val t = if (sp.contains(WEATHER_KEY_TEMP)) sp.getInt(WEATHER_KEY_TEMP, Int.MIN_VALUE) else Int.MIN_VALUE
+            if (c.isNotBlank()) scenePage.weatherCity = c
+            if (d.isNotBlank()) scenePage.weatherDistrict = d
+            if (s.isNotBlank()) scenePage.weatherSky = s
+            if (t != Int.MIN_VALUE) scenePage.weatherTemp = t
+        }
+        if (weatherDesk == null) {
+            runCatching {
+                weatherDesk = WeatherDesk(
+                    context.applicationContext,
+                    object : WeatherDesk.Listener {
+                        override fun onWeather(city: String, district: String, sky: String, temp: Int?) {
+                            post {
+                                if (city.isNotBlank()) scenePage.weatherCity = city
+                                if (district.isNotBlank()) scenePage.weatherDistrict = district
+                                if (sky.isNotBlank()) scenePage.weatherSky = sky
+                                if (temp != null) scenePage.weatherTemp = temp
+                                scenePage.invalidate()
+                            }
+                        }
+                    },
+                ).also { it.start() }
+            }.onFailure {
+                Logx.w(LogTags.HOME, "首页天气服务启动失败", it)
+            }
+        }
+    }
+
+    private fun stopNavGuideAndWeather() {
+        runCatching { navGuideSource?.stop() }
+        navGuideSource = null
+        runCatching { weatherDesk?.stop() }
+        weatherDesk = null
+    }
+
+    private fun applyNavGuide() {
+        val navigating = navGuideSource?.isNavigating() == true
+        val guide = navGuideRaw
+        if (navigating && guide != null) {
+            val lanes = guide.lanes.ifEmpty { navLanesRaw.orEmpty() }
+            val light = navGuideSource?.trafficLight()
+            scenePage.setGuide(
+                NavGuideModel.build(
+                    icon = guide.icon,
+                    segmentMeters = guide.segmentMeters,
+                    currentRoad = guide.currentRoad,
+                    nextRoad = guide.nextRoad,
+                    remainSeconds = guide.remainSeconds,
+                    remainMeters = guide.remainMeters,
+                    lanesRaw = lanes,
+                    trafficLight = light,
+                ),
+            )
+            return
+        }
+        val cruise = navGuideSource?.cruise()
+        scenePage.setGuide(
+            if (cruise == null) {
+                null
+            } else {
+                NavGuideModel.buildCruise(
+                    icon = cruise.icon,
+                    road = cruise.road,
+                    lanesRaw = cruise.lanes,
+                    lights = cruise.lights,
+                )
+            },
+        )
     }
 
     fun reloadStyleAndLayout() {

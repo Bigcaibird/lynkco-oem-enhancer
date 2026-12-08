@@ -20,6 +20,8 @@ import com.cardesk.launcher.core.SceneQuickApps
 import com.cardesk.launcher.core.SceneQuickControls
 import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.VideoWallpaper
+import com.cardesk.launcher.core.log.LogTags
+import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.core.media.MusicController
 import com.cardesk.launcher.core.wallpaperstore.WallpaperKind
 import com.cardesk.launcher.ui.SettingsOverlay
@@ -49,6 +51,8 @@ class OemSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Logx.init(applicationContext)
+        Logx.i(LogTags.HOME, "打开增强设置页", "target" to OemTargetProfile.targetId)
         OemCardEnhancer.restoreOemSystemBars(this)
 
         prefs = Prefs(applicationContext)

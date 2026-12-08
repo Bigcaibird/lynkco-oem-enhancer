@@ -46,6 +46,16 @@ enum class OemWidgetKind(
         viewTag = "cardesk_oem_widget_clock_weather",
         label = "时钟天气",
     ),
+    TRIP_ENERGY(
+        providerClassName = "com.cardesk.launcher.oem.widgets.OemTripEnergyWidgetProvider",
+        viewTag = "cardesk_oem_widget_trip_energy",
+        label = "行程能耗",
+    ),
+    AMAP_PIP(
+        providerClassName = "com.cardesk.launcher.oem.widgets.OemAmapPipWidgetProvider",
+        viewTag = "cardesk_oem_widget_amap_pip",
+        label = "高德画中画",
+    ),
     ;
 
     companion object {
@@ -64,3 +74,5 @@ class OemVehicleStatusWidgetProvider : BaseOemCardWidgetProvider()
 class OemClimateWidgetProvider : BaseOemCardWidgetProvider()
 class OemQuickAppsWidgetProvider : BaseOemCardWidgetProvider()
 class OemClockWeatherWidgetProvider : BaseOemCardWidgetProvider()
+class OemTripEnergyWidgetProvider : BaseOemCardWidgetProvider()
+class OemAmapPipWidgetProvider : BaseOemCardWidgetProvider()
