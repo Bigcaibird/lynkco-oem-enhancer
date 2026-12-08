@@ -124,7 +124,7 @@ cat > "$WORK/oem/res/layout/oem_card_widget_placeholder.xml" <<'EOF'
     android:layout_height="match_parent" />
 EOF
 
-for key in quick_control music_lyric vehicle_status climate quick_apps clock_weather; do
+for key in quick_control music_lyric vehicle_status climate quick_apps clock_weather trip_energy; do
   cat > "$WORK/oem/res/xml/oem_widget_${key}.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -137,6 +137,18 @@ for key in quick_control music_lyric vehicle_status climate quick_apps clock_wea
     android:widgetCategory="home_screen" />
 EOF
 done
+
+cat > "$WORK/oem/res/xml/oem_widget_amap_pip.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/oem_card_widget_placeholder"
+    android:minHeight="240dp"
+    android:minWidth="360dp"
+    android:previewImage="@drawable/oem_widget_preview_amap_pip"
+    android:resizeMode="none"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />
+EOF
 
 cat > "$WORK/oem/res/values/cardesk_themes.xml" <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
@@ -382,6 +394,30 @@ extra_components_xml = """
         <meta-data
             android:name="android.appwidget.provider"
             android:resource="@xml/oem_widget_clock_weather" />
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemTripEnergyWidgetProvider"
+        android:exported="true"
+        android:label="行程能耗">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_trip_energy" />
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemAmapPipWidgetProvider"
+        android:exported="true"
+        android:label="高德画中画">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_amap_pip" />
     </receiver>
 </components>
 """

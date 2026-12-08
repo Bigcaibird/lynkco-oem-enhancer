@@ -29,6 +29,8 @@ import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.VideoWallpaper
+import com.cardesk.launcher.core.log.LogTags
+import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.ui.widget.BackgroundView
 import java.io.File
 
@@ -112,6 +114,12 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
                 canvas.drawBitmap(backdrop, srcRect, dstRect, bmpPaint)
                 canvas.drawRect(dstRect, maskPaint)
                 canvas.restoreToCount(save)
+            } else if (bgView.width > 0 && bgView.height > 0 && !prefs.videoWallpaperEnabled) {
+                // 首帧尚未生成模糊底图时补触发一次异步刷新并安排重绘
+                post {
+                    bgView.refreshBackdrop()
+                    invalidate()
+                }
             }
 
             // 2. 底栏上方 80dp 羽化色罩：精确过渡至与 RRO navibar_bg 一致的透明度，消除 y=968 硬分割线
@@ -132,6 +140,15 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             bgView,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
+        bgView.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            val nw = r - l
+            val nh = b - t
+            if (nw > 0 && nh > 0 && (nw != oldR - oldL || nh != oldB - oldT || Glass.backdrop == null)) {
+                bgView.refreshBackdrop()
+                dockGlassStrip.postInvalidate()
+                postDelayed({ dockGlassStrip.invalidate() }, 250L)
+            }
+        }
         addView(
             videoView,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
@@ -211,6 +228,20 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
         bgView.refreshBackdrop()
         bgView.invalidate()
         dockGlassStrip.invalidate()
+        postDelayed({
+            if (bgView.width > 0 && bgView.height > 0) bgView.refreshBackdrop()
+            dockGlassStrip.invalidate()
+            val bd = Glass.backdrop
+            Logx.i(
+                LogTags.HOME,
+                "壁纸与Dock羽化刷新",
+                "night" to night,
+                "custom" to bgView.custom,
+                "video" to wantVideo,
+                "backdrop" to if (bd != null && !bd.isRecycled) "${bd.width}x${bd.height}" else "null",
+                "stripH" to dockGlassStrip.height,
+            )
+        }, 300L)
     }
 
     fun onHostResume() {

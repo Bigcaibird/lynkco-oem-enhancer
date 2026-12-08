@@ -46,13 +46,17 @@ import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.SystemOps
 import com.cardesk.launcher.core.car3d.Car3dAssets
 import com.cardesk.launcher.core.car3d.CarModelAutoSync
+import com.cardesk.launcher.core.log.LogTags
+import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
 import com.cardesk.launcher.core.media.MusicController
 import com.cardesk.launcher.core.media.TrackInfo
+import com.cardesk.launcher.oem.widgets.OemAmapPipCard
 import com.cardesk.launcher.oem.widgets.OemClimateCard
 import com.cardesk.launcher.oem.widgets.OemClockWeatherCard
 import com.cardesk.launcher.oem.widgets.OemQuickAppsCard
+import com.cardesk.launcher.oem.widgets.OemTripEnergyCard
 import com.cardesk.launcher.oem.widgets.OemVehicleStatusCard
 import com.cardesk.launcher.oem.widgets.OemWidgetKind
 import com.cardesk.launcher.ui.dialogs.DoorAlertDialog
@@ -90,6 +94,7 @@ object OemCardEnhancer {
     private var backendStarted = false
     private var launcherActivityRef: WeakReference<Activity>? = null
     private var activePipRef: WeakReference<PipSurface>? = null
+    private var activeLibraryPipCardRef: WeakReference<OemAmapPipCard>? = null
     private var activeMediaCardRef: WeakReference<OemMediaCard>? = null
     private var activeVehicleCardRef: WeakReference<OemVehicleCard>? = null
     private var activeWallpaperRef: WeakReference<OemWallpaperHost>? = null
@@ -403,12 +408,14 @@ object OemCardEnhancer {
         pendingEditExitSync = null
         if (isEditMode) {
             activePipRef?.get()?.setContentVisible(false)
-            Log.i(TAG, "workspace entered edit mode -> parked Amap PIP")
+            activeLibraryPipCardRef?.get()?.setEditModeHidden(true)
+            Logx.i(LogTags.HOME, "进入原车编辑模式，暂隐高德画中画")
             return
         }
         val r = Runnable {
             pendingEditExitSync = null
             if (workspaceInEditMode) return@Runnable
+            activeLibraryPipCardRef?.get()?.setEditModeHidden(false)
             syncPipWithWorkspace(workspace)
             mainHandler.postDelayed({
                 if (!workspaceInEditMode) {
@@ -418,7 +425,7 @@ object OemCardEnhancer {
         }
         pendingEditExitSync = r
         mainHandler.postDelayed(r, 180L)
-        Log.i(TAG, "workspace exited edit mode -> scheduled Amap PIP restore")
+        Logx.i(LogTags.HOME, "退出原车编辑模式，恢复高德画中画")
     }
 
     /**
@@ -602,12 +609,20 @@ object OemCardEnhancer {
             if (backendStarted) return
             backendStarted = true
             runCatching {
+                Logx.init(appCtx)
+                Logx.i(
+                    LogTags.HOME,
+                    "OemCardEnhancer 后端启动",
+                    "target" to OemTargetProfile.targetId,
+                    "pkg" to appCtx.packageName,
+                    "dockDp" to OemTargetProfile.dockHeightDp,
+                )
                 OemKeepAliveService.ensureStarted(appCtx)
                 val prefs = Prefs(appCtx)
                 VehicleController.init(appCtx, prefs)
                 VehicleSignalSampler.start(appCtx)
                 CarModelAutoSync.onUpdated = { dirs ->
-                    Log.i(TAG, "cloud car3d models synced: $dirs")
+                    Logx.i(LogTags.HOME, "云端3D车模同步完成", "dirs" to dirs)
                     Car3dAssets.reset()
                     refreshWallpaperAndCards()
                 }
@@ -617,9 +632,9 @@ object OemCardEnhancer {
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
                 ensureNotificationListenerEnabled(appCtx)
                 ensureOemDockGlassOverlay(appCtx)
-                Log.i(TAG, "OEM vehicle & media enhancement backend started")
+                Logx.i(LogTags.HOME, "OemCardEnhancer 后端初始化完成", "vehicleSource" to VehicleController.sourceLabel)
             }.onFailure {
-                Log.e(TAG, "start backend failed", it)
+                Logx.e(LogTags.HOME, "OemCardEnhancer 后端启动失败", it)
             }
         }
     }
@@ -642,7 +657,7 @@ object OemCardEnhancer {
                     true
                 }.getOrDefault(false)
                 if (ok) {
-                    Log.i(TAG, "granted MediaNotificationListener via NotificationManager: $cn")
+                    Logx.i(LogTags.MEDIA, "已通过 NotificationManager 自动授予通知监听权", "cn" to cn.flattenToShortString())
                     return@runCatching
                 }
             }
@@ -652,9 +667,9 @@ object OemCardEnhancer {
             if (items.any { it.equals(comp, ignoreCase = true) }) return@runCatching
             val updated = (items + comp).joinToString(":")
             Settings.Secure.putString(appCtx.contentResolver, "enabled_notification_listeners", updated)
-            Log.i(TAG, "enabled MediaNotificationListener in secure settings: $comp")
+            Logx.i(LogTags.MEDIA, "已通过 Settings.Secure 写入通知监听权", "cn" to comp)
         }.onFailure {
-            Log.w(TAG, "ensureNotificationListenerEnabled failed", it)
+            Logx.w(LogTags.MEDIA, "自动授予通知监听权失败", it)
         }
     }
 
@@ -706,6 +721,7 @@ object OemCardEnhancer {
                     @Suppress("DEPRECATION")
                     appCtx.packageManager.getPackageInfo(pkg, 0).versionCode
                 }.getOrDefault(0)
+                Logx.i(LogTags.HOME, "检查Dock毛玻璃RRO", "pkg" to pkg, "installedVer" to installedVer, "targetVer" to targetVer)
                 if (installedVer < targetVer) {
                     val installer = appCtx.packageManager.packageInstaller
                     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -726,9 +742,17 @@ object OemCardEnhancer {
                         session.commit(pi.intentSender)
                     }
                     Thread.sleep(1500L)
+                    val afterVer = runCatching {
+                        @Suppress("DEPRECATION")
+                        appCtx.packageManager.getPackageInfo(pkg, 0).versionCode
+                    }.getOrDefault(0)
+                    Logx.i(LogTags.HOME, "Dock毛玻璃RRO安装提交完成", "afterVer" to afterVer)
                 }
                 val sm = Class.forName("android.os.ServiceManager")
-                val binder = sm.getMethod("getService", String::class.java).invoke(null, "overlay") ?: return@runCatching
+                val binder = sm.getMethod("getService", String::class.java).invoke(null, "overlay") ?: run {
+                    Logx.w(LogTags.HOME, "OverlayManager 服务不可用")
+                    return@runCatching
+                }
                 val stub = Class.forName("android.content.om.IOverlayManager\$Stub")
                 val om = stub.getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder) ?: return@runCatching
                 val ok = om.javaClass.getMethod(
@@ -737,9 +761,13 @@ object OemCardEnhancer {
                     Boolean::class.javaPrimitiveType,
                     Int::class.javaPrimitiveType,
                 ).invoke(om, pkg, true, 0) as? Boolean
-                Log.i(TAG, "OEM dock glass RRO overlay enabled: ok=$ok")
+                val info = runCatching {
+                    om.javaClass.getMethod("getOverlayInfo", String::class.java, Int::class.javaPrimitiveType)
+                        .invoke(om, pkg, 0)?.toString()
+                }.getOrNull()
+                Logx.i(LogTags.HOME, "Dock毛玻璃RRO启用结果", "ok" to ok, "overlayInfo" to (info ?: "null"))
             }.onFailure {
-                Log.w(TAG, "ensureOemDockGlassOverlay failed", it)
+                Logx.w(LogTags.HOME, "Dock毛玻璃RRO安装或启用失败（实车若签名不一致需确认overlay状态）", it)
             }
         }.start()
     }
@@ -1509,11 +1537,19 @@ object OemCardEnhancer {
             OemWidgetKind.CLIMATE -> OemClimateCard(ctx, night)
             OemWidgetKind.QUICK_APPS -> OemQuickAppsCard(ctx, night)
             OemWidgetKind.CLOCK_WEATHER -> OemClockWeatherCard(ctx, night)
+            OemWidgetKind.TRIP_ENERGY -> OemTripEnergyCard(ctx, night)
+            OemWidgetKind.AMAP_PIP -> {
+                val pkg = detectAmapPackage(ctx) ?: "com.autonavi.amapauto"
+                OemAmapPipCard(ctx, pkg, night).also {
+                    activeLibraryPipCardRef = WeakReference(it)
+                }
+            }
         }.apply {
             tag = kind.viewTag
         }
 
-        val inset = dpInt(ctx, 10)
+        // 与原厂卡片（Driver Score / Car Manager / My Car）保持像素级一致的四周边距（20dp，570×790）
+        val inset = dpInt(ctx, 20)
         hostView.addView(
             card,
             FrameLayout.LayoutParams(
@@ -1524,7 +1560,7 @@ object OemCardEnhancer {
             },
         )
         keepOverlayOnTop(hostView, card, hideSiblings = true)
-        Log.i(TAG, "attached native library card: kind=${kind.name} label=${kind.label}")
+        Logx.i(LogTags.HOME, "挂载原车卡片库自定义卡片", "kind" to kind.name, "label" to kind.label)
     }
 
     // ------------------------------------------------------------------ 第2屏左侧整列：车控增强卡（保留兼容方法）

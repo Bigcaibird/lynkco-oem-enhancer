@@ -2,6 +2,8 @@ package com.cardesk.launcher.oem.widgets
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -11,9 +13,13 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.SceneQuickApps
 import com.cardesk.launcher.core.WEATHER_KEY_CITY
@@ -22,6 +28,9 @@ import com.cardesk.launcher.core.WEATHER_KEY_SKY
 import com.cardesk.launcher.core.WEATHER_KEY_TEMP
 import com.cardesk.launcher.core.WEATHER_PREFS_NAME
 import com.cardesk.launcher.core.WeatherDesk
+import com.cardesk.launcher.core.log.LogTags
+import com.cardesk.launcher.core.log.Logx
+import com.cardesk.launcher.ui.pip.PipSurface
 import com.cardesk.launcher.vehicle.HvacIds
 import com.cardesk.launcher.vehicle.HvacState
 import com.cardesk.launcher.vehicle.VehicleController
@@ -935,6 +944,334 @@ class OemClockWeatherCard(
             ambientText.text = String.format(Locale.US, "车外温度 %.1f°C", ambient)
         } else {
             ambientText.text = "车外温度 --°C"
+        }
+    }
+}
+
+// ==================================================================
+// 5. 行程能耗卡（1×2）
+// ==================================================================
+
+class OemTripEnergyCard(
+    context: Context,
+    private val night: Boolean,
+) : LinearLayout(context) {
+
+    private val bgCard = if (night) 0xFF1A1F29.toInt() else 0xFFFFFFFF.toInt()
+    private val bgTile = if (night) 0xFF242B38.toInt() else 0xFFF3F6FA.toInt()
+    private val accent = 0xFF00C2A8.toInt()
+    private val textMain = if (night) 0xFFF5F7FA.toInt() else 0xFF18202A.toInt()
+    private val textSub = if (night) 0xFF9AA5B4.toInt() else 0xFF6B7785.toInt()
+
+    private val tripKmText: TextView
+    private val tripSubText: TextView
+    private val avgFuelVal: TextView
+    private val trip1KmVal: TextView
+    private val batteryVal: TextView
+    private val aqiVal: TextView
+    private val maintText: TextView
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() {
+            refreshNow()
+            mainHandler.postDelayed(this, 2000L)
+        }
+    }
+
+    init {
+        orientation = VERTICAL
+        background = roundRect(bgCard, dp(context, 16))
+        setPadding(dpInt(context, 20), dpInt(context, 18), dpInt(context, 20), dpInt(context, 18))
+        isClickable = true
+
+        val header = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(
+            TextView(context).apply {
+                text = "行程能耗"
+                setTextColor(textMain)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                typeface = Typeface.DEFAULT_BOLD
+            },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
+        )
+        header.addView(
+            TextView(context).apply {
+                text = "本次行程"
+                setTextColor(accent)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                background = roundRect(if (night) 0xFF1D3436.toInt() else 0xFFE6F8F5.toInt(), dp(context, 10))
+                setPadding(dpInt(context, 10), dpInt(context, 4), dpInt(context, 10), dpInt(context, 4))
+            },
+        )
+        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        val heroBox = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = roundRect(bgTile, dp(context, 14))
+            setPadding(dpInt(context, 16), dpInt(context, 14), dpInt(context, 16), dpInt(context, 14))
+        }
+        heroBox.addView(
+            TextView(context).apply {
+                text = "本次行驶里程"
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            },
+        )
+        tripKmText = TextView(context).apply {
+            text = "-- km"
+            setTextColor(textMain)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        heroBox.addView(tripKmText)
+        tripSubText = TextView(context).apply {
+            text = "时长 -- · 本次耗油 --"
+            setTextColor(textSub)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+        heroBox.addView(
+            tripSubText,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dpInt(context, 4)
+            },
+        )
+        addView(
+            heroBox,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dpInt(context, 12)
+            },
+        )
+
+        val avgPair = makeMetricTile("平均油耗")
+        avgFuelVal = avgPair.second
+        val trip1Pair = makeMetricTile("累计行程")
+        trip1KmVal = trip1Pair.second
+        val batPair = makeMetricTile("电瓶电压")
+        batteryVal = batPair.second
+        val aqiPair = makeMetricTile("车内空气")
+        aqiVal = aqiPair.second
+
+        addView(
+            makePairRow(avgPair.first, trip1Pair.first),
+            LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpInt(context, 10) },
+        )
+        addView(
+            makePairRow(batPair.first, aqiPair.first),
+            LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpInt(context, 10) },
+        )
+
+        maintText = TextView(context).apply {
+            text = "距下次保养 -- km"
+            setTextColor(textSub)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            gravity = Gravity.CENTER
+        }
+        addView(
+            maintText,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dpInt(context, 10)
+            },
+        )
+        refreshNow()
+    }
+
+    private fun makeMetricTile(label: String): Pair<LinearLayout, TextView> {
+        val box = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundRect(bgTile, dp(context, 12))
+            setPadding(dpInt(context, 12), dpInt(context, 10), dpInt(context, 12), dpInt(context, 10))
+        }
+        box.addView(
+            TextView(context).apply {
+                text = label
+                setTextColor(textSub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            },
+        )
+        val tv = TextView(context).apply {
+            text = "--"
+            setTextColor(textMain)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        box.addView(
+            tv,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dpInt(context, 4)
+            },
+        )
+        return box to tv
+    }
+
+    private fun makePairRow(left: View, right: View): LinearLayout = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        addView(left, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { rightMargin = dpInt(context, 8) })
+        addView(right, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        mainHandler.removeCallbacks(ticker)
+        mainHandler.post(ticker)
+    }
+
+    override fun onDetachedFromWindow() {
+        mainHandler.removeCallbacks(ticker)
+        super.onDetachedFromWindow()
+    }
+
+    fun refreshNow() {
+        val info = runCatching {
+            VehicleSignalSampler.snapshot() ?: VehicleSignalSampler.ensureSnapshot()
+        }.getOrNull() ?: return
+        bind(info)
+    }
+
+    fun bind(info: VehicleInfo) {
+        tripKmText.text = info.tripKm?.let { String.format(Locale.US, "%.1f km", it) } ?: "-- km"
+        val durMin = info.tripDurationMs?.let { (it / 60_000.0).toInt() }
+        val durPart = if (durMin != null) "时长 ${durMin}分" else "时长 --"
+        val fuelPart = info.tripFuelConsumption?.let { String.format(Locale.US, "耗油 %.1fL", it) } ?: "耗油 --"
+        tripSubText.text = "$durPart · $fuelPart"
+
+        val avg = info.avgFuelConsumption ?: info.trip1AvgFuel
+        avgFuelVal.text = if (avg != null && avg > 0.0) String.format(Locale.US, "%.1f L", avg) else "--"
+        trip1KmVal.text = info.trip1Km?.let { String.format(Locale.US, "%.0f km", it) } ?: "--"
+        batteryVal.text = info.batteryVoltage?.let { String.format(Locale.US, "%.1f V", it) } ?: "--"
+        aqiVal.text = when {
+            info.aqiIndoor != null -> "AQI ${info.aqiIndoor}"
+            info.pm25Indoor != null -> "PM2.5 ${info.pm25Indoor}"
+            else -> "--"
+        }
+        maintText.text = info.maintenanceKm?.let { "距下次保养 $it km" } ?: "距下次保养 -- km"
+    }
+}
+
+// ==================================================================
+// 6. 高德画中画卡片（2×2 宽卡）
+// ==================================================================
+
+class OemAmapPipCard(
+    context: Context,
+    private val amapPkg: String,
+    private val night: Boolean,
+) : FrameLayout(context) {
+
+    private val pipSurface = PipSurface(context, if (night) Palettes.night else Palettes.day).apply {
+        cornerRadius = dp(context, 16)
+        skipOffscreenShift = true
+        setContentVisible(false)
+        disableHeaderOverlay()
+    }
+
+    init {
+        val radius = dp(context, 16)
+        background = roundRect(if (night) 0xFF141923.toInt() else 0xFFEAF0F6.toInt(), radius)
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+
+        addView(
+            pipSurface,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundRect(0xCC12161E.toInt(), dp(context, 12))
+            setPadding(dpInt(context, 8), dpInt(context, 4), dpInt(context, 8), dpInt(context, 4))
+        }
+        bar.addView(
+            TextView(context).apply {
+                text = "高德画中画"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dpInt(context, 4), 0, dpInt(context, 6), 0)
+            },
+        )
+        bar.addView(
+            makePill("刷新", 0xFF334155.toInt()) {
+                Logx.i(LogTags.HOME, "独立画中画卡片点击刷新", "pkg" to amapPkg)
+                pipSurface.setContentVisible(true)
+                pipSurface.show(amapPkg, "高德地图")
+                pipSurface.notifyLocationChanged()
+            },
+        )
+        bar.addView(
+            makePill("全屏", 0xFF00C2A8.toInt()) {
+                runCatching {
+                    val launch = context.packageManager.getLaunchIntentForPackage(amapPkg)?.apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (launch != null) context.startActivity(launch)
+                }
+            }.apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dpInt(context, 6)
+            },
+        )
+        addView(
+            bar,
+            LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END,
+            ).apply {
+                topMargin = dpInt(context, 10)
+                rightMargin = dpInt(context, 10)
+            },
+        )
+    }
+
+    private fun makePill(label: String, bg: Int, onClick: () -> Unit): TextView = TextView(context).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        background = roundRect(bg, dp(context, 8))
+        setPadding(dpInt(context, 10), dpInt(context, 4), dpInt(context, 10), dpInt(context, 4))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        setOnClickListener { onClick() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        postDelayed({
+            if (isAttachedToWindow) {
+                Logx.i(LogTags.HOME, "挂载独立 2x2 高德画中画卡片", "pkg" to amapPkg)
+                pipSurface.setContentVisible(true)
+                pipSurface.show(amapPkg, "高德地图")
+                pipSurface.notifyLocationChanged()
+            }
+        }, 350L)
+    }
+
+    override fun onDetachedFromWindow() {
+        runCatching { pipSurface.release("oem_library_pip_detach") }
+        super.onDetachedFromWindow()
+    }
+
+    fun setEditModeHidden(hidden: Boolean) {
+        if (hidden) {
+            pipSurface.visibility = View.INVISIBLE
+            pipSurface.setContentVisible(false)
+        } else {
+            pipSurface.visibility = View.VISIBLE
+            pipSurface.setContentVisible(true)
+            pipSurface.show(amapPkg, "高德地图")
+            post { pipSurface.notifyLocationChanged() }
         }
     }
 }
