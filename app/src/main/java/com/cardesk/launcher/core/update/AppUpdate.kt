@@ -100,6 +100,13 @@ object AppUpdate {
     /** 公共目录下的子目录名（诊断包、下载的更新包都放这儿）。 */
     const val PUBLIC_DIR_NAME = "CarDesk"
 
+    /** APK Manifest `<meta-data>` 中的车机目标机型键名（用于安装前防混装强校验）。 */
+    const val META_OEM_TARGET = "com.cardesk.oem.target"
+
+    /** 当前安装包编译目标机型（小写，如 `820a` / `e03`）。 */
+    fun currentTarget(): String =
+        BuildConfig.OEM_TARGET.trim().lowercase().ifEmpty { "820a" }
+
     // ------------------------------------------------------------------ 检查结果
 
     /** 检查结果。 */
@@ -190,11 +197,30 @@ object AppUpdate {
         branchSwitch: Boolean,
     ): Boolean = branchSwitch || isNewer(remote, localName, localCode)
 
-    /** 版本展示串：`1.0.1038（4134）`。 */
+    /** 版本展示串：`2.0.6-preview（4392 · 820A）`。 */
     fun versionLabel(context: Context): String {
         val name = currentVersionName(context)
         val code = currentVersionCode(context)
-        return if (code > 0) "$name（$code）" else name
+        val targetTag = currentTarget().uppercase()
+        return if (code > 0) "$name（$code · $targetTag）" else "$name（$targetTag）"
+    }
+
+    /**
+     * 更新清单的机型防混装校验（纯函数）。
+     *
+     * - 清单声明了 `target` 且与本机编译目标不一致：一律拦截；
+     * - 非默认 820A 目标（如 E03）若清单缺失 `target`：也拦截，防止误装未标记旧清单。
+     */
+    internal fun manifestTargetRejection(remoteTarget: String, ownTarget: String): String? {
+        val own = ownTarget.trim().lowercase().ifEmpty { "820a" }
+        val remote = remoteTarget.trim().lowercase()
+        return when {
+            remote.isNotEmpty() && remote != own ->
+                "更新包机型不匹配（本机 ${own.uppercase()}，远端 ${remote.uppercase()}），已拦截以防混装"
+            remote.isEmpty() && own != "820a" ->
+                "更新清单缺少机型标识（本机 ${own.uppercase()}），已拦截以防混装"
+            else -> null
+        }
     }
 
     // ------------------------------------------------------------------ 查询
@@ -255,6 +281,15 @@ object AppUpdate {
                 Logx.w(LogTags.SETTING, "检查更新：清单读不懂", "url" to url, "channel" to ch)
                 return CheckResult.Failed("更新清单读不懂（格式不对）")
             }
+            val targetReject = manifestTargetRejection(release.target, currentTarget())
+            if (targetReject != null) {
+                Logx.w(
+                    LogTags.SETTING, "检查更新拦截：机型不匹配",
+                    "url" to url, "channel" to ch,
+                    "ownTarget" to currentTarget(), "remoteTarget" to release.target.ifEmpty { "<missing>" },
+                )
+                return CheckResult.Failed(targetReject)
+            }
             if (shouldOffer(release, current, currentCode, branchSwitch)) {
                 Logx.i(
                     LogTags.SETTING,
@@ -307,6 +342,15 @@ object AppUpdate {
      * @return 下载好的文件；失败返回 null。
      */
     fun download(context: Context, release: R2Release, onProgress: (Int) -> Unit): File? {
+        val targetReject = manifestTargetRejection(release.target, currentTarget())
+        if (targetReject != null) {
+            Logx.w(
+                LogTags.SETTING, "更新下载拦截：机型不匹配",
+                "ownTarget" to currentTarget(), "remoteTarget" to release.target.ifEmpty { "<missing>" },
+                "version" to release.version,
+            )
+            return null
+        }
         val apk = release.apk
         if (apk == null || apk.url.isBlank()) {
             Logx.w(LogTags.SETTING, "更新下载失败：清单里没有安装包", "version" to release.version)
@@ -391,16 +435,25 @@ object AppUpdate {
         allowDowngrade: Boolean,
         requireOwnPackage: Boolean,
     ): InstallResult {
-        val archivePkg = readArchivePackage(context, apk)
-        val rejection = archiveRejection(archivePkg, context.packageName, requireOwnPackage)
+        val (archivePkg, archiveTarget) = readArchiveIdentity(context, apk)
+        val ownTarget = currentTarget()
+        val rejection = archiveRejection(
+            archivePkg = archivePkg,
+            ownPkg = context.packageName,
+            archiveTarget = archiveTarget,
+            ownTarget = ownTarget,
+            requireOwnPackage = requireOwnPackage,
+        )
         if (rejection != null) {
             Logx.w(
                 LogTags.SETTING,
                 if (requireOwnPackage) "更新安装拦截" else "安装拦截",
                 "reason" to rejection,
                 "ownPackage" to requireOwnPackage,
-                "expected" to context.packageName,
-                "actual" to (archivePkg ?: "<invalid>"),
+                "expectedPkg" to context.packageName,
+                "actualPkg" to (archivePkg ?: "<invalid>"),
+                "expectedTarget" to ownTarget,
+                "actualTarget" to (archiveTarget ?: "<missing>"),
                 "path" to apk.absolutePath,
             )
             return InstallResult.Fail(rejection)
@@ -437,22 +490,38 @@ object AppUpdate {
     internal fun archiveRejection(
         archivePkg: String?,
         ownPkg: String,
+        archiveTarget: String?,
+        ownTarget: String,
         requireOwnPackage: Boolean,
-    ): String? = when {
-        archivePkg.isNullOrBlank() -> "安装包无法解析（文件不完整或不是 APK）"
-        requireOwnPackage && archivePkg != ownPkg -> "安装包签名或包名校验失败"
-        else -> null
+    ): String? {
+        val expected = ownTarget.trim().lowercase().ifEmpty { "820a" }
+        val actual = archiveTarget?.trim()?.lowercase().orEmpty()
+        return when {
+            archivePkg.isNullOrBlank() -> "安装包无法解析（文件不完整或不是 APK）"
+            requireOwnPackage && archivePkg != ownPkg -> "安装包签名或包名校验失败"
+            requireOwnPackage && actual.isEmpty() ->
+                "安装包缺少机型标识（本机 ${expected.uppercase()}），已拦截以防混装"
+            requireOwnPackage && actual != expected ->
+                "安装包机型不匹配（本机 ${expected.uppercase()}，安装包 ${actual.uppercase()}），已拦截以防混装"
+            else -> null
+        }
     }
 
     /**
-     * 从 APK 里读出包名（读不出来 = null）。
+     * 从 APK 归档读取包名与 `com.cardesk.oem.target` 机型标识。
      *
-     * 解包信息由系统解析，**不会**执行包里的任何代码 —— 这里只是拿它来判断
-     * 「这份文件到底是不是一个能装的 APK」，不是签名校验。
+     * 仅做清单元数据解析，不执行 APK 内代码；由于 820A 与 E03 共用包名 `ecarx.launcher3`
+     * 和同一平台签名，必须额外核验 `META_OEM_TARGET` 才能彻底杜绝跨车型混装。
      */
-    private fun readArchivePackage(context: Context, apk: File): String? = runCatching {
-        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
-    }.getOrNull()
+    @Suppress("DEPRECATION")
+    private fun readArchiveIdentity(context: Context, apk: File): Pair<String?, String?> = runCatching {
+        val pi = context.packageManager.getPackageArchiveInfo(
+            apk.absolutePath,
+            android.content.pm.PackageManager.GET_META_DATA,
+        ) ?: return@runCatching null to null
+        val target = pi.applicationInfo?.metaData?.getString(META_OEM_TARGET)?.trim()?.lowercase()
+        pi.packageName to target
+    }.getOrDefault(null to null)
 
     /** 已发布到公共目录的文件。 */
     private data class Published(val uri: android.net.Uri?, val location: String)

@@ -10,9 +10,12 @@
 """
 import argparse
 import datetime
+import glob
 import hashlib
 import hmac
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,6 +125,34 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def find_aapt2():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    hits = sorted(glob.glob(os.path.join(root, "toolchain", "sdk", "build-tools", "*", "aapt2")), reverse=True)
+    if hits:
+        return hits[0]
+    return shutil.which("aapt2")
+
+
+def read_apk_oem_target(apk_path):
+    aapt2 = find_aapt2()
+    if not aapt2:
+        return None
+    res = subprocess.run(
+        [aapt2, "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"],
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0:
+        return None
+    lines = res.stdout.splitlines()
+    for i, line in enumerate(lines):
+        if "com.cardesk.oem.target" in line:
+            for j in range(i + 1, min(i + 5, len(lines))):
+                m = re.search(r'android:value\([^)]*\)=\"([^\"]+)\"', lines[j])
+                if m:
+                    return m.group(1).strip().lower()
+    return ""
+
+
 def load_target_prefix(target):
     env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "targets", f"{target}.env")
     if not os.path.isfile(env_path):
@@ -147,7 +178,21 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
-    base_prefix = load_target_prefix(args.target)
+    target = args.target.strip().lower()
+    with open(args.manifest, "r", encoding="utf-8") as f:
+        manifest_obj = json.load(f)
+    m_target = str(manifest_obj.get("target", "")).strip().lower()
+    if m_target != target:
+        sys.exit(f"防混装拦截：清单 target={m_target or '<missing>'}，与 --target {target} 不一致")
+    m_sha = str((manifest_obj.get("apk") or {}).get("sha256", "")).strip().lower()
+    actual_sha = sha256_of(args.apk)
+    if m_sha and m_sha != actual_sha:
+        sys.exit(f"防混装拦截：APK SHA-256 与清单不一致（apk={actual_sha[:12]} manifest={m_sha[:12]}）")
+    apk_target = read_apk_oem_target(args.apk)
+    if apk_target is not None and apk_target != target:
+        sys.exit(f"防混装拦截：APK 机型为 {apk_target or '<missing>'}，与 --target {target} 不一致")
+
+    base_prefix = load_target_prefix(target)
     if args.channel == "preview":
         args.key_prefix = args.key_prefix or f"{base_prefix}/preview"
         args.manifest_key = args.manifest_key or f"{base_prefix}/preview/latest.json"

@@ -215,13 +215,13 @@ cat > "$WORK/oem/res/values/cardesk_themes.xml" <<'EOF'
 </resources>
 EOF
 
-python3 - "$WORK/oem" "$VER_CODE" "$ENHANCED_VER_NAME" "$OEM_HOOK_PROFILE" <<'PY'
+python3 - "$WORK/oem" "$VER_CODE" "$ENHANCED_VER_NAME" "$OEM_HOOK_PROFILE" "$OEM_TARGET" <<'PY'
 import os
 import re
 import sys
 import xml.etree.ElementTree as ET
 
-oem_dir, ver_code, ver_name, hook_profile = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+oem_dir, ver_code, ver_name, hook_profile, oem_target = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 if hook_profile not in ("820a_launcher3", "e03_launcher"):
     raise SystemExit(f"Unsupported OEM_HOOK_PROFILE: {hook_profile}")
 
@@ -736,9 +736,17 @@ tree_v = ET.parse(manifest_path)
 root_v = tree_v.getroot()
 root_v.set(f"{{{ANDROID_NS}}}versionCode", str(ver_code))
 root_v.set(f"{{{ANDROID_NS}}}versionName", str(ver_name))
+app_v = root_v.find("application")
+if app_v is not None:
+    for md in list(app_v.findall("meta-data")):
+        if md.get(f"{{{ANDROID_NS}}}name") == "com.cardesk.oem.target":
+            app_v.remove(md)
+    md_el = ET.SubElement(app_v, "meta-data")
+    md_el.set(f"{{{ANDROID_NS}}}name", "com.cardesk.oem.target")
+    md_el.set(f"{{{ANDROID_NS}}}value", oem_target.strip().lower())
 tree_v.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
-print(f"    Hooked Launcher.smali + {r_name}, versionCode={ver_code} ({ver_name})")
+print(f"    Hooked Launcher.smali + {r_name}, target={oem_target}, versionCode={ver_code} ({ver_name})")
 PY
 
 echo "==> [4/6] Rebuilding patched OEM APK with apktool..."
