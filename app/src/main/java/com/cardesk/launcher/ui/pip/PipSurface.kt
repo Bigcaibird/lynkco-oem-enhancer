@@ -324,6 +324,19 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
                 if (child is ViewGroup) {
                     for (j in 0 until child.childCount) {
                         val inner = child.getChildAt(j) ?: continue
+                        if (inner is android.view.SurfaceView) {
+                            // 触发 RenderNode 位置更新并显式调用 SurfaceView.updateSurface()，
+                            // 防止 Android 9 在 Workspace 横向滚动后 mSurfaceControl 停留在旧坐标。
+                            val oldTx = inner.translationX
+                            inner.translationX = oldTx + 0.5f
+                            inner.translationX = oldTx
+                            runCatching {
+                                android.view.SurfaceView::class.java
+                                    .getDeclaredMethod("updateSurface")
+                                    .apply { isAccessible = true }
+                                    .invoke(inner)
+                            }
+                        }
                         inner.requestLayout()
                         inner.invalidate()
                     }
