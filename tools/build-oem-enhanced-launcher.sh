@@ -74,7 +74,7 @@ PLATFORM_CERT="$CARDESK_DIR/platform-key/platform.x509.pem"
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   echo "==> [1/6] Building engine classes (target=$TARGET, package=$OEM_PACKAGE, r2=$OEM_UPDATE_PREFIX)..."
   (cd "$CARDESK_DIR" && "$GRADLE" assembleSystem \
-    -PcardeskPackage="$OEM_PACKAGE" \
+    -PoemPackage="$OEM_PACKAGE" \
     -PoemTarget="$TARGET" \
     -PoemUpdatePrefix="$OEM_UPDATE_PREFIX" \
     -PoemDockHeightDp="$OEM_DOCK_HEIGHT_DP" \
