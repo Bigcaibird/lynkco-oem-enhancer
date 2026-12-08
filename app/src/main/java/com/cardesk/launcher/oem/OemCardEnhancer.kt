@@ -306,7 +306,7 @@ object OemCardEnhancer {
     private fun ensureWallpaperScenePage(activity: Activity) {
         runCatching {
             val decor = activity.window.decorView as? ViewGroup ?: return
-            val workspace = findViewByClassName(decor, "ecarx.launcher3.Workspace") as? ViewGroup ?: return
+            val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return
             val getIdx = workspace.javaClass.getMethod("getPageIndexForScreenId", Long::class.javaPrimitiveType)
             val existingIdx = (getIdx.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? Int) ?: -1
             if (existingIdx >= 0) {
@@ -328,7 +328,7 @@ object OemCardEnhancer {
             runCatching { cellLayout.javaClass.getMethod("disableDragTarget").invoke(cellLayout) }
             val countX = (cellLayout.javaClass.getMethod("getCountX").invoke(cellLayout) as? Int) ?: 3
             val countY = (cellLayout.javaClass.getMethod("getCountY").invoke(cellLayout) as? Int) ?: 2
-            val lpCls = Class.forName("ecarx.launcher3.CellLayout\$LayoutParams", false, workspace.javaClass.classLoader)
+            val lpCls = Class.forName(OemTargetProfile.cellLayoutParamsClassName, false, workspace.javaClass.classLoader)
             val lp = lpCls.getConstructor(
                 Int::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType,
@@ -502,7 +502,7 @@ object OemCardEnhancer {
             writeIntField(activity, "mMoveBackCount", 0)
             val intent = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
-                component = ComponentName("ecarx.launcher3", "ecarx.launcher3.Launcher")
+                component = ComponentName(activity.packageName, OemTargetProfile.launcherActivityClass)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             }
             activity.startActivity(intent)
@@ -521,7 +521,7 @@ object OemCardEnhancer {
             pendingResumeWake = null
             if (!HomeForeground.isForeground) return@Runnable
             val decor = activity.window.decorView as? ViewGroup
-            val workspace = decor?.let { findViewByClassName(it, "ecarx.launcher3.Workspace") as? ViewGroup }
+            val workspace = decor?.let { findViewByClassName(it, OemTargetProfile.workspaceClassName) as? ViewGroup }
             if (workspace != null) {
                 runCatching { syncPipWithWorkspace(workspace) }
                     .onFailure { Log.w(TAG, "syncPipWithWorkspace on resume failed", it) }
@@ -609,16 +609,16 @@ object OemCardEnhancer {
     }
 
     private fun isWeatherWidgetPackage(pkg: String): Boolean =
-        pkg == "com.ecarx.smartcloud"
+        OemTargetProfile.isWeatherWidgetPackage(pkg)
 
     private fun isNavWidgetPackage(pkg: String): Boolean =
-        pkg == "ecarx.naviservice" || pkg.startsWith("com.autonavi.")
+        OemTargetProfile.isNavWidgetPackage(pkg)
 
     private fun isMediaSlotPackage(pkg: String): Boolean =
-        pkg == "ecarx.calendar"
+        OemTargetProfile.isMediaSlotPackage(pkg)
 
     private fun isVehicleSlotPackage(pkg: String): Boolean =
-        pkg == "ecarx.membercenter"
+        OemTargetProfile.isVehicleSlotPackage(pkg)
 
     private fun isNightMode(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -646,19 +646,22 @@ object OemCardEnhancer {
      * 100% 保留原厂空调/导航图标，透出桌面底层 112px 高斯模糊毛玻璃条。
      */
     private fun ensureOemDockGlassOverlay(appCtx: Context) {
+        val pkg = OemTargetProfile.dockRroPkg
+        val assetName = OemTargetProfile.dockRroAsset
+        val targetVer = OemTargetProfile.dockRroVersion
+        if (pkg.isBlank() || assetName.isBlank()) return
         Thread {
             runCatching {
-                val pkg = "com.cardesk.oemdock.glass.overlay"
                 val installedVer = runCatching {
                     @Suppress("DEPRECATION")
                     appCtx.packageManager.getPackageInfo(pkg, 0).versionCode
                 }.getOrDefault(0)
-                if (installedVer < 3) {
+                if (installedVer < targetVer) {
                     val installer = appCtx.packageManager.packageInstaller
                     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                     val sid = installer.createSession(params)
                     installer.openSession(sid).use { session ->
-                        appCtx.assets.open("oem-dock-glass-overlay.apk").use { input ->
+                        appCtx.assets.open(assetName).use { input ->
                             session.openWrite("overlay.apk", 0, -1).use { out ->
                                 input.copyTo(out)
                                 session.fsync(out)

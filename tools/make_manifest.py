@@ -27,8 +27,21 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def load_target_prefix(target):
+    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "targets", f"{target}.env")
+    if not os.path.isfile(env_path):
+        sys.exit(f"未找到车机目标配置：{env_path}")
+    with open(env_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith("OEM_UPDATE_PREFIX="):
+                return line.split("=", 1)[1].strip().strip('"').strip("'").strip("/")
+    return DEFAULT_KEY_PREFIX
+
+
 def main():
     ap = argparse.ArgumentParser(description="生成 LynkScape OEM 增强版 R2 更新清单")
+    ap.add_argument("--target", default="820a", help="车机目标（对应 targets/<target>.env，如 820a / e03）")
     ap.add_argument("--apk", required=True, help="APK 路径")
     ap.add_argument("--version", required=True, help="版本号，如 2.0.5-preview")
     ap.add_argument("--code", type=int, required=True, help="versionCode，如 4391")
@@ -52,7 +65,8 @@ def main():
             notes = f.read().strip()
     notes = with_contact_line(notes)
 
-    prefix = args.key_prefix or (PREVIEW_KEY_PREFIX if args.channel == "preview" else DEFAULT_KEY_PREFIX)
+    base_prefix = load_target_prefix(args.target)
+    prefix = args.key_prefix or (f"{base_prefix}/preview" if args.channel == "preview" else base_prefix)
     key = args.key or f"{prefix}/{os.path.basename(args.apk)}"
     published_at = args.published_at or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 

@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.cardesk.launcher.BuildConfig
 import com.cardesk.launcher.core.SystemOps
 import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
@@ -48,11 +49,11 @@ object AppUpdate {
     /** 更新源的域名（自定义域，走 Cloudflare CDN）。 */
     const val R2_HOST = "file.chuxi.bid"
 
-    /** 更新清单的路径（R2 对象 key，独立于 CarDesk，专用于原车桌面增强版）。 */
-    const val MANIFEST_PATH = "oem-enhancer/latest.json"
+    /** 更新清单的路径（R2 对象 key，按车型 target 隔离，默认 `oem-enhancer/latest.json`）。 */
+    val MANIFEST_PATH: String = "${BuildConfig.OEM_UPDATE_PREFIX.trim('/').ifEmpty { "oem-enhancer" }}/latest.json"
 
     /** 正式版更新清单的完整地址（App 每次「检查更新」就拉这一个文件）。 */
-    const val MANIFEST_URL = "https://$R2_HOST/$MANIFEST_PATH"
+    val MANIFEST_URL: String = "https://$R2_HOST/$MANIFEST_PATH"
 
     // ------------------------------------------------------------------ 更新通道
 
@@ -71,8 +72,8 @@ object AppUpdate {
     /** 更新通道：**开发版**（`preview`）。 */
     const val CHANNEL_PREVIEW = "preview"
 
-    /** 开发版更新清单的路径（R2 对象 key，独立于 CarDesk）。 */
-    const val MANIFEST_PATH_PREVIEW = "oem-enhancer/preview/latest.json"
+    /** 开发版更新清单的路径（R2 对象 key，按车型 target 隔离，默认 `oem-enhancer/preview/latest.json`）。 */
+    val MANIFEST_PATH_PREVIEW: String = "${BuildConfig.OEM_UPDATE_PREFIX.trim('/').ifEmpty { "oem-enhancer" }}/preview/latest.json"
 
     /** 把任意输入归一成已知通道（空/未知一律当正式版，别让脏数据把用户带到开发版）。 */
     fun normalizeChannel(raw: String?): String =

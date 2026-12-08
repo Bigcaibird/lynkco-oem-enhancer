@@ -23,15 +23,17 @@ export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$ROOT_DIR/.gradle-home}"
 GRADLE="${CARDESK_GRADLE:-$TOOLCHAIN/gradle-8.7/bin/gradle}"
 BUILD_TOOLS="$TOOLCHAIN/sdk/build-tools/34.0.0"
 
-OEM_APK="${OEM_APK:-$ROOT_DIR/Lynkco-AAOS28-820A-share-202611161049/extract/priv-app/ecarx.launcher3/base.apk}"
+TARGET="820a"
+OEM_APK_ARG=""
 CARDESK_APK=""
-OUT_APK="$CARDESK_DIR/dist/ecarx.launcher3-oem-enhanced.apk"
+OUT_APK=""
 CHANNEL="stable"
 SKIP_BUILD=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --oem-apk) OEM_APK="$2"; shift 2 ;;
+    --target) TARGET="$2"; shift 2 ;;
+    --oem-apk) OEM_APK_ARG="$2"; shift 2 ;;
     --cardesk-apk) CARDESK_APK="$2"; SKIP_BUILD=1; shift 2 ;;
     --out) OUT_APK="$2"; shift 2 ;;
     --channel) CHANNEL="$2"; shift 2 ;;
@@ -42,15 +44,44 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -f "$OEM_APK" ]] || { echo "ERROR: OEM APK not found: $OEM_APK" >&2; exit 1; }
+TARGET_ENV="$CARDESK_DIR/targets/${TARGET}.env"
+[[ -f "$TARGET_ENV" ]] || { echo "ERROR: target profile not found: $TARGET_ENV" >&2; exit 1; }
+# shellcheck source=/dev/null
+source "$TARGET_ENV"
+
+OEM_APK="${OEM_APK_ARG:-${OEM_APK:-$OEM_APK_DEFAULT}}"
+OEM_PACKAGE="${OEM_PACKAGE:-ecarx.launcher3}"
+OEM_HOOK_PROFILE="${OEM_HOOK_PROFILE:-820a_launcher3}"
+OEM_UPDATE_PREFIX="${OEM_UPDATE_PREFIX:-oem-enhancer}"
+OEM_DOCK_HEIGHT_DP="${OEM_DOCK_HEIGHT_DP:-112}"
+OEM_DOCK_RRO_ASSET="${OEM_DOCK_RRO_ASSET:-}"
+OEM_DOCK_RRO_PKG="${OEM_DOCK_RRO_PKG:-}"
+OEM_DOCK_RRO_VERSION="${OEM_DOCK_RRO_VERSION:-0}"
+if [[ -z "$OUT_APK" ]]; then
+  if [[ "$TARGET" == "820a" ]]; then
+    OUT_APK="$CARDESK_DIR/dist/ecarx.launcher3-oem-enhanced.apk"
+  else
+    OUT_APK="$CARDESK_DIR/dist/${OEM_PACKAGE}-${TARGET}-oem-enhanced.apk"
+  fi
+fi
+
+[[ -f "$OEM_APK" ]] || { echo "ERROR: OEM APK not found for target '$TARGET': $OEM_APK (pass --oem-apk <path> or place it at OEM_APK_DEFAULT)" >&2; exit 1; }
 command -v apktool >/dev/null || { echo "ERROR: apktool not found" >&2; exit 1; }
 
 PLATFORM_KEY="$CARDESK_DIR/platform-key/platform.pk8"
 PLATFORM_CERT="$CARDESK_DIR/platform-key/platform.x509.pem"
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
-  echo "==> [1/6] Building CarDesk engine classes (package=ecarx.launcher3)..."
-  (cd "$CARDESK_DIR" && "$GRADLE" assembleSystem -PcardeskPackage=ecarx.launcher3 --offline)
+  echo "==> [1/6] Building engine classes (target=$TARGET, package=$OEM_PACKAGE, r2=$OEM_UPDATE_PREFIX)..."
+  (cd "$CARDESK_DIR" && "$GRADLE" assembleSystem \
+    -PcardeskPackage="$OEM_PACKAGE" \
+    -PoemTarget="$TARGET" \
+    -PoemUpdatePrefix="$OEM_UPDATE_PREFIX" \
+    -PoemDockHeightDp="$OEM_DOCK_HEIGHT_DP" \
+    -PoemDockRroAsset="$OEM_DOCK_RRO_ASSET" \
+    -PoemDockRroPkg="$OEM_DOCK_RRO_PKG" \
+    -PoemDockRroVersion="$OEM_DOCK_RRO_VERSION" \
+    --offline)
 fi
 
 if [[ -z "$CARDESK_APK" ]]; then
@@ -99,13 +130,15 @@ cat > "$WORK/oem/res/values/cardesk_themes.xml" <<'EOF'
 </resources>
 EOF
 
-python3 - "$WORK/oem" "$VER_CODE" "$ENHANCED_VER_NAME" <<'PY'
+python3 - "$WORK/oem" "$VER_CODE" "$ENHANCED_VER_NAME" "$OEM_HOOK_PROFILE" <<'PY'
 import os
 import re
 import sys
 import xml.etree.ElementTree as ET
 
-oem_dir, ver_code, ver_name = sys.argv[1], sys.argv[2], sys.argv[3]
+oem_dir, ver_code, ver_name, hook_profile = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+if hook_profile not in ("820a_launcher3", "e03_launcher"):
+    raise SystemExit(f"Unsupported OEM_HOOK_PROFILE: {hook_profile}")
 
 # --- 1. Manifest 追加车控增强所需权限与方控广播 ---
 ANDROID_NS = "http://schemas.android.com/apk/res/android"

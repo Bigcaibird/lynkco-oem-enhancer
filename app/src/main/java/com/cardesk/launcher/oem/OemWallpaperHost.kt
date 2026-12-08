@@ -70,7 +70,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             val density = resources.displayMetrics.density
-            val navH = 112f * density
+            val navH = OemTargetProfile.dockHeightDp * density
             val featherH = (h - navH).coerceAtLeast(1f)
             val night = Skin.isNight
 
@@ -136,11 +136,14 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             videoView,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        val dockH = (192f * resources.displayMetrics.density + 0.5f).toInt()
-        addView(
-            dockGlassStrip,
-            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dockH, Gravity.BOTTOM),
-        )
+        val dockDp = OemTargetProfile.dockHeightDp
+        if (dockDp > 0f) {
+            val stripH = ((dockDp + 80f) * resources.displayMetrics.density + 0.5f).toInt()
+            addView(
+                dockGlassStrip,
+                LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripH, Gravity.BOTTOM),
+            )
+        }
         videoView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 surfaceAvailable = true
