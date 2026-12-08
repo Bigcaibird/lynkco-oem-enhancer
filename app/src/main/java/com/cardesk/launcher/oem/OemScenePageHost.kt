@@ -207,16 +207,23 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
 
     override fun onLyricChanged(timeline: LyricTimeline?, index: Int, wipe: Float) {
         post {
-            if (timeline == null || timeline.isEmpty || index !in timeline.lines.indices) {
+            if (timeline != null && !timeline.isEmpty) {
+                if (index in timeline.lines.indices) {
+                    scenePage.setLyricWindow(timeline.lines.map { it.text }, index)
+                    scenePage.lyricWipe = wipe
+                } else {
+                    scenePage.setLyricWindow(emptyList(), -1)
+                    scenePage.lyricPrev = ""
+                    scenePage.lyricCurrent = timeline.lines[0].text
+                    scenePage.lyricNext = timeline.lines.getOrNull(1)?.text ?: ""
+                    scenePage.lyricWipe = 0f
+                }
+            } else {
+                scenePage.setLyricWindow(emptyList(), -1)
                 scenePage.lyricPrev = ""
-                scenePage.lyricCurrent = ""
+                scenePage.lyricCurrent = MusicController.get().lyricState
                 scenePage.lyricNext = ""
                 scenePage.lyricWipe = 0f
-            } else {
-                scenePage.lyricPrev = timeline.lines.getOrNull(index - 1)?.text ?: ""
-                scenePage.lyricCurrent = timeline.lines[index].text
-                scenePage.lyricNext = timeline.lines.getOrNull(index + 1)?.text ?: ""
-                scenePage.lyricWipe = wipe
             }
             scenePage.invalidate()
         }

@@ -415,12 +415,18 @@ object OnlineLyricCatalog {
     fun buildSongKey(mediaId: String?, title: String, artist: String): String =
         LyricMatch.buildSongKey(mediaId, LyricMatch.clean(title, artist).title)
 
-    private fun providerOrder(sourcePkg: String?): List<Provider> = when (sourcePkg) {
-        "com.kugou.android.auto" -> listOf(KugouProvider, NeteaseProvider, QqProvider)
-        "com.tencent.qqmusiccar" -> listOf(QqProvider, NeteaseProvider, KugouProvider)
-        // 第127轮：汽水音乐车机版**不向第三方暴露歌词**（见 [SodaMediaSource]），
-        // 只能联网查；它的曲库以抖音热歌为主 → 网易云覆盖最好，排第一。
-        else -> listOf(NeteaseProvider, QqProvider, KugouProvider)
+    private fun providerOrder(sourcePkg: String?): List<Provider> {
+        val lower = sourcePkg?.lowercase().orEmpty()
+        return when {
+            lower == "com.kugou.android.auto" -> listOf(KugouProvider, NeteaseProvider, QqProvider)
+            lower == "com.tencent.qqmusiccar" ||
+                lower.contains("wecarflow") ||
+                lower.contains("aiquting") ||
+                lower.contains("qqmusictv") -> listOf(QqProvider, NeteaseProvider, KugouProvider)
+            // 第127轮：汽水音乐车机版**不向第三方暴露歌词**（见 [SodaMediaSource]），
+            // 只能联网查；它的曲库以抖音热歌为主 → 网易云覆盖最好，排第一。
+            else -> listOf(NeteaseProvider, QqProvider, KugouProvider)
+        }
     }
 
     private fun isNeteasePackage(pkg: String?): Boolean {
