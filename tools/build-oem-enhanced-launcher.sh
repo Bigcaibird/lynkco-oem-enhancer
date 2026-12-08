@@ -105,7 +105,7 @@ echo "==> [2/6] Decoding OEM ecarx.launcher3..."
 apktool d -f -o "$WORK/oem" "$OEM_APK" >/dev/null
 
 echo "==> [3/6] Merging minimal resources, Manifest & injecting OemCardEnhancer hooks..."
-mkdir -p "$WORK/oem/assets" "$WORK/oem/res/drawable" "$WORK/oem/res/drawable-nodpi" "$WORK/oem/res/values"
+mkdir -p "$WORK/oem/assets" "$WORK/oem/res/drawable" "$WORK/oem/res/drawable-nodpi" "$WORK/oem/res/values" "$WORK/oem/res/layout" "$WORK/oem/res/xml"
 
 if [[ -d "$CARDESK_DIR/app/src/main/assets" ]]; then
   (cd "$CARDESK_DIR/app/src/main/assets" && tar --exclude='.gitignore' -cf - .) | (cd "$WORK/oem/assets" && tar -xf -)
@@ -115,6 +115,28 @@ cp "$CARDESK_DIR/app/src/main/res/drawable/ic_cardesk.xml" "$WORK/oem/res/drawab
 cp "$CARDESK_DIR/app/src/main/res/drawable/launch_background.xml" "$WORK/oem/res/drawable/launch_background.xml"
 cp "$CARDESK_DIR/app/src/main/res/drawable-nodpi/qq_group_qr.webp" "$WORK/oem/res/drawable-nodpi/qq_group_qr.webp"
 cp "$CARDESK_DIR/app/src/main/res/mipmap-xxhdpi/ic_launcher.png" "$WORK/oem/res/drawable-nodpi/ic_cardesk_launcher.png"
+cp "$CARDESK_DIR/app/src/main/res/drawable-nodpi"/oem_widget_preview_*.png "$WORK/oem/res/drawable-nodpi/"
+
+cat > "$WORK/oem/res/layout/oem_card_widget_placeholder.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />
+EOF
+
+for key in quick_control music_lyric vehicle_status climate quick_apps clock_weather; do
+  cat > "$WORK/oem/res/xml/oem_widget_${key}.xml" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/oem_card_widget_placeholder"
+    android:minHeight="240dp"
+    android:minWidth="180dp"
+    android:previewImage="@drawable/oem_widget_preview_${key}"
+    android:resizeMode="none"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />
+EOF
+done
 
 cat > "$WORK/oem/res/values/cardesk_themes.xml" <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
@@ -289,6 +311,78 @@ extra_components_xml = """
             <action android:name="ecarx.intent.action.ECARX_KEY_RMULTIFUNCTION_EVENT" />
         </intent-filter>
     </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemQuickControlWidgetProvider"
+        android:exported="true"
+        android:label="快捷车控">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_quick_control" />
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemMusicLyricWidgetProvider"
+        android:exported="true"
+        android:label="音乐歌词">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_music_lyric" />
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemVehicleStatusWidgetProvider"
+        android:exported="true"
+        android:label="车况续航">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_vehicle_status" />
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemClimateWidgetProvider"
+        android:exported="true"
+        android:label="空调控制">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_climate" />
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemQuickAppsWidgetProvider"
+        android:exported="true"
+        android:label="快捷应用">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_quick_apps" />
+    </receiver>
+
+    <receiver
+        android:name="com.cardesk.launcher.oem.widgets.OemClockWeatherWidgetProvider"
+        android:exported="true"
+        android:label="时钟天气">
+        <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent-filter>
+        <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/oem_widget_clock_weather" />
+    </receiver>
 </components>
 """
 existing_names = {el.get(A + "name") for el in app_el if el.get(A + "name")}
@@ -445,6 +539,47 @@ ws_text = edit_method_re.sub(
 )
 with open(workspace_smali, "w", encoding="utf-8") as f:
     f.write(ws_text)
+
+# --- 3e. 注入 LauncherImpl.completeAddAppWidget() 钩子，使从原车「+ 添加卡片」新增的卡片立刻挂载实时视图 ---
+launcher_impl_smali = os.path.join(smali_dir, "LauncherImpl.smali")
+with open(launcher_impl_smali, "r", encoding="utf-8") as f:
+    li_text = f.read()
+
+add_widget_hook_re = re.compile(
+    r"(\.method completeAddAppWidget\(IJJLandroid/appwidget/AppWidgetHostView;Lecarx/launcher3/LauncherAppWidgetProviderInfo;\)V[\s\S]*?"
+    r"invoke-virtual \{v0, v1, v3\}, Lecarx/launcher3/LauncherImpl;->addWidgetToAutoAdvanceIfNeeded\(Landroid/view/View;Landroid/appwidget/AppWidgetProviderInfo;\)V\s+)"
+    r"(\.line \d+\s+iget-object v1, v0, Lecarx/launcher3/LauncherImpl;->mWorkspace:Lecarx/launcher3/Workspace;\s+invoke-virtual \{v1\}, Lecarx/launcher3/Workspace;->addWidgetPlus\(\)V)",
+)
+assert add_widget_hook_re.search(li_text), "completeAddAppWidget addWidgetPlus anchor not found in LauncherImpl.smali"
+li_text = add_widget_hook_re.sub(
+    r"\1invoke-static {v0, v13}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onBindAppWidget(Ljava/lang/Object;Ljava/lang/Object;)V\n\n    \2",
+    li_text,
+    count=1,
+)
+with open(launcher_impl_smali, "w", encoding="utf-8") as f:
+    f.write(li_text)
+
+# --- 3f. 将自身包名 ecarx.launcher3 加入 LauncherModel.WIDGET_PACKAGE_WHITE_LIST，放行 6 张自研卡片进入原车卡片库 ---
+launcher_model_smali = os.path.join(smali_dir, "LauncherModel.smali")
+with open(launcher_model_smali, "r", encoding="utf-8") as f:
+    lm_text = f.read()
+
+wl_anchor = (
+    '    sget-object v0, Lecarx/launcher3/LauncherModel;->WIDGET_PACKAGE_WHITE_LIST:Ljava/util/HashSet;\n\n'
+    '    const-string v1, "ecarx.autosecure"\n\n'
+    '    invoke-virtual {v0, v1}, Ljava/util/HashSet;->add(Ljava/lang/Object;)Z'
+)
+assert wl_anchor in lm_text, "WIDGET_PACKAGE_WHITE_LIST anchor not found in LauncherModel.smali"
+lm_text = lm_text.replace(
+    wl_anchor,
+    wl_anchor
+    + '\n\n    sget-object v0, Lecarx/launcher3/LauncherModel;->WIDGET_PACKAGE_WHITE_LIST:Ljava/util/HashSet;\n\n'
+    + '    const-string v1, "ecarx.launcher3"\n\n'
+    + '    invoke-virtual {v0, v1}, Ljava/util/HashSet;->add(Ljava/lang/Object;)Z',
+    1,
+)
+with open(launcher_model_smali, "w", encoding="utf-8") as f:
+    f.write(lm_text)
 
 # --- 4. 更新 apktool.yml 与 AndroidManifest.xml 的 versionCode / versionName ---
 yml_path = os.path.join(oem_dir, "apktool.yml")

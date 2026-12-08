@@ -50,6 +50,11 @@ import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
 import com.cardesk.launcher.core.media.MusicController
 import com.cardesk.launcher.core.media.TrackInfo
+import com.cardesk.launcher.oem.widgets.OemClimateCard
+import com.cardesk.launcher.oem.widgets.OemClockWeatherCard
+import com.cardesk.launcher.oem.widgets.OemQuickAppsCard
+import com.cardesk.launcher.oem.widgets.OemVehicleStatusCard
+import com.cardesk.launcher.oem.widgets.OemWidgetKind
 import com.cardesk.launcher.ui.dialogs.DoorAlertDialog
 import com.cardesk.launcher.ui.pages.VehiclePage
 import com.cardesk.launcher.ui.pip.PipDividerView
@@ -99,6 +104,7 @@ object OemCardEnhancer {
     private var pendingLocationSync: Runnable? = null
     private var pendingEditExitSync: Runnable? = null
     private var workspaceInEditMode: Boolean = false
+    private var navSplitScreenId: Long = 1L
     private var scrollHookedWorkspaceHash: Int = 0
     private const val SCENE_PAGE_SCREEN_ID = 9001L
     private const val TAG_VEHICLE_PAGE_OVERLAY = "cardesk_oem_vehicle_detail_page"
@@ -158,18 +164,22 @@ object OemCardEnhancer {
             }
             val provider = readField(widgetInfo, "providerName") as? ComponentName ?: return
             val hostView = readField(widgetInfo, "hostView") as? AppWidgetHostView ?: return
+            val screenId = (readField(widgetInfo, "screenId") as? Long) ?: -1L
             val hostCtx: Context = activity ?: hostView.context.applicationContext
             val pkg = provider.packageName
-            Log.i(TAG, "onBindAppWidget: provider=$provider hostCtxPkg=${hostCtx.packageName}")
+            Log.i(TAG, "onBindAppWidget: provider=$provider screenId=$screenId hostCtxPkg=${hostCtx.packageName}")
+            val customKind = OemWidgetKind.fromComponent(provider)
             when {
-                isWeatherWidgetPackage(pkg) || isMediaSlotPackage(pkg) -> removeWidgetHostView(hostView, pkg)
+                customKind != null -> {
+                    attachCustomLibraryCard(hostView, hostCtx, activity, customKind)
+                }
                 isNavWidgetPackage(pkg) -> {
+                    if (screenId >= 0L) navSplitScreenId = screenId
                     attachSplitHomeCard(hostView, hostCtx)
                     if (activity != null) scheduleMountWallpaperScenePage(activity)
                 }
-                isVehicleSlotPackage(pkg) -> {
-                    attachVehicleCard(hostView, hostCtx)
-                    if (activity != null) scheduleMountWallpaperScenePage(activity)
+                (isWeatherWidgetPackage(pkg) || isMediaSlotPackage(pkg)) && screenId == navSplitScreenId -> {
+                    removeWidgetHostView(hostView, pkg)
                 }
             }
         }.onFailure {
@@ -1475,7 +1485,49 @@ object OemCardEnhancer {
             }
     }
 
-    // ------------------------------------------------------------------ 第2屏左侧整列：车控增强卡
+    // ------------------------------------------------------------------ 卡片库独立 1×2 增强卡片挂载
+
+    private fun attachCustomLibraryCard(
+        hostView: AppWidgetHostView,
+        ctx: Context,
+        activity: Activity?,
+        kind: OemWidgetKind,
+    ) {
+        if (hostView.findViewWithTag<View>(kind.viewTag) != null) return
+        ensureBackendStarted(ctx.applicationContext)
+
+        val night = isNightMode(ctx)
+        val card: View = when (kind) {
+            OemWidgetKind.QUICK_CONTROL -> OemVehicleCard(ctx, night).also {
+                activeVehicleCardRef?.get()?.detachObserver()
+                activeVehicleCardRef = WeakReference(it)
+            }
+            OemWidgetKind.MUSIC_LYRIC -> OemMediaCard(ctx, night)
+            OemWidgetKind.VEHICLE_STATUS -> OemVehicleStatusCard(ctx, night) {
+                openVehicleDetail(activity ?: ctx)
+            }
+            OemWidgetKind.CLIMATE -> OemClimateCard(ctx, night)
+            OemWidgetKind.QUICK_APPS -> OemQuickAppsCard(ctx, night)
+            OemWidgetKind.CLOCK_WEATHER -> OemClockWeatherCard(ctx, night)
+        }.apply {
+            tag = kind.viewTag
+        }
+
+        val inset = dpInt(ctx, 10)
+        hostView.addView(
+            card,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ).apply {
+                setMargins(inset, inset, inset, inset)
+            },
+        )
+        keepOverlayOnTop(hostView, card, hideSiblings = true)
+        Log.i(TAG, "attached native library card: kind=${kind.name} label=${kind.label}")
+    }
+
+    // ------------------------------------------------------------------ 第2屏左侧整列：车控增强卡（保留兼容方法）
 
     private fun attachVehicleCard(hostView: AppWidgetHostView, ctx: Context) {
         if (hostView.findViewWithTag<View>(TAG_VEHICLE_OVERLAY) != null) return
