@@ -1318,14 +1318,14 @@ object OemCardEnhancer {
             val lyricStage = LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dpInt(context, 8), dpInt(context, 12), dpInt(context, 8), dpInt(context, 12))
+                setPadding(dpInt(context, 6), dpInt(context, 10), dpInt(context, 6), dpInt(context, 10))
             }
             lyricPrevView = TextView(context).apply {
                 text = ""
                 gravity = Gravity.CENTER
                 setTextColor(textSub)
-                alpha = 0.65f
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                alpha = 0.72f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -1333,8 +1333,9 @@ object OemCardEnhancer {
                 text = ""
                 gravity = Gravity.CENTER
                 setTextColor(accent)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
                 typeface = Typeface.DEFAULT_BOLD
+                setLineSpacing(dp(context, 4), 1f)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -1342,14 +1343,14 @@ object OemCardEnhancer {
                 text = ""
                 gravity = Gravity.CENTER
                 setTextColor(textSub)
-                alpha = 0.65f
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                alpha = 0.72f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
             lyricStage.addView(lyricPrevView, LayoutParams(-1, -2))
-            lyricStage.addView(lyricMainView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 10) })
-            lyricStage.addView(lyricNextView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 10) })
+            lyricStage.addView(lyricMainView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 14) })
+            lyricStage.addView(lyricNextView, LayoutParams(-1, -2).apply { topMargin = dpInt(context, 14) })
             addView(lyricStage, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpInt(context, 8) })
 
             // 进度条 + 时间
