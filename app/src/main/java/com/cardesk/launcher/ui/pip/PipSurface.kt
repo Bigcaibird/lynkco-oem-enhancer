@@ -241,6 +241,9 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     /** 承载层当前是否处于可见页（导航页在前台）；离屏预热停放时为 false，避免看门狗误检。 */
     private var contentVisible: Boolean = false
 
+    /** 原车 Workspace 已自带横向翻页滚出屏幕，开启后 `setContentVisible(false)` 仅停看门狗而不叠加 -8000px 移位。 */
+    var skipOffscreenShift: Boolean = false
+
     /**
      * 承载应用是否需要「补一次 onResume 唤醒」（Android 9 单 resumed 限制）。
      *
@@ -828,6 +831,10 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         // VirtualDisplay 的 surface 拆掉，切回来画面**再也回不来**（一直黑）。
         // 改成「整块挪出屏外」：图层位置随 View 的 translation 走，
         // 切回来挪回原位，承载面全程不拆 —— 应用不重启、画面不丢。
+        if (skipOffscreenShift) {
+            if (v.translationX != 0f) v.translationX = 0f
+            return
+        }
         val target = if (visible) 0f else -OFFSCREEN_SHIFT
         if (v.translationX == target) return
         v.translationX = target

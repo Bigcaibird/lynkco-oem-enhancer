@@ -762,6 +762,7 @@ object OemCardEnhancer {
         val pip = PipSurface(ctx, Palettes.night).apply {
             role = PipSurface.ROLE_MAIN
             cornerRadius = dp(ctx, 16)
+            skipOffscreenShift = true
             setContentVisible(false)
             disableHeaderOverlay()
             onOpenFullscreen = { pkg -> launchFullscreen(ctx, pkg) }
