@@ -109,7 +109,12 @@ object OemCardEnhancer {
     private var pendingSplitPageMount: Runnable? = null
     private var pendingLocationSync: Runnable? = null
     private var pendingEditExitSync: Runnable? = null
+    private var pendingWindowBgClear: Runnable? = null
+    @Volatile
+    private var dockRroEnabled: Boolean = false
     private var workspaceInEditMode: Boolean = false
+
+    fun isDockGlassOverlayEnabled(): Boolean = dockRroEnabled
     private var navSplitScreenId: Long = 1L
     private var scrollHookedWorkspaceHash: Int = 0
     private const val SCENE_PAGE_SCREEN_ID = 9001L
@@ -123,10 +128,13 @@ object OemCardEnhancer {
             val activity = launcherActivityRef?.get()
             if (activity != null && !activity.isFinishing) {
                 runCatching {
-                    val info = VehicleSignalSampler.snapshot() ?: VehicleSignalSampler.ensureSnapshot()
-                    activeScenePageRef?.get()?.updateVehicleInfo(info)
-                    activeVehiclePageRef?.get()?.bind(info)
-                    syncDoorAlert(activity, info)
+                    // 仅读后台采样线程已就绪的快照，严禁在主线程同步触发 Binder 轮询导致首帧/切页卡顿
+                    val info = VehicleSignalSampler.snapshot()
+                    if (info != null) {
+                        activeScenePageRef?.get()?.updateVehicleInfo(info)
+                        activeVehiclePageRef?.get()?.bind(info)
+                        syncDoorAlert(activity, info)
+                    }
                 }.onFailure {
                     Log.w(TAG, "vehicleSignalTicker failed", it)
                 }
@@ -246,8 +254,26 @@ object OemCardEnhancer {
         schedulePipResumeWake(activity)
         activeVehicleCardRef?.get()?.refreshNow()
         activeScenePageRef?.get()?.reloadStyleAndLayout()
+        scheduleClearRedundantWindowBg(activity)
         mainHandler.removeCallbacks(vehicleSignalTicker)
         mainHandler.post(vehicleSignalTicker)
+    }
+
+    /**
+     * E03 原厂 `BaseFragmentActivity.updateBgAsync()` 会在 onResume 后约 160ms 给 Window 设全屏背景图，
+     * 盖在全屏不透明的 [OemWallpaperHost] 底下造成整屏 1920×1080 过度绘制；延迟清掉 Window 背景即可消除。
+     */
+    private fun scheduleClearRedundantWindowBg(activity: Activity) {
+        pendingWindowBgClear?.let { mainHandler.removeCallbacks(it) }
+        val ref = WeakReference(activity)
+        val r = Runnable {
+            pendingWindowBgClear = null
+            val act = ref.get() ?: return@Runnable
+            if (act.isFinishing || act.isDestroyed) return@Runnable
+            runCatching { act.window.setBackgroundDrawable(null) }
+        }
+        pendingWindowBgClear = r
+        mainHandler.postDelayed(r, 450L)
     }
 
     @JvmStatic
@@ -294,7 +320,7 @@ object OemCardEnhancer {
             @Suppress("DEPRECATION")
             activity.window.decorView.systemUiVisibility =
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            activity.window.setBackgroundDrawable(null)
             activity.window.decorView.setBackgroundColor(Color.TRANSPARENT)
             val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
             content.setBackgroundColor(Color.TRANSPARENT)
@@ -302,6 +328,7 @@ object OemCardEnhancer {
             if (existing != null) {
                 activeWallpaperRef = WeakReference(existing)
                 clearWorkspaceOpaqueBg(content, existing)
+                existing.refreshIfModeChanged()
                 return
             }
             val host = OemWallpaperHost(activity)
@@ -551,9 +578,15 @@ object OemCardEnhancer {
      * - 位于壁纸卡片页（第 1 页）、车控页（第 3 页）或编辑模式中时：标记不可见以暂停离屏看门狗并避免图层错位。
      */
     private fun syncPipWithWorkspace(workspace: ViewGroup) {
+        val currentPage = readWorkspaceCurrentPage(workspace)
+        val sceneHost = findScenePageHost(workspace)
+        if (sceneHost != null) {
+            val scenePageIdx = findPipPageIndex(workspace, sceneHost)
+            sceneHost.setPageVisible(!workspaceInEditMode && scenePageIdx >= 0 && currentPage == scenePageIdx)
+        }
         val pip = activePipRef?.get() ?: return
         // 第 1 页壁纸卡片页尚未插入前不提前拉起高德，避免刚建面就被 insertNewWorkspaceScreen 推到屏外 x=1973
-        if (findScenePageHost(workspace) == null) {
+        if (sceneHost == null) {
             pip.setContentVisible(false)
             return
         }
@@ -562,7 +595,6 @@ object OemCardEnhancer {
             return
         }
         val pipPage = findPipPageIndex(workspace, pip)
-        val currentPage = readWorkspaceCurrentPage(workspace)
         val onPipPage = pipPage >= 0 && currentPage == pipPage
         if (onPipPage) {
             pip.setContentVisible(true)
@@ -687,6 +719,8 @@ object OemCardEnhancer {
     fun onLauncherPause(activity: Activity) {
         pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
         pendingResumeWake = null
+        pendingWindowBgClear?.let { mainHandler.removeCallbacks(it) }
+        pendingWindowBgClear = null
         mainHandler.removeCallbacks(vehicleSignalTicker)
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
@@ -701,6 +735,8 @@ object OemCardEnhancer {
     fun onLauncherDestroy(activity: Activity) {
         pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
         pendingResumeWake = null
+        pendingWindowBgClear?.let { mainHandler.removeCallbacks(it) }
+        pendingWindowBgClear = null
         mainHandler.removeCallbacks(vehicleSignalTicker)
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
@@ -882,8 +918,16 @@ object OemCardEnhancer {
                     om.javaClass.getMethod("getOverlayInfo", String::class.java, Int::class.javaPrimitiveType)
                         .invoke(om, pkg, 0)?.toString()
                 }.getOrNull()
-                Logx.i(LogTags.HOME, "Dock毛玻璃RRO启用结果", "ok" to ok, "overlayInfo" to (info ?: "null"))
+                val enabled = when {
+                    info != null -> info.contains("STATE_ENABLED", ignoreCase = true)
+                    else -> ok == true
+                }
+                dockRroEnabled = enabled
+                mainHandler.post { activeWallpaperRef?.get()?.refresh() }
+                Logx.i(LogTags.HOME, "Dock毛玻璃RRO启用结果", "ok" to ok, "enabled" to enabled, "overlayInfo" to (info ?: "null"))
             }.onFailure {
+                dockRroEnabled = false
+                mainHandler.post { activeWallpaperRef?.get()?.refresh() }
                 Logx.w(LogTags.HOME, "Dock毛玻璃RRO安装或启用失败（实车若签名不一致需确认overlay状态）", it)
             }
         }.start()

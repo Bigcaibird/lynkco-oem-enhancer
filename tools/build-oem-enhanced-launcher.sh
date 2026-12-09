@@ -277,6 +277,9 @@ for perm in extra_perms:
         app_idx += 1
 
 app_el.set(A + "usesCleartextTraffic", "true")
+# E03-521 原厂 Manifest 关闭了硬件加速（android:hardwareAccelerated="false"），
+# 会导致整屏 1920x1080 壁纸/卡片/毛玻璃全部退化为 CPU 纯软件渲染而严重卡顿，统一强制开启 GPU 加速。
+app_el.set(A + "hardwareAccelerated", "true")
 
 extra_components_xml = """
 <components xmlns:android="http://schemas.android.com/apk/res/android">
