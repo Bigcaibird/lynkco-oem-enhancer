@@ -206,6 +206,12 @@ object OemCardEnhancer {
                     removeWidgetHostView(hostView, pkg)
                 }
             }
+            if (activity != null &&
+                (activeScenePageRef?.get()?.isAttachedToWindow != true ||
+                    (OemTargetProfile.targetId == "e03" && activePipRef?.get()?.isAttachedToWindow != true))
+            ) {
+                scheduleMountWallpaperScenePage(activity)
+            }
         }.onFailure {
             Log.e(TAG, "onBindAppWidget failed", it)
         }
@@ -349,6 +355,9 @@ object OemCardEnhancer {
             if (existingIdx >= 0) {
                 val existing = findScenePageHost(workspace)
                 if (existing != null) activeScenePageRef = WeakReference(existing)
+                if (OemTargetProfile.targetId == "e03" && activePipRef?.get()?.isAttachedToWindow != true) {
+                    ensureSplitHomePageIfMissing(activity)
+                }
                 hookWorkspaceScrollForPip(workspace)
                 syncPipWithWorkspace(workspace)
                 return
@@ -426,7 +435,7 @@ object OemCardEnhancer {
 
     private fun ensureSplitHomePageIfMissing(activity: Activity) {
         runCatching {
-            if (activePipRef?.get() != null) return
+            if (activePipRef?.get()?.isAttachedToWindow == true) return
             val decor = activity.window.decorView as? ViewGroup ?: return
             val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return
             val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)

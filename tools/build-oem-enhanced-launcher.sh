@@ -556,9 +556,12 @@ for fname in os.listdir(smali_dir):
     if hook_profile == "820a_launcher3" and "val$item:Lecarx/launcher3/LauncherAppWidgetInfo;" in txt:
         target_runnable = (fpath, fname, txt, "this$0:Lecarx/launcher3/LauncherImpl;", "val$item:Lecarx/launcher3/LauncherAppWidgetInfo;")
         break
-    if hook_profile == "e03_launcher" and "OooO00o:Lecarx/launcher3/o0o0000;" in txt and "OooO0Oo:Lecarx/launcher3/oO0O0Oo0;" in txt:
-        target_runnable = (fpath, fname, txt, "OooO0Oo:Lecarx/launcher3/oO0O0Oo0;", "OooO00o:Lecarx/launcher3/o0o0000;")
-        break
+    if hook_profile == "e03_launcher":
+        m_item = re.search(r"\.field final synthetic (OooO00o:Lecarx/launcher3/[^;]+;)", txt)
+        m_impl = re.search(r"\.field final synthetic (OooO0Oo:Lecarx/launcher3/[^;]+;)", txt)
+        if m_item and m_impl:
+            target_runnable = (fpath, fname, txt, m_impl.group(1), m_item.group(1))
+            break
 
 assert target_runnable is not None, f"Could not locate bindAppWidget Runnable smali for {hook_profile}"
 r_path, r_name, r_text, impl_field, item_field = target_runnable
@@ -633,13 +636,16 @@ if hook_profile == "820a_launcher3":
         re.S,
     )
 else:
-    edit_iface = "Lecarx/launcher3/h3;"
+    m_iface = re.search(r"invoke-interface \{v5, v0\}, (Lecarx/launcher3/[^;]+;)->setEditMode\(Z\)V", ws_text)
+    assert m_iface, "setEditMode interface not found in E03 Workspace.smali"
+    edit_iface = m_iface.group(1)
+    edit_iface_esc = re.escape(edit_iface)
     edit_method_re = re.compile(
-        r"(\.method o00OO00O\(\)V\s+\.locals )6(.*?"
+        r"(\.method [A-Za-z0-9_$]+\(\)V\s+\.locals )6(.*?"
         r"invoke-virtual \{v2, v4\}, Landroid/view/ViewGroup;->getChildAt\(I\)Landroid/view/View;\s+"
         r"move-result-object v5\s+)"
-        r"(check-cast v5, Lecarx/launcher3/h3;\s+"
-        r"invoke-interface \{v5, v0\}, Lecarx/launcher3/h3;->setEditMode\(Z\)V)"
+        rf"(check-cast v5, {edit_iface_esc}\s+"
+        rf"invoke-interface \{{v5, v0\}}, {edit_iface_esc}->setEditMode\(Z\)V)"
         r"(.*?:cond_1\s+)(return-void)",
         re.S,
     )
@@ -680,16 +686,18 @@ if hook_profile == "820a_launcher3":
     with open(launcher_impl_smali, "w", encoding="utf-8") as f:
         f.write(li_text)
 else:
-    launcher_impl_smali = os.path.join(smali_dir, "oO0O0Oo0.smali")
+    impl_cls_name = impl_field.split(":", 1)[1].removeprefix("Lecarx/launcher3/").removesuffix(";")
+    item_cls_desc = item_field.split(":", 1)[1]
+    launcher_impl_smali = os.path.join(smali_dir, f"{impl_cls_name}.smali")
     with open(launcher_impl_smali, "r", encoding="utf-8") as f:
         li_text = f.read()
 
     e03_add_re = re.compile(
         r'(const-string v2, "desktop_widget_module_add_click"[\s\S]*?'
         r'invoke-virtual \{v2\}, Lecarx/launcher3/Workspace;->o0000O0\(\)V\s+)'
-        r'(\.line \d+\s+iget-object v1, v1, Lecarx/launcher3/o0o0000;->OooOo0O:Landroid/appwidget/AppWidgetHostView;)'
+        rf'(\.line \d+\s+iget-object v1, v1, {re.escape(item_cls_desc)}->OooOo0O:Landroid/appwidget/AppWidgetHostView;)'
     )
-    assert e03_add_re.search(li_text), "completeAddAppWidget anchor not found in E03 oO0O0Oo0.smali"
+    assert e03_add_re.search(li_text), f"completeAddAppWidget anchor not found in E03 {impl_cls_name}.smali"
     li_text = e03_add_re.sub(
         r"\1invoke-static {v0, v1}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onBindAppWidget(Ljava/lang/Object;Ljava/lang/Object;)V\n\n    \2",
         li_text,
@@ -775,5 +783,10 @@ mkdir -p "$(dirname "$OUT_APK")"
   "$WORK/aligned.apk"
 
 "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT_APK" | grep -E "Signer #1 certificate (DN|SHA-1)"
-ls -lh "$OUT_APK"
+TARGET_UPPER="$(echo "$OEM_TARGET" | tr '[:lower:]' '[:upper:]')"
+FW_PART="${OEM_FIRMWARE_VER:+-${OEM_FIRMWARE_VER}}"
+RELEASE_APK="$(dirname "$OUT_APK")/LynkScape-OEM-${TARGET_UPPER}${FW_PART}-${VER_CODE}-${CHANNEL}.apk"
+cp -f "$OUT_APK" "$RELEASE_APK"
+ls -lh "$OUT_APK" "$RELEASE_APK"
 echo "DONE: $OUT_APK"
+echo "RELEASE_APK: $RELEASE_APK"
