@@ -2,6 +2,7 @@ package com.cardesk.launcher.oem
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -49,12 +50,15 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
     private val videoView = TextureView(context).apply {
         visibility = View.GONE
     }
+    private var insetNavHeightPx: Int = 0
+    private var lastAppliedNight: Boolean? = null
+
     /**
-     * 底部无缝羽化高斯模糊毛玻璃带：
-     * - 上半段 `featherH`（80dp，位于原厂底栏 `y=968` 正上方）：模糊壁纸从 0% 平滑渐入至 100%，
-     *   同时叠加与 RRO `navibar_bg` 完全同色同透明度的柔顺渐变（日间 `0x00 -> 0xA8 #F2F6FA`，夜间 `0x00 -> 0xB8 #141B26`）；
-     * - 下半段 `navH`（112dp，正对原厂 `CarNavigationBar`）：仅绘 100% 模糊壁纸、不重复叠色，
-     *   由上方原厂 `CarNavigationBar` 自己绘制 `navibar_bg`，保证 `y=967` 与 `y=968` 像素 100% 连续无断层。
+     * 底部无缝羽化高斯模糊毛玻璃带（预合成位图缓存，零逐帧 saveLayer / DST_IN）：
+     * - 仅在 RRO（`com.cardesk.oemdock.glass.overlay`）确认启用时显示，避免实心原厂底栏叠出假白/暗边显得 Dock 变高；
+     * - 真实底栏高度优先取 WindowInsets / 系统 `navigation_bar_height`，兼容 160dpi/240dpi/720p；
+     * - 顶部羽化带收窄至 `~28dp`（始终位于分页圆点下方，不侵入卡片区），日夜切换高度稳定无突兀白雾；
+     * - 模糊底图 + 遮罩 + 羽化色罩在壁纸/日夜/高度变化时一次性预合成至低分缓存位图，每次 `onDraw` 仅 1 次 `drawBitmap`。
      */
     private val dockGlassStrip = object : View(context) {
         private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -64,56 +68,94 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
         private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val srcRect = Rect()
         private val dstRect = RectF()
+        private var cachedStripBmp: Bitmap? = null
+        private var cachedBackdrop: Bitmap? = null
         private var cachedH = -1f
+        private var cachedNavH = -1f
         private var cachedNight: Boolean? = null
+
+        fun recycleCache() {
+            cachedStripBmp?.let { if (!it.isRecycled) it.recycle() }
+            cachedStripBmp = null
+            cachedBackdrop = null
+            cachedH = -1f
+            cachedNavH = -1f
+            cachedNight = null
+        }
+
+        private fun rebuildCacheIfNeeded(backdrop: Bitmap, h: Float, navH: Float, night: Boolean) {
+            if (cachedStripBmp != null &&
+                !cachedStripBmp!!.isRecycled &&
+                cachedBackdrop === backdrop &&
+                cachedH == h &&
+                cachedNavH == navH &&
+                cachedNight == night
+            ) {
+                return
+            }
+            cachedStripBmp?.let { if (!it.isRecycled) it.recycle() }
+            cachedStripBmp = null
+
+            val featherH = (h - navH).coerceAtLeast(1f)
+            val bmpW = backdrop.width.coerceAtLeast(1)
+            val bmpH = (backdrop.height * (h / Design.H)).toInt().coerceIn(8, backdrop.height)
+            val featherBmpH = (bmpH * (featherH / h)).coerceIn(1f, bmpH.toFloat())
+            val stopFeather = (featherBmpH / bmpH.toFloat()).coerceIn(0.05f, 0.95f)
+
+            val out = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            srcRect.set(0, backdrop.height - bmpH, backdrop.width, backdrop.height)
+            dstRect.set(0f, 0f, bmpW.toFloat(), bmpH.toFloat())
+            c.drawBitmap(backdrop, srcRect, dstRect, bmpPaint)
+
+            maskPaint.shader = LinearGradient(
+                0f, 0f, 0f, bmpH.toFloat(),
+                intArrayOf(0x00000000, 0x33FFFFFF, 0x99FFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
+                floatArrayOf(0f, stopFeather * 0.35f, stopFeather * 0.72f, stopFeather, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            c.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), maskPaint)
+
+            val baseRgb = if (night) 0x00141B26 else 0x00F2F6FA
+            val maxA = if (night) 0xB8 else 0xA8
+            fun stopColor(frac: Float): Int = ((maxA * frac).toInt().coerceIn(0, 255) shl 24) or baseRgb
+            tintPaint.shader = LinearGradient(
+                0f, 0f, 0f, featherBmpH,
+                intArrayOf(
+                    stopColor(0f),
+                    stopColor(0.08f),
+                    stopColor(0.28f),
+                    stopColor(0.62f),
+                    stopColor(0.88f),
+                    stopColor(1f),
+                ),
+                floatArrayOf(0f, 0.20f, 0.44f, 0.68f, 0.88f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            c.drawRect(0f, 0f, bmpW.toFloat(), featherBmpH, tintPaint)
+
+            cachedStripBmp = out
+            cachedBackdrop = backdrop
+            cachedH = h
+            cachedNavH = navH
+            cachedNight = night
+        }
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-            val density = resources.displayMetrics.density
-            val navH = OemTargetProfile.dockHeightDp * density
-            val featherH = (h - navH).coerceAtLeast(1f)
+            val navH = resolveNavHeightPx()
             val night = Skin.isNight
 
-            if (cachedH != h || cachedNight != night) {
-                cachedH = h
-                cachedNight = night
-                val stopFeather = (featherH / h).coerceIn(0.05f, 0.95f)
-                maskPaint.shader = LinearGradient(
-                    0f, 0f, 0f, h,
-                    intArrayOf(0x00000000, 0x33FFFFFF, 0x99FFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
-                    floatArrayOf(0f, stopFeather * 0.35f, stopFeather * 0.72f, stopFeather, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-                val baseRgb = if (night) 0x00141B26 else 0x00F2F6FA
-                val maxA = if (night) 0xB8 else 0xA8
-                fun stopColor(frac: Float): Int = ((maxA * frac).toInt().coerceIn(0, 255) shl 24) or baseRgb
-                tintPaint.shader = LinearGradient(
-                    0f, 0f, 0f, featherH,
-                    intArrayOf(
-                        stopColor(0f),
-                        stopColor(0.08f),
-                        stopColor(0.28f),
-                        stopColor(0.62f),
-                        stopColor(0.88f),
-                        stopColor(1f),
-                    ),
-                    floatArrayOf(0f, 0.20f, 0.44f, 0.68f, 0.88f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-            }
-
-            // 1. 羽化模糊壁纸底图（y=0..featherH 渐入，y=featherH..h 满幅铺在原厂底栏正下方）
             val backdrop = Glass.backdrop
             if (backdrop != null && !backdrop.isRecycled && backdrop.width > 0 && backdrop.height > 0) {
-                val stripH = (backdrop.height * (h / Design.H)).toInt().coerceIn(1, backdrop.height)
-                srcRect.set(0, backdrop.height - stripH, backdrop.width, backdrop.height)
-                dstRect.set(0f, 0f, w, h)
-                val save = canvas.saveLayer(dstRect, null)
-                canvas.drawBitmap(backdrop, srcRect, dstRect, bmpPaint)
-                canvas.drawRect(dstRect, maskPaint)
-                canvas.restoreToCount(save)
+                rebuildCacheIfNeeded(backdrop, h, navH, night)
+                val cached = cachedStripBmp
+                if (cached != null && !cached.isRecycled) {
+                    dstRect.set(0f, 0f, w, h)
+                    canvas.drawBitmap(cached, null, dstRect, bmpPaint)
+                }
             } else if (bgView.width > 0 && bgView.height > 0 && !prefs.videoWallpaperEnabled) {
                 // 首帧尚未生成模糊底图时补触发一次异步刷新并安排重绘
                 post {
@@ -121,9 +163,6 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
                     invalidate()
                 }
             }
-
-            // 2. 底栏上方 80dp 羽化色罩：精确过渡至与 RRO navibar_bg 一致的透明度，消除 y=968 硬分割线
-            canvas.drawRect(0f, 0f, w, featherH, tintPaint)
         }
     }
 
@@ -153,14 +192,21 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             videoView,
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        val dockDp = OemTargetProfile.dockHeightDp
-        if (dockDp > 0f) {
-            val stripH = ((dockDp + 80f) * resources.displayMetrics.density + 0.5f).toInt()
-            addView(
-                dockGlassStrip,
-                LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stripH, Gravity.BOTTOM),
-            )
+        val initialH = (resolveNavHeightPx() + resolveFeatherHeightPx(resolveNavHeightPx()) + 0.5f).toInt().coerceAtLeast(1)
+        addView(
+            dockGlassStrip,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, initialH, Gravity.BOTTOM),
+        )
+        setOnApplyWindowInsetsListener { _, insets ->
+            @Suppress("DEPRECATION")
+            val bottom = insets.systemWindowInsetBottom
+            if (bottom > 0 && bottom != insetNavHeightPx) {
+                insetNavHeightPx = bottom
+                syncDockGlassStripLayout()
+            }
+            insets
         }
+        syncDockGlassStripLayout()
         videoView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 surfaceAvailable = true
@@ -186,8 +232,58 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
         refresh()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestApplyInsets()
+    }
+
+    private fun resolveNavHeightPx(): Float {
+        if (insetNavHeightPx > 0) return insetNavHeightPx.toFloat()
+        val resId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        if (resId > 0) {
+            val sysPx = resources.getDimensionPixelSize(resId)
+            if (sysPx > 0) return sysPx.toFloat()
+        }
+        return (OemTargetProfile.dockHeightDp * resources.displayMetrics.density).coerceAtLeast(0f)
+    }
+
+    private fun resolveFeatherHeightPx(navH: Float): Float {
+        if (navH <= 0f || !OemCardEnhancer.isDockGlassOverlayEnabled()) return 0f
+        val maxFeather = 28f * resources.displayMetrics.density
+        return minOf(maxFeather, navH * 0.28f).coerceAtLeast(12f)
+    }
+
+    private fun syncDockGlassStripLayout() {
+        val navH = resolveNavHeightPx()
+        val rroOn = OemTargetProfile.dockHeightDp > 0f && OemCardEnhancer.isDockGlassOverlayEnabled() && navH > 0f
+        if (!rroOn) {
+            if (dockGlassStrip.visibility != View.GONE) {
+                dockGlassStrip.visibility = View.GONE
+            }
+            return
+        }
+        val targetH = (navH + resolveFeatherHeightPx(navH) + 0.5f).toInt().coerceAtLeast(1)
+        if (dockGlassStrip.visibility != View.VISIBLE) {
+            dockGlassStrip.visibility = View.VISIBLE
+        }
+        val lp = dockGlassStrip.layoutParams as? LayoutParams
+        if (lp != null && lp.height != targetH) {
+            lp.height = targetH
+            dockGlassStrip.layoutParams = lp
+        }
+        dockGlassStrip.invalidate()
+    }
+
+    fun refreshIfModeChanged() {
+        val night = isNightMode()
+        if (lastAppliedNight != night) {
+            refresh()
+        }
+    }
+
     fun refresh() {
         val night = isNightMode()
+        lastAppliedNight = night
         val basePal = if (night) Palettes.night else Palettes.day
         val accent = prefs.accentColor
         val pal = if (accent != 0) basePal.copy(accent = accent) else basePal
@@ -227,19 +323,21 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
         }
         bgView.refreshBackdrop()
         bgView.invalidate()
-        dockGlassStrip.invalidate()
+        syncDockGlassStripLayout()
         postDelayed({
             if (bgView.width > 0 && bgView.height > 0) bgView.refreshBackdrop()
-            dockGlassStrip.invalidate()
+            syncDockGlassStripLayout()
             val bd = Glass.backdrop
             Logx.i(
                 LogTags.HOME,
                 "壁纸与Dock羽化刷新",
                 "night" to night,
+                "rroEnabled" to OemCardEnhancer.isDockGlassOverlayEnabled(),
+                "navH" to resolveNavHeightPx().toInt(),
                 "custom" to bgView.custom,
                 "video" to wantVideo,
                 "backdrop" to if (bd != null && !bd.isRecycled) "${bd.width}x${bd.height}" else "null",
-                "stripH" to dockGlassStrip.height,
+                "stripH" to if (dockGlassStrip.visibility == View.VISIBLE) dockGlassStrip.height else 0,
             )
         }, 300L)
     }
@@ -265,6 +363,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
     }
 
     fun release() {
+        dockGlassStrip.recycleCache()
         releasePlayer()
         videoSurface?.release()
         videoSurface = null

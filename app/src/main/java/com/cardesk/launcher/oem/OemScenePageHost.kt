@@ -53,6 +53,9 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     private val scenePage = ScenePage(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var attached = false
+    private var pageVisible = true
+    private var dirtyWhileHidden = false
+    private var hasBoundVehicleInfo = false
     private var navGuideSource: AmapDesktopGuide? = null
     private var navGuideRaw: AmapDesktopGuide.Guide? = null
     private var navLanesRaw: String? = null
@@ -61,30 +64,83 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     private val tickRunnable = object : Runnable {
         override fun run() {
             if (!attached) return
-            if (navGuideSource?.isNavigating() == true || navGuideSource?.cruise() != null) {
-                applyNavGuide()
+            if (pageVisible) {
+                val hasNav = navGuideSource?.isNavigating() == true || navGuideSource?.cruise() != null
+                if (hasNav) {
+                    applyNavGuide()
+                }
+                if (hasNav || scenePage.mediaPlaying) {
+                    scenePage.invalidate()
+                }
             }
-            scenePage.invalidate()
             mainHandler.postDelayed(this, 1000L)
         }
     }
 
     private var latestVehicleInfo: VehicleInfo = VehicleInfo()
 
+    fun setPageVisible(visible: Boolean) {
+        if (pageVisible == visible) return
+        pageVisible = visible
+        if (visible && dirtyWhileHidden) {
+            dirtyWhileHidden = false
+            post {
+                scenePage.bind(latestVehicleInfo, VehicleController.state, prefs.wallpaper)
+                scenePage.invalidate()
+            }
+        }
+    }
+
     private val hvacObserver: (HvacState) -> Unit = { state ->
-        post {
-            scenePage.bind(latestVehicleInfo, state, prefs.wallpaper)
-            scenePage.invalidate()
+        if (!pageVisible) {
+            dirtyWhileHidden = true
+        } else {
+            post {
+                scenePage.bind(latestVehicleInfo, state, prefs.wallpaper)
+                scenePage.invalidate()
+            }
         }
     }
 
     fun updateVehicleInfo(info: VehicleInfo) {
+        if (hasBoundVehicleInfo && isSameVehicleDisplay(latestVehicleInfo, info)) return
         latestVehicleInfo = info
+        hasBoundVehicleInfo = true
+        if (!pageVisible) {
+            dirtyWhileHidden = true
+            return
+        }
         post {
             scenePage.bind(info, VehicleController.state, prefs.wallpaper)
             scenePage.invalidate()
         }
     }
+
+    private fun isSameVehicleDisplay(a: VehicleInfo, b: VehicleInfo): Boolean =
+        a.ambientTemp == b.ambientTemp &&
+            a.rangeKm == b.rangeKm &&
+            a.odometerKm == b.odometerKm &&
+            a.speedKmh == b.speedKmh &&
+            a.gear == b.gear &&
+            a.driveModeLabel == b.driveModeLabel &&
+            a.tires.contentEquals(b.tires) &&
+            a.fuelPercent == b.fuelPercent &&
+            a.fuelLiters == b.fuelLiters &&
+            a.doorsAllClosed == b.doorsAllClosed &&
+            a.doorsClosed == b.doorsClosed &&
+            a.hoodClosed == b.hoodClosed &&
+            a.trunkClosed == b.trunkClosed &&
+            a.windowsAllClosed == b.windowsAllClosed &&
+            ((a.windowsOpen == null && b.windowsOpen == null) ||
+                (a.windowsOpen != null && b.windowsOpen != null && a.windowsOpen.contentEquals(b.windowsOpen))) &&
+            a.avgFuelConsumption == b.avgFuelConsumption &&
+            a.tripKm == b.tripKm &&
+            a.tripDurationMs == b.tripDurationMs &&
+            a.tripFuelConsumption == b.tripFuelConsumption &&
+            a.trip1Km == b.trip1Km &&
+            a.trip1DurationMin == b.trip1DurationMin &&
+            a.trip1AvgFuel == b.trip1AvgFuel &&
+            a.source == b.source
 
     init {
         // 严禁设置 String tag：OEM Workspace.mapOverItems() 会将 CellLayout 子 View 的 tag 强转为 ItemInfo。
@@ -285,8 +341,12 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     }
 
     private fun fitScale() {
-        val w = width.toFloat()
-        val h = height.toFloat()
+        // 原厂 CellLayout 可能给整页子容器注入顶部/左侧 padding（如 top=30），清零以避免底部卡片被切边
+        if (paddingLeft != 0 || paddingTop != 0 || paddingRight != 0 || paddingBottom != 0) {
+            setPadding(0, 0, 0, 0)
+        }
+        val w = (width - paddingLeft - paddingRight).toFloat()
+        val h = (height - paddingTop - paddingBottom).toFloat()
         if (w <= 0f || h <= 0f) return
         // ScenePage 底部 965..1080 原为 CarDesk 自带 Dock 预留区；
         // 按 965px 做严格 1:1 等比缩放并关闭卡片外阴影，彻底消除底部切断感与纵向压缩。
@@ -296,8 +356,8 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         scenePage.pivotY = 0f
         scenePage.scaleX = s
         scenePage.scaleY = s
-        scenePage.translationX = (w - Design.W * s) / 2f
-        scenePage.translationY = 0f
+        scenePage.translationX = (w - Design.W * s) / 2f - scenePage.left.toFloat()
+        scenePage.translationY = -scenePage.top.toFloat()
     }
 
     private fun wireSceneCallbacks() {
