@@ -2379,63 +2379,71 @@ class SettingsOverlay(
                 // 车机上 Home 键短按回桌面是系统行为，双击默认开**车机自己的**最近任务。
                 // 这里把双击改成打开本项目的最近任务页；接管状态与最近一次 Home 事件都
                 // 显示出来，方便在车上判断「拦截通道有没有生效、走的是哪条路」。
-                section("Home 键")
-                switchRow(
-                    "双击 Home 打开最近任务",
-                    prefs.flag(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DOUBLE_RECENTS, true),
-                    height = KEY_SWITCH_ROW_H,
-                ) {
-                    val from = prefs.flag(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DOUBLE_RECENTS, true)
-                    prefs.setFlag(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DOUBLE_RECENTS, it)
-                    Logx.event(LogTags.HOME, "双击 Home 开关变更", "from" to from, "to" to it)
-                    com.cardesk.launcher.core.HomeKeyRuntime.reset()
-                    // 关掉双击映射就把车机的最近任务放回去；打开则按当前接管状态重新压制。
-                    val ctx = context.applicationContext ?: context
-                    runCatching {
-                        com.cardesk.launcher.core.OemRecentsSuppressor.sync(ctx, prefs)
-                    }.onFailure { Logx.w(LogTags.HOME, "原车最近任务同步失败", it) }
-                }
-                kvRow(
-                    "Home 键接管",
-                    com.cardesk.launcher.core.HomeKeyRuntime.interceptorStatus,
-                    ok = com.cardesk.launcher.core.HomeKeyRuntime.interceptorActive,
-                )
-                val recentsStatus = com.cardesk.launcher.core.OemRecentsSuppressor.statusText
-                kvRow(
-                    "原车最近任务",
-                    recentsStatus,
-                    ok = recentsStatus.startsWith("已压制") || recentsStatus.contains("未安装"),
-                )
-                val lastHome = prefs.stringValue(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DIAG_LAST, "")
-                kvRow(
-                    "最近 Home",
-                    if (lastHome.isEmpty()) "还没收到（在车上按一下 Home 键）" else lastHome,
-                    ok = lastHome.isNotEmpty(),
-                )
-                chipRow("自测", listOf("单击", "双击"), -1, height = KEY_ROW_H) { idx ->
-                    Logx.event(LogTags.HOME, "Home 键自测", "index" to idx)
-                    val ctx = context.applicationContext ?: context
-                    // 双击 = 连续两次按压：第一下只做判定（dispatch=false），否则第一下就把
-                    // 设置页关掉、第二下没地方点；第二下才是真正执行的那个。
-                    val presses = if (idx == 0) 1 else 2
-                    repeat(presses) { i ->
-                        val dispatch = i == presses - 1
-                        val action = runCatching {
-                            com.cardesk.launcher.core.HomeKeyRuntime.simulate(ctx, prefs, dispatch)
-                        }.getOrElse {
-                            Logx.w(LogTags.HOME, "Home 键自测失败", it)
-                            com.cardesk.launcher.core.HomeKeyPolicy.Action.NONE
-                        }
-                        Logx.i(
-                            LogTags.HOME,
-                            "Home 键自测结果",
-                            "index" to idx,
-                            "press" to (i + 1),
-                            "dispatch" to dispatch,
-                            "action" to action.name,
-                        )
+                //
+                // 增强模式**不接管**：成品里没有本项目的最近任务页（`MainActivity` /
+                // `LauncherView` 都不存在），接管只会白白吃掉 Home 并把原车最近任务禁用掉。
+                // 所以这一段整段藏起来，只留一行说明。
+                if (!oemEnhancedMode) {
+                    section("Home 键")
+                    switchRow(
+                        "双击 Home 打开最近任务",
+                        prefs.flag(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DOUBLE_RECENTS, true),
+                        height = KEY_SWITCH_ROW_H,
+                    ) {
+                        val from = prefs.flag(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DOUBLE_RECENTS, true)
+                        prefs.setFlag(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DOUBLE_RECENTS, it)
+                        Logx.event(LogTags.HOME, "双击 Home 开关变更", "from" to from, "to" to it)
+                        com.cardesk.launcher.core.HomeKeyRuntime.reset()
+                        // 关掉双击映射就把车机的最近任务放回去；打开则按当前接管状态重新压制。
+                        val ctx = context.applicationContext ?: context
+                        runCatching {
+                            com.cardesk.launcher.core.OemRecentsSuppressor.sync(ctx, prefs)
+                        }.onFailure { Logx.w(LogTags.HOME, "原车最近任务同步失败", it) }
                     }
-                    renderKeysContent()
+                    kvRow(
+                        "Home 键接管",
+                        com.cardesk.launcher.core.HomeKeyRuntime.interceptorStatus,
+                        ok = com.cardesk.launcher.core.HomeKeyRuntime.interceptorActive,
+                    )
+                    val recentsStatus = com.cardesk.launcher.core.OemRecentsSuppressor.statusText
+                    kvRow(
+                        "原车最近任务",
+                        recentsStatus,
+                        ok = recentsStatus.startsWith("已压制") || recentsStatus.contains("未安装"),
+                    )
+                    val lastHome = prefs.stringValue(com.cardesk.launcher.core.HomeKeyRuntime.KEY_DIAG_LAST, "")
+                    kvRow(
+                        "最近 Home",
+                        if (lastHome.isEmpty()) "还没收到（在车上按一下 Home 键）" else lastHome,
+                        ok = lastHome.isNotEmpty(),
+                    )
+                    chipRow("自测", listOf("单击", "双击"), -1, height = KEY_ROW_H) { idx ->
+                        Logx.event(LogTags.HOME, "Home 键自测", "index" to idx)
+                        val ctx = context.applicationContext ?: context
+                        // 双击 = 连续两次按压：第一下只做判定（dispatch=false），否则第一下就把
+                        // 设置页关掉、第二下没地方点；第二下才是真正执行的那个。
+                        val presses = if (idx == 0) 1 else 2
+                        repeat(presses) { i ->
+                            val dispatch = i == presses - 1
+                            val action = runCatching {
+                                com.cardesk.launcher.core.HomeKeyRuntime.simulate(ctx, prefs, dispatch)
+                            }.getOrElse {
+                                Logx.w(LogTags.HOME, "Home 键自测失败", it)
+                                com.cardesk.launcher.core.HomeKeyPolicy.Action.NONE
+                            }
+                            Logx.i(
+                                LogTags.HOME,
+                                "Home 键自测结果",
+                                "index" to idx,
+                                "press" to (i + 1),
+                                "dispatch" to dispatch,
+                                "action" to action.name,
+                            )
+                        }
+                        renderKeysContent()
+                    }
+                } else {
+                    noteRaw("增强模式下 Home 键保持原车行为（双击仍是原车最近任务），本桌面不接管。")
                 }
             } finally {
                 columnHost = prevHost

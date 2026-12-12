@@ -62,6 +62,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     private var navGuideRaw: AmapDesktopGuide.Guide? = null
     private var navLanesRaw: String? = null
     private var weatherDesk: WeatherDesk? = null
+    private var lastFitKey: String = ""
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -369,8 +370,44 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         scenePage.pivotY = 0f
         scenePage.scaleX = s
         scenePage.scaleY = s
-        scenePage.translationX = -scenePage.left.toFloat()
+        val shiftX = hostWindowX()
+        scenePage.translationX = -scenePage.left.toFloat() - shiftX
         scenePage.translationY = -scenePage.top.toFloat()
+        val key = "$width x $height @ $shiftX"
+        if (key != lastFitKey) {
+            lastFitKey = key
+            Logx.i(
+                LogTags.HOME, "壁纸卡片页适配",
+                "host" to "${width}x${height}",
+                "hostWindowX" to shiftX,
+                "windowW" to resources.displayMetrics.widthPixels,
+                "scale" to s,
+            )
+        }
+    }
+
+    /**
+     * 宿主自己在**窗口**里的 x 偏移。
+     *
+     * ## 为什么必须减掉它
+     *
+     * 画布按 `Design.W / s` 反向放大后，内容视觉宽度**恒等于 1920**，
+     * 而 `pivotX = 0` 让它锚在宿主左上角。原厂 `CellLayout` 布局整页子容器时
+     * 会把它往右推一段（E03 上约 42px），于是 1920 宽的内容整体右移，
+     * 右侧的天气「°」与详情、胎压卡右缘、底部最右卡片全被屏幕右缘裁掉。
+     *
+     * 改成锚在**窗口**左上角：内容正好铺满 1920 宽的窗口。
+     *
+     * 只有宿主确实铺到窗口右缘（= 整屏页）才补偿；
+     * 宿主被放进窄栏时偏移不是「CellLayout 的留白」，不能减。
+     */
+    private fun hostWindowX(): Float {
+        val loc = IntArray(2)
+        getLocationInWindow(loc)
+        val winW = resources.displayMetrics.widthPixels
+        if (loc[0] <= 0 || winW <= 0) return 0f
+        if (loc[0] + width < winW) return 0f
+        return loc[0].toFloat()
     }
 
     private fun wireSceneCallbacks() {

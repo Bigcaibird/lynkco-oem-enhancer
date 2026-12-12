@@ -43,6 +43,15 @@ object CarBodySignals {
     /** 总里程缓存时长（毫秒）。 */
     const val ODOMETER_CACHE_MS = 5_000L
 
+    /** 车外温度缓存时长（毫秒）。 */
+    const val OUTSIDE_TEMP_CACHE_MS = 5_000L
+
+    /** 车外温度读不到时的重试间隔（毫秒）—— 属性不存在时每秒试一次只会白刷 binder。 */
+    const val OUTSIDE_TEMP_RETRY_MS = 30_000L
+
+    /** 只认这个范围内的车外温度（℃）；超出说明单位不是 ℃，当读不到处理。 */
+    private val OUTSIDE_TEMP_RANGE = -50f..80f
+
     private var attached = false
 
     // 门 / 窗缓存
@@ -58,6 +67,12 @@ object CarBodySignals {
     // 里程缓存
     private var odometerCache: Int? = null
     private var odometerCacheAt = 0L
+
+    // 车外温度缓存
+    private var outsideTempCache: Float? = null
+    private var outsideTempCacheAt = 0L
+    private var outsideTempNextTryAt = 0L
+    private var lastLoggedOutsideTemp: Float? = null
 
     /** 区域号缓存（属性 id → 可用区域）。区域表不会变，查一次就够。 */
     private val areaCache = HashMap<Int, IntArray>()
@@ -91,6 +106,9 @@ object CarBodySignals {
         hoodTrunkCacheAt = 0L
         odometerCache = null
         odometerCacheAt = 0L
+        outsideTempCache = null
+        outsideTempCacheAt = 0L
+        outsideTempNextTryAt = 0L
     }
 
     // ------------------------------------------------------------ 车窗
@@ -265,6 +283,60 @@ object CarBodySignals {
         odometerCacheAt = now
         Logx.i(LogTags.SIGNAL, "总里程", "km" to km)
         return km
+    }
+
+    // ------------------------------------------------------------ 车外温度
+
+    /**
+     * 车外环境温度（℃）；读不到返回 null。
+     *
+     * ## 为什么需要这条
+     *
+     * `ISensor` 上的环温传感器在厂商 SDK 里**没实现**（取值恒 -1.0f、连监听都注册不上，
+     * 见 [AdaptapiSensors.SENSOR_TEMP_AMBIENT]），所以 `AdaptapiGateway.ambientTempC()`
+     * 恒为 null —— 真车诊断包里就是「环温=不可读」，
+     * 温度类自动任务（温度联动座椅加热/通风）因此永远拿不到温度、永远不触发。
+     *
+     * 环温的正确来源是**属性通道** [VehicleIds.ENV_OUTSIDE_TEMPERATURE]：
+     * 先按整车级区域 0 读，读不到再试属性自己报的第一个区域。
+     *
+     * ## 只认合理值
+     *
+     * 这条属性在这台车机上有没有注册、给的是什么单位，实测之前不知道。
+     * 所以只接受 [OUTSIDE_TEMP_RANGE] 内的值：0.1℃（235 = 23.5℃）或开尔文之类的口径
+     * 会被判成「读不到」—— 宁可退到天气温度，也不能拿一个看不懂的数去联动座椅加热。
+     */
+    fun readOutsideTempC(): Float? {
+        val now = System.currentTimeMillis()
+        outsideTempCache?.let { if (now - outsideTempCacheAt < OUTSIDE_TEMP_CACHE_MS) return it }
+        if (now < outsideTempNextTryAt) return null
+        if (!CarProperties.isAvailable()) {
+            outsideTempNextTryAt = now + OUTSIDE_TEMP_RETRY_MS
+            return null
+        }
+        val propId = VehicleIds.ENV_OUTSIDE_TEMPERATURE
+        val raw = CarProperties.readNumber(propId, 0)
+            ?: CarProperties.availableAreas(propId)?.firstOrNull()?.let {
+                CarProperties.readNumber(propId, it)
+            }
+        val temp = raw?.toFloat()?.takeIf { !it.isNaN() && it in OUTSIDE_TEMP_RANGE }
+        if (temp == null) {
+            outsideTempNextTryAt = now + OUTSIDE_TEMP_RETRY_MS
+            Logx.d(
+                LogTags.SIGNAL,
+                "车外温度读不到",
+                "prop" to "0x%08X".format(propId),
+                "raw" to raw,
+            )
+            return null
+        }
+        outsideTempCache = temp
+        outsideTempCacheAt = now
+        if (temp != lastLoggedOutsideTemp) {
+            lastLoggedOutsideTemp = temp
+            Logx.i(LogTags.SIGNAL, "车外温度", "c" to temp, "raw" to raw)
+        }
+        return temp
     }
 
     // ------------------------------------------------------------ 区域

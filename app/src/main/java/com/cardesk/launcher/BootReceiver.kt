@@ -49,6 +49,10 @@ class BootReceiver : BroadcastReceiver() {
             "bootMs" to android.os.SystemClock.elapsedRealtime(),
         )
         val prefs = Prefs(context.applicationContext)
+        // 融合运行态（成品 OEM 包，包名 `ecarx.launcher3`）里没有 `MainActivity`，
+        // 也没有 `GlobalDockService` —— 清单由构建脚本注入，这两个组件都不在里面。
+        // 照常去拉只会每次开机刷一条 `ActivityNotFoundException` / 服务找不到。
+        val fused = FusedHost.isFusedRuntime(context)
         // 「桌面开机启动」这个开关终于接上了实现。
         //
         // 之前这里**无条件**拉桌面（兜底那些不主动 re-launch HOME 的车机），
@@ -57,7 +61,9 @@ class BootReceiver : BroadcastReceiver() {
         // （车机自己会拉 HOME 的话，用户看到的还是桌面，不受影响）。
         //
         // 默认值是「开」，所以老用户升级后的开机行为跟今天一模一样。
-        if (prefs.bootAutostart) {
+        if (fused) {
+            Logx.i(LogTags.APP, "融合运行态：开机不显式拉桌面（HOME 由原厂 launcher 自己起）")
+        } else if (prefs.bootAutostart) {
             val launch = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
@@ -83,8 +89,11 @@ class BootReceiver : BroadcastReceiver() {
         // 不能只靠「桌面启动时顺手拉」—— 车机冷启动后用户可能直接开导航，
         // 桌面进程（以及它里面的服务）要等用户回 HOME 才会起来，那时 Dock 早就缺位了；
         // 这里直接 startForegroundService，独立于桌面 Activity。
-        runCatching { com.cardesk.launcher.core.dock.GlobalDockService.ensureStarted(context) }
-            .onFailure { Logx.w(LogTags.DOCK, "开机启动全局 Dock 失败", it) }
+        // 融合运行态没有这个组件（底栏由原厂 Dock 负责），直接跳过。
+        if (!fused) {
+            runCatching { com.cardesk.launcher.core.dock.GlobalDockService.ensureStarted(context) }
+                .onFailure { Logx.w(LogTags.DOCK, "开机启动全局 Dock 失败", it) }
+        }
         applyAdbAutoStart(context)
         applyClusterLyricsStart(context)
         // 自动关闭启停（修复 BUG-20261130-01）：与桌面启动（LauncherView）共用同一入口与冷却

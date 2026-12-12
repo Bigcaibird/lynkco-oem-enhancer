@@ -124,6 +124,8 @@ class OemSettingsActivity : Activity() {
             VehicleController.init(applicationContext, prefs)
             Camera360Link.start(applicationContext, prefs)
             MusicController.get().retain(applicationContext, "OemSettingsActivity")
+            // 氛围灯开关就在这个设置页里：通道没接上的话，开关打开也写不到车机。
+            OemCardEnhancer.ensureAmbientStarted(applicationContext)
         }
     }
 
@@ -233,6 +235,7 @@ class OemSettingsActivity : Activity() {
             OemCardEnhancer.refreshWallpaperAndCards()
         }
         overlay.onWallpaperCarouselChange = { on ->
+            OemCardEnhancer.resetWallpaperCarouselTimer()
             Toast.makeText(this, if (on) "壁纸轮播已开启" else "壁纸轮播已关闭", Toast.LENGTH_SHORT).show()
         }
         overlay.onVideoWallpaperChange = { on ->

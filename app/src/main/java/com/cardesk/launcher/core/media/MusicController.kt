@@ -594,6 +594,9 @@ class MusicController private constructor() {
      * 改成按 key 作用域后：谁的结果谁负责清自己的标记。
      */
     private var lyricFetchInFlightKey: String? = null
+
+    /** 「歌词加载中」超时的代数：新一轮进入加载中时作废上一轮挂着的超时。 */
+    private var lyricLoadingGeneration = 0
     private var lastLyricSongKey = ""
     private var broadcastLyric: LyricTimeline? = null
     private var broadcastSongKey = ""
@@ -775,7 +778,7 @@ class MusicController private constructor() {
 
     fun addListener(l: Listener) {
         listeners.add(l)
-        l.onMediaChanged(track)
+        l.onMediaChanged(track ?: restoredFallback())
         l.onLyricChanged(lyric, lyricIndex, lyricWipe)
         (l as? RestoredListener)?.onLastTrackRestored(lastRestored)
     }
@@ -1160,6 +1163,22 @@ class MusicController private constructor() {
             "empty" to state.isEmpty,
         )
         notifyRestored(state)
+        // 冷启动 / 清后台重开音乐 App 后，它要过一阵才发会话；这段空窗里卡片不能是
+        // 「暂无播放」—— 把落盘的「上次播放」先顶上去，会话来了自然被替换。
+        if (track == null && !state.isEmpty) {
+            listeners.forEach { it.onMediaChanged(restoredTrack) }
+        }
+    }
+
+    /**
+     * 没有任何会话时的兜底曲目：把最近一次落盘的「上次播放」重新读一遍。
+     *
+     * 不能直接用启动时那份 `lastRestored` —— 长驻进程里会话消失时它可能已经是几首歌之前的。
+     */
+    private fun restoredFallback(): TrackInfo? {
+        val st = store ?: return null
+        lastRestored = st.loadRestored { pkg -> LyricMatch.isLyricTitleSource(pkg) }
+        return restoredTrack
     }
 
     private fun notifyRestored(state: LastTrackStore.State?) {
@@ -1275,7 +1294,8 @@ class MusicController private constructor() {
         }
         // 通知时给**有效曲目**（广播那份），不能给 null ——
         // 否则界面会被清成「暂无播放」，歌名每 3 秒闪一次。
-        listeners.forEach { it.onMediaChanged(keep.track) }
+        // 会话和广播都没了时退到「上次播放」，同样不让卡片空白。
+        listeners.forEach { it.onMediaChanged(keep.track ?: restoredFallback()) }
         listeners.forEach {
             it.onLyricChanged(if (keep.keepLyric) lyric else null, lyricIndex, lyricWipe)
         }
@@ -1327,7 +1347,7 @@ class MusicController private constructor() {
                 lyricState = LYRIC_LOADING
                 lyricFromSession = false
                 Logx.i(LogTags.MEDIA, "会话事件：歌词被播放器清空", "pkg" to pkg)
-                listeners.forEach { it.onLyricChanged(null, -1, 0f) }
+                enterLyricLoading()
             }
             return
         }
@@ -1477,8 +1497,7 @@ class MusicController private constructor() {
         }
         // 3) 在线竞速（QQ / 网易 / 酷狗并行）
         val pkg = t.pkg
-        lyricState = LYRIC_LOADING
-        listeners.forEach { it.onLyricChanged(null, -1, 0f) }
+        enterLyricLoading()
         lyricFetchInFlightKey = key
         // 排障场景：歌词不对 / 歌词不出来，这里能看到请求用的是哪首歌、哪个来源
         Logx.i(
@@ -1598,6 +1617,36 @@ class MusicController private constructor() {
             OnlineLyricCatalog.put(t.mediaId, query.title, query.artist, timeline)
             applyLyric(timeline, 0L)
         }
+    }
+
+    /**
+     * 进入「歌词加载中」并挂一个**超时**。
+     *
+     * ## 为什么必须有超时
+     *
+     * 之前「加载中」是个**没有出口的状态**：两条路都会走到它，而两条路都可能永远不回来 ——
+     * - 播放器发会话事件「歌词被清空」（网易云加载歌词时就会发）后，整份 LRC 迟迟不来；
+     * - 在线竞速的回调因为 `key != lastLyricSongKey` 被当作过期结果丢弃（CarPlay 音源
+     *   把**歌词行**当歌名推，几秒就换一个 key），于是那一轮请求**没有任何人负责收尾**。
+     *
+     * 结果就是用户看到的「歌词时有时无」：中央歌词一直卡在「歌词加载中」。
+     * 超时后落到「暂无歌词」，界面至少是确定的；真歌词来了照样会盖上去。
+     */
+    private fun enterLyricLoading() {
+        lyricState = LYRIC_LOADING
+        listeners.forEach { it.onLyricChanged(null, -1, 0f) }
+        val gen = ++lyricLoadingGeneration
+        main.postDelayed({
+            if (gen != lyricLoadingGeneration) return@postDelayed
+            if (lyric != null && !lyric!!.isEmpty) return@postDelayed
+            if (lyricState != LYRIC_LOADING) return@postDelayed
+            Logx.i(
+                LogTags.MEDIA, "歌词加载超时（落到暂无歌词）",
+                "key" to lastLyricSongKey, "timeoutMs" to LYRIC_LOADING_TIMEOUT_MS,
+            )
+            lyricState = LYRIC_NONE
+            listeners.forEach { it.onLyricChanged(null, -1, 0f) }
+        }, LYRIC_LOADING_TIMEOUT_MS)
     }
 
     /**
@@ -2410,8 +2459,11 @@ class MusicController private constructor() {
 
         const val LYRIC_NONE = "此歌曲为没有填词的纯音乐，请您欣赏"
 
-        /** 歌词失败冷却 60s。 */
-        const val LYRIC_FAIL_COOLDOWN_MS = 60_000L
+        /** 「歌词加载中」最长挂多久；超时落到 [LYRIC_NONE]，不能永久卡住。 */
+        const val LYRIC_LOADING_TIMEOUT_MS = 8_000L
+
+        /** 歌词失败冷却 20s。 */
+        const val LYRIC_FAIL_COOLDOWN_MS = 20_000L
 
         /** 歌词擦除刷新周期。 */
         const val LYRIC_TICK_MS = 16L

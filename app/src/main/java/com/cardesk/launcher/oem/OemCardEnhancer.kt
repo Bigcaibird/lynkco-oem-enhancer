@@ -3,6 +3,7 @@ package com.cardesk.launcher.oem
 import android.app.Activity
 import android.app.ActivityOptions
 import android.appwidget.AppWidgetHostView
+import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -37,21 +38,33 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import com.cardesk.launcher.cluster.ClusterLyricsService
+import com.cardesk.launcher.core.AutomationEngine
+import com.cardesk.launcher.core.CustomWallpaper
 import com.cardesk.launcher.core.Design
 import com.cardesk.launcher.core.DoorAlert
 import com.cardesk.launcher.core.HomeForeground
+import com.cardesk.launcher.core.OemRecentsSuppressor
 import com.cardesk.launcher.core.Palette
 import com.cardesk.launcher.core.Palettes
+import com.cardesk.launcher.core.Permissions
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.SystemOps
 import com.cardesk.launcher.core.TaskScheduler
+import com.cardesk.launcher.core.VideoWallpaper
+import com.cardesk.launcher.core.WallpaperCarousel
+import com.cardesk.launcher.core.Wallpapers
+import com.cardesk.launcher.core.ambient.AdaptapiAmbientLightApi
+import com.cardesk.launcher.core.ambient.AmbientLightController
 import com.cardesk.launcher.core.car3d.Car3dAssets
 import com.cardesk.launcher.core.car3d.CarModelAutoSync
 import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.core.media.LyricTimeline
 import com.cardesk.launcher.core.media.MediaActions
+import com.cardesk.launcher.core.media.MediaAppLauncher
+import com.cardesk.launcher.core.media.MediaSources
 import com.cardesk.launcher.core.media.MusicController
 import com.cardesk.launcher.core.media.TrackInfo
 import com.cardesk.launcher.oem.widgets.OemAmapPipCard
@@ -61,6 +74,7 @@ import com.cardesk.launcher.oem.widgets.OemQuickAppsCard
 import com.cardesk.launcher.oem.widgets.OemTripEnergyCard
 import com.cardesk.launcher.oem.widgets.OemVehicleStatusCard
 import com.cardesk.launcher.oem.widgets.OemWidgetKind
+import com.cardesk.launcher.ui.OemKeyRegistry
 import com.cardesk.launcher.ui.dialogs.DoorAlertDialog
 import com.cardesk.launcher.ui.pages.VehiclePage
 import com.cardesk.launcher.ui.pip.PipDividerView
@@ -94,6 +108,15 @@ object OemCardEnhancer {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var backendStarted = false
+    @Volatile
+    private var ambientStarted = false
+
+    /** 后端启动时记下的应用上下文（壁纸轮播心跳等无 Activity 的定时任务用）。 */
+    @Volatile
+    private var backendContext: Context? = null
+
+    /** 距上次切壁纸过了多久（毫秒）。 */
+    private var wallpaperSwitchedAtMs = 0L
     private var launcherActivityRef: WeakReference<Activity>? = null
     private var activePipRef: WeakReference<PipSurface>? = null
     private var activeLibraryPipCardRef: WeakReference<OemAmapPipCard>? = null
@@ -143,6 +166,9 @@ object OemCardEnhancer {
     /** 场景页挂载失败后的重试次数上限与间隔。 */
     private const val MAX_SCENE_MOUNT_ATTEMPT = 12
     private const val SCENE_MOUNT_RETRY_DELAY_MS = 600L
+
+    /** 原厂 Dock 行可见性轮询间隔（毫秒）。 */
+    private const val DOCK_ROW_POLL_MS = 300L
 
     private var navSplitScreenId: Long = NAV_SPLIT_SCREEN_ID_UNSET
     private var scrollHookedWorkspaceHash: Int = -1
@@ -195,6 +221,23 @@ object OemCardEnhancer {
                 }.onFailure {
                     Log.w(TAG, "vehicleSignalTicker failed", it)
                 }
+            }
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    /**
+     * 壁纸轮播心跳（每秒查一次「够不够时间切了」）。
+     *
+     * 独立版这条心跳挂在 `LauncherView` 的 ticker 上，而成品没有 `LauncherView` ——
+     * 设置页把轮播开关打开后只会写盘 + 弹一句 toast，壁纸永远不换。
+     */
+    private val wallpaperCarouselTicker = object : Runnable {
+        override fun run() {
+            val ctx = backendContext
+            if (HomeForeground.isForeground && ctx != null) {
+                runCatching { checkWallpaperCarousel(ctx) }
+                    .onFailure { Log.w(TAG, "wallpaperCarouselTicker failed", it) }
             }
             mainHandler.postDelayed(this, 1000L)
         }
@@ -339,6 +382,7 @@ object OemCardEnhancer {
         scheduleMountWallpaperScenePage(activity)
         activeWallpaperRef?.get()?.onHostResume()
         appDockBackdrop.hide()
+        startDockRowWatch()
         schedulePipResumeWake(activity)
         activeVehicleCardRef?.get()?.refreshNow()
         activeScenePageRef?.get()?.reloadStyleAndLayout()
@@ -424,6 +468,7 @@ object OemCardEnhancer {
         HomeForeground.isForeground = true
         restoreOemSystemBars(activity)
         schedulePipResumeWake(activity)
+        startDockRowWatch()
         // 原车日夜切换重建桌面后会走一次 onNewIntent（singleInstance），
         // 这里再确认一次场景页在位，避免重建后那一次挂载没赶上工作区就绪而一直空着首页。
         scheduleMountWallpaperScenePage(activity)
@@ -966,6 +1011,7 @@ object OemCardEnhancer {
         pendingWindowBgClear?.let { mainHandler.removeCallbacks(it) }
         pendingWindowBgClear = null
         mainHandler.removeCallbacks(vehicleSignalTicker)
+        stopDockRowWatch()
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
         activeWallpaperRef?.get()?.onHostPause()
@@ -996,6 +1042,7 @@ object OemCardEnhancer {
         pendingSplitPageMount?.let { mainHandler.removeCallbacks(it) }
         pendingSplitPageMount = null
         mainHandler.removeCallbacks(vehicleSignalTicker)
+        stopDockRowWatch()
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
         // 原车日夜切换会重建整个桌面 Activity（`recreate()`），这些「上一轮桌面」的静态状态必须复位，
@@ -1028,6 +1075,8 @@ object OemCardEnhancer {
             backendStarted = true
             runCatching {
                 Logx.init(appCtx)
+                backendContext = appCtx
+                installCrashLogger()
                 Logx.i(
                     LogTags.HOME,
                     "OemCardEnhancer 后端启动",
@@ -1039,6 +1088,7 @@ object OemCardEnhancer {
                 val prefs = Prefs(appCtx)
                 VehicleController.init(appCtx, prefs)
                 VehicleSignalSampler.start(appCtx)
+                ensureAmbientStarted(appCtx)
                 CarModelAutoSync.onUpdated = { dirs ->
                     Logx.i(LogTags.HOME, "云端3D车模同步完成", "dirs" to dirs)
                     Car3dAssets.reset()
@@ -1048,6 +1098,36 @@ object OemCardEnhancer {
                 Camera360Link.start(appCtx, prefs)
                 IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
+                // 按键增强：语音键实时通道（Input）+ car_signal + 方控广播动态注册。
+                // 清单里的 `OemKeyReceiver` 只在发送方带后台标志时才收得到，且执行端靠
+                // `OemKeyRuntime` 的无界面兜底 —— 少了这一段，实车诊断包里就是
+                // 「语音键 Input 拦截: 未启动」+ `CarDesk/Keys` 零日志。
+                // Home 键**不接管**：增强模式没有本项目的最近任务页，双击保持原车行为。
+                runCatching { OemKeyRegistry.start(appCtx) }
+                    .onFailure { Logx.w(LogTags.KEYS, "方控按键通道启动失败", it) }
+                runCatching { OemRecentsSuppressor.restoreIfNeeded(appCtx, prefs) }
+                    .onFailure { Logx.w(LogTags.HOME, "原车最近任务恢复失败", it) }
+                // 默认媒体源：开机锁定用户指定的来源（默认「通用音乐」时什么都不做）。
+                runCatching {
+                    val id = prefs.defaultMusicSource
+                    if (id != MediaSources.GENERIC_ID) {
+                        MusicController.get().onDefaultMediaSourceChanged(id)
+                        prefs.musicSource = id
+                    }
+                }.onFailure { Logx.w(LogTags.MEDIA, "默认媒体源应用失败", it) }
+                runCatching {
+                    MediaAppLauncher.launchAndPlay(
+                        context = appCtx,
+                        autoLaunchEnabled = prefs.autoLaunchMediaApp,
+                        sourceId = prefs.defaultMusicSource,
+                    )
+                }.onFailure { Logx.w(LogTags.MEDIA, "启动后唤起媒体 App 失败", it) }
+                // 仪表歌词投射：进程起来就按开关拉一次（开机广播之外再兜一层，
+                // 桌面进程被回收后重启也能续上）。
+                runCatching { ClusterLyricsService.apply(appCtx) }
+                    .onFailure { Logx.w(LogTags.CLUSTER, "启动仪表歌词投射失败", it) }
+                mainHandler.removeCallbacks(wallpaperCarouselTicker)
+                mainHandler.postDelayed(wallpaperCarouselTicker, 1000L)
                 ensureNotificationListenerEnabled(appCtx)
                 appDockBackdrop.bindHost(appCtx)
                 ensureOemDockGlassOverlay(appCtx)
@@ -1056,6 +1136,139 @@ object OemCardEnhancer {
                 Logx.e(LogTags.HOME, "OemCardEnhancer 后端启动失败", it)
             }
         }
+    }
+
+    /**
+     * 氛围灯后端（融合运行态必须自己起，幂等）。
+     *
+     * ## 为什么这里要补
+     *
+     * 氛围灯的接线全在 `MainActivity`（attach / setApi / 录音权限 / 恢复上次开关 / 日夜联动），
+     * 而成品是**原车桌面 + 定点增强**：入口是 `ecarx.launcher3.Launcher`，
+     * `MainActivity` 根本不会启动 —— 实车诊断包里启动分段只有 `draw:bg` / `draw:scene`，
+     * 氛围灯自检是「灯珠通道: 未接入」「频谱状态: 未启动」。
+     *
+     * 于是设置页把开关打开之后，颜色与开关全部写给空通道，灯不亮，界面上还看不出异常。
+     */
+    fun ensureAmbientStarted(appCtx: Context) {
+        if (ambientStarted) return
+        synchronized(this) {
+            if (ambientStarted) return
+            ambientStarted = true
+            runCatching {
+                val ambient = AmbientLightController
+                ambient.attach(appCtx)
+                ambient.setApi(AdaptapiAmbientLightApi())
+                // 频谱采集要 RECORD_AUDIO：system app 直接开 AppOps，不弹窗。
+                Thread {
+                    runCatching {
+                        if (!Permissions.hasRecordAudioAppOp(appCtx)) {
+                            Permissions.tryGrantRecordAudioAppOps(appCtx)
+                        }
+                        Logx.i(
+                            LogTags.AMBIENT,
+                            "录音权限检查（不弹窗）",
+                            "state" to Permissions.describeRecordAudioState(appCtx),
+                        )
+                    }.onFailure { Logx.w(LogTags.AMBIENT, "录音权限检查失败", it) }
+                }.apply { name = "cardesk-perm-audio" }.start()
+                registerAmbientDayNight(appCtx)
+                // 没开就**什么都不写**：`syncPolicy` 会把「关」写给车机，
+                // 那等于把原车自己的氛围灯也关掉。
+                if (!Prefs(appCtx).ambientEnabled) return@runCatching
+                Logx.i(LogTags.AMBIENT, "恢复上次开着的氛围灯")
+                ambient.onDayNightChanged(appCtx, resolveNight(appCtx))
+                ambient.syncPolicy(appCtx)
+            }.onFailure { Logx.e(LogTags.AMBIENT, "氛围灯启动失败", it) }
+        }
+    }
+
+    /**
+     * 车机日夜态：先问 `UiModeManager`（这台车机返回的是 1=白天 / 2=夜间），
+     * 再退到配置里的 `uiMode`。
+     */
+    private fun resolveNight(context: Context): Boolean =
+        AutomationEngine.currentNightState(context) ?: isNightMode(context)
+
+    /** 原车日夜切换会改 `uiMode` —— 「仅夜间」要靠这条跟着开 / 关灯。 */
+    private fun registerAmbientDayNight(appCtx: Context) {
+        appCtx.registerComponentCallbacks(object : ComponentCallbacks {
+            override fun onConfigurationChanged(newConfig: Configuration) {
+                if (!Prefs(appCtx).ambientEnabled) return
+                runCatching { AmbientLightController.onDayNightChanged(appCtx, resolveNight(appCtx)) }
+                    .onFailure { Logx.w(LogTags.AMBIENT, "氛围灯日夜联动失败", it) }
+            }
+
+            override fun onLowMemory() = Unit
+        })
+    }
+
+    /**
+     * 未捕获异常先落进文件日志，再交给系统原来的处理流程。
+     *
+     * 独立版这段在 `MainActivity`，成品入口是原车 `Launcher` —— 不补的话实车崩溃栈
+     * 只在 logcat 里，而诊断包不含 logcat，等于没有证据。
+     */
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                Logx.e(
+                    LogTags.APP,
+                    "未捕获异常（进程即将退出）",
+                    error,
+                    "thread" to thread.name,
+                    "stack" to error.stackTraceToString().replace("\n", " <- "),
+                )
+                // 落盘是异步的（写线程 + 队列），进程马上就没了 —— 不等这一下堆栈就丢了。
+                Logx.flush(1500L)
+            }
+            previous?.uncaughtException(thread, error)
+        }
+        Logx.i(LogTags.APP, "未捕获异常日志已安装")
+    }
+
+    /** 设置页开关动了轮播：重置计时，让用户马上看到切换节奏。 */
+    @JvmStatic
+    fun resetWallpaperCarouselTimer() {
+        wallpaperSwitchedAtMs = SystemClock.uptimeMillis()
+    }
+
+    /** 轮播到点就换下一张预设壁纸（判据全在 [WallpaperCarousel]）。 */
+    private fun checkWallpaperCarousel(ctx: Context) {
+        val prefs = Prefs(ctx)
+        if (!prefs.wallpaperCarousel) return
+        // 视频壁纸开着时不轮播：静态壁纸根本不画。
+        if (prefs.videoWallpaperEnabled && VideoWallpaper.has(ctx)) return
+        val elapsed = SystemClock.uptimeMillis() - wallpaperSwitchedAtMs
+        val should = WallpaperCarousel.shouldSwitch(
+            enabled = true,
+            elapsedMs = elapsed,
+            intervalSec = prefs.wallpaperCarouselIntervalSec,
+            dragging = false,
+        )
+        if (!should) return
+        // 自定义壁纸（一张照片）没有「下一张」可切 —— 跳过这一轮。
+        if (prefs.wallpaperCustom && CustomWallpaper.has(ctx)) {
+            wallpaperSwitchedAtMs = SystemClock.uptimeMillis()
+            return
+        }
+        val from = prefs.wallpaper
+        val next = Wallpapers.normalize(WallpaperCarousel.nextIndex(from, Wallpapers.COUNT))
+        Logx.event(
+            LogTags.SCENE,
+            "壁纸轮播切换",
+            "from" to from,
+            "to" to next,
+            "intervalSec" to prefs.wallpaperCarouselIntervalSec,
+        )
+        prefs.wallpaperDefaultDayNight = false
+        prefs.wallpaper = next
+        prefs.wallpaperCustom = false
+        prefs.videoWallpaperEnabled = false
+        prefs.videoWallpaper = false
+        wallpaperSwitchedAtMs = SystemClock.uptimeMillis()
+        refreshWallpaperAndCards()
     }
 
     /**
@@ -1204,17 +1417,74 @@ object OemCardEnhancer {
 
     private val appDockBackdrop = OemAppDockBackdrop()
 
+    /** 替换面板打开期间原厂把 Hotseat 变成带减号的 Dock 行压在面板上时，底板是否已由本轮询挂上。 */
+    private var dockRowBackdropShown = false
+
+    /**
+     * 轮询原厂 Dock 行（`Hotseat`）是否被显示出来。
+     *
+     * 长按 Dock 图标进「替换」面板时，E03 会把 Hotseat 变成一行带红色减号的 Dock 压在面板最后一行上，
+     * 而 RRO 已把 `navibar_bg` 置成全透明 —— 那一行既没有底色、又和面板内容叠在一起。
+     * 面板这条流程不经过 `Workspace.updateEditMode()`，只能直接看视图可见性。
+     *
+     * 820A 上替换面板打开时 Hotseat 是 GONE（底栏整条被收起），此时不需要也不能垫底板，
+     * 否则会在纯白面板底部多出一条模糊壁纸。
+     */
+    private val dockRowTicker = object : Runnable {
+        override fun run() {
+            val activity = launcherActivityRef?.get()
+            if (activity == null || activity.isFinishing || activity.isDestroyed) return
+            if (!HomeForeground.isForeground) return
+            val dockRow = runCatching { isOemDockRowShowing(activity) }.getOrDefault(false)
+            if (dockRow && !dockRowBackdropShown) {
+                dockRowBackdropShown = true
+                Logx.i(LogTags.HOME, "原厂 Dock 行显示在面板上，垫毛玻璃底板")
+                showAppDockBackdrop(activity)
+            } else if (!dockRow && dockRowBackdropShown) {
+                dockRowBackdropShown = false
+                Logx.i(LogTags.HOME, "原厂 Dock 行收起，收起毛玻璃底板")
+                appDockBackdrop.hide()
+            }
+            mainHandler.postDelayed(this, DOCK_ROW_POLL_MS)
+        }
+    }
+
+    /** 替换面板（`apppane_view`）在场、且原厂 `Hotseat` 这条 Dock 行可见。 */
+    private fun isOemDockRowShowing(activity: Activity): Boolean {
+        val decor = activity.window?.decorView as? ViewGroup ?: return false
+        val res = activity.resources
+        val paneId = res.getIdentifier("apppane_view", "id", activity.packageName)
+        val hotseatId = res.getIdentifier("hotseat", "id", activity.packageName)
+        if (paneId == 0 || hotseatId == 0) return false
+        val pane = decor.findViewById<View>(paneId) ?: return false
+        val hotseat = decor.findViewById<View>(hotseatId) ?: return false
+        // 面板容器自身是 INVISIBLE（只让子视图画），所以不能拿 isShown / visibility == VISIBLE 判在场。
+        if (pane.visibility == View.GONE || pane.width <= 0) return false
+        return hotseat.visibility == View.VISIBLE && hotseat.width > 0
+    }
+
+    private fun startDockRowWatch() {
+        mainHandler.removeCallbacks(dockRowTicker)
+        dockRowBackdropShown = false
+        mainHandler.postDelayed(dockRowTicker, DOCK_ROW_POLL_MS)
+    }
+
+    private fun stopDockRowWatch() {
+        mainHandler.removeCallbacks(dockRowTicker)
+        dockRowBackdropShown = false
+    }
+
     /**
      * 其它应用前台时，在原厂透明底栏下方垫一块与桌面同款的模糊壁纸 Dock 底板，
      * 避免透出应用自己的黑色 navigationBarColor（多媒体里灰蒙蒙/发黑）。
      */
-    private fun showAppDockBackdrop(activity: Activity) {
+    private fun showAppDockBackdrop(ctx: Context) {
         if (!dockRroEnabled || OemTargetProfile.dockHeightDp <= 0f) {
             appDockBackdrop.hide()
             return
         }
         val navH = activeWallpaperRef?.get()?.navHeightPx()
-            ?: (OemTargetProfile.dockHeightDp * activity.resources.displayMetrics.density + 0.5f).toInt()
+            ?: (OemTargetProfile.dockHeightDp * ctx.resources.displayMetrics.density + 0.5f).toInt()
         appDockBackdrop.show(navH)
     }
 
