@@ -3,6 +3,9 @@ package com.cardesk.launcher.vehicle
 import android.content.ComponentName
 import android.content.Context
 import android.os.IBinder
+import com.cardesk.launcher.core.CarPlatform
+import com.cardesk.launcher.core.Platforms
+import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 import java.lang.reflect.Proxy
@@ -60,10 +63,8 @@ object AdaptapiTpms {
     /**
      * 四轮胎压（**kPa**）；null = 不可读。
      *
-     * 更正：真机 4383 诊断包里 TPMS 报的是 `240.00,227.50,237.50,235.00`，
-     * 那是 **kPa**（2.40 bar），之前我们按 bar 标注是错的。
-     * 也印证
-     * kPa ↔ bar 的换算系数是 0.01、kPa ↔ PSI 是 0.145，**底层存的就是 kPa**。
+     * 对外一律是 kPa：820A 车端给的就是 kPa（4383 诊断包 `240.00,227.50,…`），
+     * E03 车端给的是 bar（诊断包 `2.08,2.05,…`），由 [toKpa] 按机型换算。
      */
     private var pressures: FloatArray? = null
 
@@ -89,6 +90,33 @@ object AdaptapiTpms {
     const val PRESSURE_EPSILON = 1e-4f
 
     /**
+     * 归一后的**物理下限**（kPa）。
+     *
+     * 传感器故障 / 轮子没装传感器时车端会给一个极小的值（E03 诊断包里出现过
+     * `0.02 bar` = 2 kPa），它不是压力。低于 0.3 bar 一律当「读不到」，
+     * 卡片显示 `--`，而不是把 `2 kPa` 当成真实胎压画出来。
+     */
+    const val PRESSURE_MIN_KPA = 30f
+
+    /** bar → kPa。 */
+    private const val BAR_TO_KPA = 100f
+
+    /** 量级分界：小于它就是 bar（轿车胎压 1.5~4.0 bar）。 */
+    private const val BAR_MAX = 10f
+
+    /** 量级分界：小于它就是 psi（轿车胎压 22~58 psi；kPa 至少 150）。 */
+    private const val PSI_MAX = 150f
+
+    /** psi → kPa（与 `TireStateManager.convertToKpa` 用的同一个系数）。 */
+    private const val PSI_TO_KPA = 0.14504f
+
+    /** 车端**原值**的单位，按机型定（见 [resolveRawUnit]）。 */
+    private enum class RawUnit { KPA, BAR, UNKNOWN }
+
+    /** 当前机型下原值的单位；`connect()` 时判定一次，机型不会中途变。 */
+    private var rawUnit: RawUnit = RawUnit.UNKNOWN
+
+    /**
      * 过滤厂商的「无效压力」标记。
      *
      * 车端的约定（`TireStateManager`）：
@@ -109,9 +137,68 @@ object AdaptapiTpms {
         if (raw.isNaN()) return null
         // 无效标记 Float.MIN_VALUE(1.4E-45) 与「车端还没给值」的 0 都在这下面
         if (raw <= PRESSURE_EPSILON) return null
-        // 超出物理上限 → 厂商也把它归一成无效值
-        if (raw >= PRESSURE_UPPER_LIMIT) return null
-        return raw
+        val kpa = toKpa(raw)
+        if (kpa < PRESSURE_MIN_KPA) return null
+        // 换算后超出物理上限 → 厂商也把它归一成无效值
+        if (kpa >= PRESSURE_UPPER_LIMIT) return null
+        return kpa
+    }
+
+    /**
+     * 按**机型**把车端原值换算成 **kPa**。
+     *
+     * `ITireState.getPressure()` 的单位跟着车机版本走，而接口上**没有任何单位字段**
+     * （只有 `getPressure/getTemperature/getTireWarning`）：
+     * - 820A：`TireStateManager.convertToKpa()` 已经按 `PaDTpmsUnitSetting` 换算过，
+     *   原值就是 kPa（4383 诊断包 `240.00,227.50,…`）；
+     * - E03：车端**没有**做这个换算，原值是车机显示单位（诊断包 `2.08,2.05,…` = bar）。
+     *
+     * E03 上若某版固件其实也换算过（给的是 kPa），bar 换算会顶到物理上限之外，
+     * 这时退回量级判，不至于把 240 kPa 乘成 24000。
+     */
+    private fun toKpa(raw: Float): Float = when (rawUnit) {
+        RawUnit.KPA -> raw
+        RawUnit.BAR -> {
+            val kpa = raw * BAR_TO_KPA
+            if (kpa >= PRESSURE_MIN_KPA && kpa < PRESSURE_UPPER_LIMIT) kpa else normalizeByMagnitude(raw)
+        }
+        RawUnit.UNKNOWN -> normalizeByMagnitude(raw)
+    }
+
+    /**
+     * 机型认不出（或 E03 的 bar 解释不成立）时按**量级**判单位：
+     * 轿车胎压 1.5~4.0 bar = 150~400 kPa = 22~58 psi，三段互不重叠。
+     */
+    private fun normalizeByMagnitude(v: Float): Float = when {
+        // bar：2.08 → 208 kPa
+        v < BAR_MAX -> v * BAR_TO_KPA
+        // psi：32 → 220 kPa
+        v < PSI_MAX -> v / PSI_TO_KPA
+        else -> v
+    }
+
+    /**
+     * 按机型判定车端原值的单位。
+     *
+     * 判据与 cardesk 完全一致：`Platforms.detect()`（密度 + 长边）+ 设置里的
+     * 「平台判定」手动覆盖（`prefs.platformOverride`）。
+     */
+    private fun resolveRawUnit(context: Context): RawUnit {
+        val override = runCatching { Prefs(context).platformOverride }.getOrDefault(0)
+        val platform = runCatching { Platforms.detect(context, override).platform }.getOrNull()
+        val unit = when (platform) {
+            CarPlatform.E820A -> RawUnit.KPA
+            CarPlatform.E03 -> RawUnit.BAR
+            else -> RawUnit.UNKNOWN
+        }
+        Logx.i(
+            LogTags.SIGNAL,
+            "胎压单位按机型判定",
+            "platform" to (platform?.label ?: "未识别"),
+            "override" to override,
+            "unit" to unit.name,
+        )
+        return unit
     }
 
     /** 上次一次的模式（用于日志）。 */
@@ -125,6 +212,7 @@ object AdaptapiTpms {
      */
     fun connect(context: Context) {
         if (connected) return
+        rawUnit = resolveRawUnit(context)
         val instance = runCatching {
             Class.forName("com.ecarx.xui.adaptapi.tpms.TPMS")
                 .getMethod("create", Context::class.java)
@@ -323,6 +411,7 @@ object AdaptapiTpms {
         monitor = null
         mode = -1
         pressures = null
+        rawUnit = RawUnit.UNKNOWN
     }
 
     // ------------------------------------------------------------ 对外取值

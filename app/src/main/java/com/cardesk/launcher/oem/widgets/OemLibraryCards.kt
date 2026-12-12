@@ -1206,6 +1206,8 @@ class OemAmapPipCard(
                 pipSurface.setContentVisible(true)
                 pipSurface.show(amapPkg, "高德地图")
                 pipSurface.notifyLocationChanged()
+                // 自动唤醒已全部收口（桌面回前台不再抢焦点），这里是用户显式的那一脚。
+                pipSurface.wakeByUser("用户点击刷新")
             },
         )
         bar.addView(

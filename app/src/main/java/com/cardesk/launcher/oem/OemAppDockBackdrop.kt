@@ -164,26 +164,49 @@ internal class OemAppDockBackdrop {
         verifying = true
         lastVerifyMs = android.os.SystemClock.uptimeMillis()
         Thread {
+            var navVisible = true
             val safe = runCatching {
                 val p = Runtime.getRuntime().exec(arrayOf("/system/bin/dumpsys", "window", "windows"))
                 val lines = p.inputStream.bufferedReader().readLines()
                 p.waitFor()
                 var mine = -1
                 var nav = -1
+                var curIsNav = false
                 lines.forEach { line ->
                     val t = line.trim()
-                    if (!t.startsWith("Window #")) return@forEach
-                    val idx = t.substringAfter("Window #").substringBefore(' ').toIntOrNull() ?: return@forEach
-                    if (mine < 0 && t.contains(WINDOW_TITLE)) mine = idx
-                    if (nav < 0 && t.contains("CarNavigationBar")) nav = idx
+                    if (t.startsWith("Window #")) {
+                        val idx = t.substringAfter("Window #").substringBefore(' ').toIntOrNull() ?: return@forEach
+                        curIsNav = t.contains("CarNavigationBar")
+                        if (mine < 0 && t.contains(WINDOW_TITLE)) mine = idx
+                        if (nav < 0 && curIsNav) nav = idx
+                        return@forEach
+                    }
+                    // 底栏窗口自己的可见态：0 = VISIBLE，其余（GONE/INVISIBLE）都算「底栏不在屏上」。
+                    // 应用进沉浸式把底栏收起来时，我们的底板必须跟着收，
+                    // 否则那块模糊壁纸就盖在应用内容的底部（用户反馈「打开应用后被 Dock 遮挡」）。
+                    if (curIsNav && t.startsWith("mViewVisibility=")) {
+                        // 这一行后面还跟着 mHaveFrame / mObscured，只能取第一个字段。
+                        navVisible = t.substringAfter("=").substringBefore(' ').trim()
+                            .let { it == "0" || it == "0x0" }
+                    }
                 }
-                Log.i(TAG, "zorder check mine=$mine nav=$nav lines=${lines.size}")
+                Log.i(TAG, "zorder check mine=$mine nav=$nav navVisible=$navVisible lines=${lines.size}")
+                if (nav < 0) navVisible = false
                 mine >= 0 && nav >= 0 && mine > nav
             }.onFailure {
                 Log.w(TAG, "zorder check failed", it)
             }.getOrDefault(false)
             main.post {
                 verifying = false
+                if (navVisible != !navHidden) {
+                    navHidden = !navVisible
+                    Log.i(TAG, "navbar visibility changed hidden=$navHidden")
+                }
+                if (!navVisible) {
+                    // 底栏不在屏上：底板跟着隐藏，且**不要**为它去重启 SystemUI。
+                    applyVisibility()
+                    return@post
+                }
                 if (safe) {
                     restartAttempts = 0
                     zOrderSafe = true
@@ -295,6 +318,6 @@ internal class OemAppDockBackdrop {
         const val RESTART_WAIT_MS = 9000L
         const val VERIFY_COOLDOWN_MS = 2500L
         const val GIVE_UP_COOLDOWN_MS = 60_000L
-        const val RECHECK_INTERVAL_MS = 15_000L
+        const val RECHECK_INTERVAL_MS = 5_000L
     }
 }

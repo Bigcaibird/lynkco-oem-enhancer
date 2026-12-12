@@ -253,7 +253,7 @@ fun currentVehicleInfo(): VehicleInfo {
                 rangeKm = range,
                 odometerKm = odometer,
                 speedKmh = AdaptapiSensors.carSpeedKmh().takeIf { it >= 0 } ?: 0,
-                ambientTemp = gw.ambientTempC() ?: Float.NaN,
+                ambientTemp = gw.ambientTempC() ?: CarBodySignals.readOutsideTempC() ?: Float.NaN,
                 driveModeLabel = driveMode,
                 driveModeRaw = driveModeRaw,
                 tires = tires ?: floatArrayOf(Float.NaN, Float.NaN, Float.NaN, Float.NaN),

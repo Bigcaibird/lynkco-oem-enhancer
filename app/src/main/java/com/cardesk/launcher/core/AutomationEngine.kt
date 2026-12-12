@@ -19,6 +19,9 @@ import com.cardesk.launcher.vehicle.VehicleInfo
  */
 object AutomationEngine {
 
+    /** 「温度来源缺失」日志的节流间隔（毫秒）。 */
+    private const val TEMP_MISSING_LOG_INTERVAL_MS = 60_000L
+
     /** 用于条件评估的实时传感器/状态快照。 */
     data class Snapshot(
         val tempC: Float? = null,
@@ -220,6 +223,7 @@ object AutomationEngine {
     fun tick(context: Context, prefs: Prefs, snapshot: Snapshot) {
         val tasks = ScheduledTasks.load(prefs)
         val fired = evaluate(tasks, snapshot, SystemClock.elapsedRealtime())
+        logMissingTemperature(tasks, snapshot)
         for (task in fired) {
             Logx.i(
                 LogTags.TASK,
@@ -234,6 +238,35 @@ object AutomationEngine {
                 Logx.e(LogTags.TASK, "自动任务执行异常", it, "id" to task.id, "action" to task.action)
             }
         }
+    }
+
+    /** 上一次记「温度来源缺失」的时间（节流，避免每秒刷一条）。 */
+    @Volatile
+    private var lastTempMissingLogAt = 0L
+
+    /**
+     * 排障：配了温度类任务，但这一轮**没有温度**。
+     *
+     * 真机上「温度联动座椅加热」不触发就卡在这里 ——
+     * `matches()` 在 `tempC == null` 时返回 null，任务被静默跳过，
+     * 以前日志里连一行痕迹都没有。
+     */
+    private fun logMissingTemperature(tasks: List<ScheduledTask>, snapshot: Snapshot) {
+        if (snapshot.tempC != null) return
+        val needsTemp = tasks.count {
+            it.enabled &&
+                (it.condition == ScheduledTasks.COND_TEMP_LT || it.condition == ScheduledTasks.COND_TEMP_GT)
+        }
+        if (needsTemp == 0) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTempMissingLogAt < TEMP_MISSING_LOG_INTERVAL_MS) return
+        lastTempMissingLogAt = now
+        Logx.w(
+            LogTags.TASK,
+            "温度类任务缺少温度来源，本轮不评估",
+            "tasks" to needsTemp,
+            "tempC" to snapshot.tempC,
+        )
     }
 
     /** 执行单条动作（供自动任务引擎与开机/进桌面调度共用）。 */

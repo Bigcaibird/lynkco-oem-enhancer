@@ -7,6 +7,7 @@ import android.os.Process
 import android.os.SystemClock
 import com.cardesk.launcher.core.AutomationEngine
 import com.cardesk.launcher.core.Prefs
+import com.cardesk.launcher.core.WEATHER_KEY_TEMP
 import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 
@@ -190,11 +191,21 @@ object VehicleSignalSampler {
                 runCatching { com.cardesk.launcher.core.NightResolver.refreshBackgroundSignals() }
             }
             runCatching {
+                // 温度：车机环温读不到时退到桌面已经缓存的**天气温度**。
+                //
+                // 真机上 `ISensor` 的环温传感器没实现、属性通道也未必注册了环温
+                // （诊断包里就是「环温=不可读」），而后台这条路以前**没有**天气兜底 ——
+                // 于是温度类自动任务（温度联动座椅加热/通风）永远拿不到温度、永远不触发。
+                val weatherTemp = prefs.intValue(WEATHER_KEY_TEMP, Int.MIN_VALUE)
+                    .takeIf { it != Int.MIN_VALUE }
+                // 日夜态必须在这里喂：桌面主线程那条路（LauncherView）在成品里不存在，
+                // 只喂主线程的话「进入夜间模式 / 进入日间模式」两条条件永远不会触发。
+                // 取的是系统 uiMode —— 和桌面卡片配色、以及车机自己的日夜切换是同一个值。
                 AutomationEngine.tick(
                     ctx,
                     prefs,
                     AutomationEngine.Snapshot(
-                        tempC = info.ambientTemp.takeIf { !it.isNaN() },
+                        tempC = info.ambientTemp.takeIf { !it.isNaN() } ?: weatherTemp?.toFloat(),
                         aqiIndoor = info.aqiIndoor,
                         pm25Indoor = info.pm25Indoor,
                         speedKmh = info.speedKmh,
@@ -202,6 +213,7 @@ object VehicleSignalSampler {
                         // 日夜态必须在这里喂：桌面主线程那条路（LauncherView）在成品里不存在，
                         // 只喂主线程的话「进入夜间模式 / 进入日间模式」两条条件永远不会触发。
                         // 取的是系统 uiMode —— 和桌面卡片配色、以及车机自己的日夜切换是同一个值。
+                        // 读不出来时保持 null（未知，不触发），不能退成 false。
                         isNight = AutomationEngine.currentNightState(ctx),
                         ignitionState = info.ignitionState,
                     ),
