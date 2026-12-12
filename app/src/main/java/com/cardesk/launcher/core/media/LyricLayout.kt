@@ -146,6 +146,17 @@ enum class LyricLayout(
      * 锚定布局下 [gapScale] 不参与计算（行距已经由锚点之间的距离定死了）。
      */
     val anchors: Array<LyricAnchor>? = null,
+    /**
+     * 两行**成对**推进：屏幕上这一对两句都唱完，才换成下一对。
+     *
+     * 每一句都**留在自己的行位上**唱完（第二句也在原位逐字擦除），
+     * 而不是「唱完一句就把下一句顶到第一行」——
+     * 那样第二句永远轮不到逐字效果。
+     *
+     * 成对时 [slots] / [currentIndex] 不再决定取哪几句：
+     * 这一对是「句子下标 偶数 / 奇数」两行，正在唱的那句落在它自己的行位上。
+     */
+    val pairwise: Boolean = false,
 ) {
 
     /**
@@ -163,10 +174,14 @@ enum class LyricLayout(
     ),
 
     /**
-     * **KTV 式两行**：**当前句在上、下一句在下**。
+     * **KTV 式两行**：**成对推进**（[pairwise]）—— 这一对两句都唱完，才换成下一对。
      *
-     * 不显示上一句 —— 唱过的那句直接往上走掉，
-     * 屏幕上永远是「正在唱的 + 马上要唱的」这一对。
+     * 第一句在左上、第二句在右下，两句都**留在自己的行位上**唱完：
+     * 唱完第一句后它留在原位变淡，第二句就在右下那一行开始逐字擦除，
+     * 两句都唱完才整体换成后面两句。
+     *
+     * （原来是「当前句 + 下一句」的滑动窗口：唱完第一句就把第二句顶到第一行，
+     * 第二句永远轮不到逐字效果 —— 用户要求改成成对。）
      *
      * **两行字号一样大**（都是「近档」40px）——
      * 这是用户明确要求的：「前后句保持大小一样，不需要区分前后句大小」。
@@ -178,13 +193,13 @@ enum class LyricLayout(
      * **靠颜色和逐字擦除区分当前句，不靠字号**。
      *
      * 当前句靠**颜色 + 位置**认出来：青色逐字擦除（已唱到的部分是青色）
-     * + 它在**上面**那一行。字重也不加粗 ——
+     * + 逐字发光。字重不加粗 ——
      * 40px 的粗体中文字视觉上比常规字大一号，
      * 那样就又变成「上下不一样大」了。
      *
      * ## 位置：错落阶梯（不是居中）
      *
-     * 用户画的示意图是「当前句在左上、下一句在右下」，
+     * 用户画的示意图是「第一句在左上、第二句在右下」，
      * 两行从各自的**左边缘**起排（不是居中）。
      * 所以这一版不用「整块居中」那套算法，
      * 改用 [anchors] 给每行一个固定锚点。
@@ -198,20 +213,70 @@ enum class LyricLayout(
         sizeTiers = intArrayOf(LyricSizeTier.NEAR, LyricSizeTier.NEAR),
         boldCurrent = false,
         anchors = arrayOf(
-            // 行 0 = 当前句（贴左边距，在上面）
+            // 行 0 = 这一对的第一句（贴左边距，在上面）
             LyricAnchor(KTV_CURRENT_LEFT_X, KTV_CURRENT_BASELINE_Y),
-            // 行 1 = 下一句（往右下错开）
+            // 行 1 = 这一对的第二句（往右下错开）
             LyricAnchor(KTV_NEXT_LEFT_X, KTV_NEXT_BASELINE_Y),
         ),
+        pairwise = true,
     ),
 
     /**
-     * 波浪艺术（逐字弹跳 + 有机正弦波浪 + 主题色柔光晕）。
+     * **词板**（folia 的 machi boardLayout）：一句歌词自动排成 1–3 行、字尽量大，
+     * 逐字从左往右扫亮 —— 像屋顶的广告塔。
      *
-     * 单句居中排布：每个字沿随机但稳定的波浪曲线微微倾斜，
-     * 当前唱到的字以二阶弹簧物理弹出并带径向光晕。
+     * 行数、字号、每个字的落点全由 [FoliaBoardLayout] 现算，
+     * 这里只给「单句、居中」这一层壳。
      */
-    WAVE(
+    BOARD(
+        rows = 1,
+        currentIndex = 0,
+        slots = intArrayOf(0),
+        sizeTiers = intArrayOf(LyricSizeTier.MAIN),
+        boldCurrent = true,
+    ),
+
+    /**
+     * **环形**（folia 的 claddagh）：当前句铺在扁椭圆环的前沿、下一句在对面，
+     * 唱到哪个字环就转到哪个字；离焦点越远越小、越淡、越糊。
+     */
+    RING(
+        rows = 1,
+        currentIndex = 0,
+        slots = intArrayOf(0),
+        sizeTiers = intArrayOf(LyricSizeTier.MAIN),
+        boldCurrent = true,
+    ),
+
+    /**
+     * **云阶**（folia 的 partita）：一句歌词切成故意不等长的几段竖着堆起来，
+     * 每段左右交错、缩放与倾角各不相同。
+     */
+    STAGGER(
+        rows = 1,
+        currentIndex = 0,
+        slots = intArrayOf(0),
+        sizeTiers = intArrayOf(LyricSizeTier.MAIN),
+        boldCurrent = true,
+    ),
+
+    /**
+     * **落点**（folia 的 cadenza）：一句歌词按词拆成片段，主角词放大居中，
+     * 其余词被推开并螺旋避让；唱到的词发光放大，唱完的词带着倾角向外漂走。
+     */
+    CADENZA(
+        rows = 1,
+        currentIndex = 0,
+        slots = intArrayOf(0),
+        sizeTiers = intArrayOf(LyricSizeTier.MAIN),
+        boldCurrent = true,
+    ),
+
+    /**
+     * **花火**（folia 的 hanabi 文字层）：每句按种子在弧形 / 错落 / 斜带三种排法间轮换，
+     * 入场、强调、退场各有一套姿态（弹入、扫光、上升消散等）。
+     */
+    HANABI(
         rows = 1,
         currentIndex = 0,
         slots = intArrayOf(0),
@@ -227,14 +292,22 @@ enum class LyricLayout(
     val label: String get() = when (this) {
         THREE -> "三行"
         KTV -> "KTV 两行"
-        WAVE -> "波浪艺术"
+        BOARD -> "词板"
+        RING -> "环形"
+        STAGGER -> "云阶"
+        CADENZA -> "落点"
+        HANABI -> "花火"
     }
 
     /** 一句话说明这个布局长什么样（设置页的提示文案）。 */
     val hint: String get() = when (this) {
         THREE -> "上一句 / 当前句 / 下一句"
-        KTV -> "当前句在左上、下一句在右下错开，两句一样大"
-        WAVE -> "逐字沿波浪曲线弹跳浮现，当前字带弹簧跃动与柔光晕"
+        KTV -> "两句成对出现：第一句在左上、第二句在右下，两句都唱完才换下一对"
+        BOARD -> "一句歌词自动排成 1–3 行、字尽量大，逐字从左往右扫亮"
+        RING -> "当前句在椭圆环前沿、下一句在对面，唱到哪个字环就转到哪个字"
+        STAGGER -> "一句歌词切成不等长的几段竖着堆起来，每段左右交错"
+        CADENZA -> "主角词放大居中，其余词被推开并螺旋避让；唱完的词带着倾角向外漂走"
+        HANABI -> "每句在弧形 / 错落 / 斜带三种排法间轮换，入场、强调、退场各有姿态"
     }
 
     /**
@@ -248,8 +321,12 @@ enum class LyricLayout(
         // 加了位置调整滑杆，所以「居中 / 定死」都要说清楚
         // 「调字号时不变，但可以用滑杆整块挪」。
         THREE -> "歌词块居中，调大调小都不会往一边偏；整块位置可以用下面的滑杆挪。"
-        KTV -> "两行错落成阶梯：当前句贴左边在左上，下一句往右下错开；整块位置可以用下面的滑杆挪。"
-        WAVE -> "单句波浪居中排布，逐字弹跳；整块位置可以用下面的滑杆挪。"
+        KTV -> "两行错落成阶梯：第一句贴左边在左上，第二句往右下错开；整块位置可以用下面的滑杆挪。"
+        BOARD -> "词板居中排布，行数与字号自动算；整块位置可以用下面的滑杆挪。"
+        RING -> "环心居中；整块位置可以用下面的滑杆挪。"
+        STAGGER -> "云阶居中排布，每段左右交错；整块位置可以用下面的滑杆挪。"
+        CADENZA -> "整句围绕主角词散开；整块位置可以用下面的滑杆挪。"
+        HANABI -> "文字层居中排布，排法按句轮换；整块位置可以用下面的滑杆挪。"
     }
 
     companion object {

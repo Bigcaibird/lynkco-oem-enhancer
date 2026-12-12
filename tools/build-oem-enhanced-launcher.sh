@@ -124,7 +124,7 @@ cat > "$WORK/oem/res/layout/oem_card_widget_placeholder.xml" <<'EOF'
     android:layout_height="match_parent" />
 EOF
 
-python3 - "$WORK/oem/res" <<'PYEOF'
+OEM_DOCK_HEIGHT_DP="$OEM_DOCK_HEIGHT_DP" python3 - "$WORK/oem/res" <<'PYEOF'
 import os, re, sys
 
 res_dir = sys.argv[1]
@@ -147,6 +147,7 @@ for entry in sorted(os.listdir(res_dir)):
     h = float(mh.group(1))
     # +2dp / +4dp 余量防止 1.5x/2x 密度取整后整数除法掉 1 格
     w1 = int(round(w)) + 2
+    h1 = int(round(h)) + 2
     w2 = int(round(w * 2)) + 4
     h2 = int(round(h * 2)) + 4
     out = os.path.join(res_dir, entry, "oem_widget_dimens.xml")
@@ -155,11 +156,12 @@ for entry in sorted(os.listdir(res_dir)):
             '<?xml version="1.0" encoding="utf-8"?>\n'
             '<resources>\n'
             f'    <dimen name="oem_widget_1x_w">{w1}dp</dimen>\n'
+            f'    <dimen name="oem_widget_1y_h">{h1}dp</dimen>\n'
             f'    <dimen name="oem_widget_2x_w">{w2}dp</dimen>\n'
             f'    <dimen name="oem_widget_2y_h">{h2}dp</dimen>\n'
             '</resources>\n'
         )
-    print(f"  [widget-dimens] {entry}: cell={w}x{h}dp -> 1x2={w1}x{h2}dp, 2x2={w2}x{h2}dp")
+    print(f"  [widget-dimens] {entry}: cell={w}x{h}dp -> 1x1={w1}x{h1}dp, 1x2={w1}x{h2}dp, 2x2={w2}x{h2}dp")
     generated += 1
 
 if generated == 0:
@@ -169,10 +171,33 @@ if generated == 0:
             '<?xml version="1.0" encoding="utf-8"?>\n'
             '<resources>\n'
             '    <dimen name="oem_widget_1x_w">182dp</dimen>\n'
+            '    <dimen name="oem_widget_1y_h">122dp</dimen>\n'
             '    <dimen name="oem_widget_2x_w">364dp</dimen>\n'
             '    <dimen name="oem_widget_2y_h">244dp</dimen>\n'
             '</resources>\n'
         )
+
+# 原厂页面指示器按「Dock 高 112dp + 32dp 间距」贴底定位（DeviceProfile 每次都重读这个 dimen，
+# 用代码改 bottomMargin 会被覆盖）。Dock 改高度后同步平移，间距保持原厂设计值。
+dock_dp = float(os.environ.get("OEM_DOCK_HEIGHT_DP", "112"))
+delta = 112.0 - dock_dp
+if abs(delta) > 1e-6:
+    pi_re = re.compile(r'(<dimen name="page_indicator_margin_bottom">)([0-9.]+)dp(</dimen>)')
+    for entry in sorted(os.listdir(res_dir)):
+        if not (entry == "values" or entry.startswith("values-")):
+            continue
+        dimens = os.path.join(res_dir, entry, "dimens.xml")
+        if not os.path.isfile(dimens):
+            continue
+        txt = open(dimens, encoding="utf-8").read()
+        if not pi_re.search(txt):
+            continue
+        new_txt = pi_re.sub(
+            lambda m: f"{m.group(1)}{float(m.group(2)) - delta:g}dp{m.group(3)}", txt
+        )
+        with open(dimens, "w", encoding="utf-8") as f:
+            f.write(new_txt)
+        print(f"  [page-indicator] {entry}: margin_bottom 下移 {delta:g}dp (dock={dock_dp:g}dp)")
 PYEOF
 
 for key in quick_control music_lyric vehicle_status climate quick_apps clock_weather trip_energy; do
@@ -181,9 +206,11 @@ for key in quick_control music_lyric vehicle_status climate quick_apps clock_wea
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/oem_card_widget_placeholder"
     android:minHeight="@dimen/oem_widget_2y_h"
+    android:minResizeHeight="@dimen/oem_widget_1y_h"
+    android:minResizeWidth="@dimen/oem_widget_1x_w"
     android:minWidth="@dimen/oem_widget_1x_w"
     android:previewImage="@drawable/oem_widget_preview_${key}"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />
 EOF
@@ -194,9 +221,11 @@ cat > "$WORK/oem/res/xml/oem_widget_amap_pip.xml" <<EOF
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/oem_card_widget_placeholder"
     android:minHeight="@dimen/oem_widget_2y_h"
+    android:minResizeHeight="@dimen/oem_widget_1y_h"
+    android:minResizeWidth="@dimen/oem_widget_1x_w"
     android:minWidth="@dimen/oem_widget_2x_w"
     android:previewImage="@drawable/oem_widget_preview_amap_pip"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />
 EOF
@@ -252,6 +281,7 @@ extra_perms = [
     "android.permission.CHANGE_WIFI_STATE",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.INTERNAL_SYSTEM_WINDOW",
+    "android.permission.SYSTEM_ALERT_WINDOW",
     "android.permission.CHANGE_OVERLAY_PACKAGES",
     "android.permission.INSTALL_PACKAGES",
     "android.permission.DELETE_PACKAGES",
@@ -732,6 +762,37 @@ if wl_anchor in lm_text:
         f.write(lm_text)
 elif hook_profile == "820a_launcher3":
     raise AssertionError("WIDGET_PACKAGE_WHITE_LIST anchor not found in LauncherModel.smali")
+
+# --- 3g. 注入 updateWorkspaceScreenOrder() 过滤钩子 ---
+# 原车每次写 `workspaceScreens` 表，都会把 `Workspace.mScreenOrder` 原样落库，
+# 而我们的壁纸卡片页（9001）/ 独立分栏页（9002）是**运行时虚拟屏**。
+# 一旦被落库，原车重建桌面（日夜切换 recreate）时就会把它恢复成一张空 CellLayout，
+# 我们注入的场景页宿主不会随之恢复 —— 表现为「日夜切换后首页一片空白、画中画不显示」。
+# 这里在写库前把虚拟屏号从屏序里摘掉，保持原车数据库干净。
+screen_order_m = re.search(
+    r"\.method public updateWorkspaceScreenOrder\([^)]*\)V(.*?)\.end method",
+    lm_text,
+    re.S,
+)
+if screen_order_m:
+    body = screen_order_m.group(1)
+    arr_reg_m = re.search(r"invoke-virtual \{(p\d)\}, Ljava/util/ArrayList;->size\(\)I", body)
+    if arr_reg_m:
+        arr_reg = arr_reg_m.group(1)
+        new_body = re.sub(
+            r"(\s*\.locals\s+\d+\n)",
+            r"\1\n    invoke-static {" + arr_reg + "}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->filterVirtualScreenIds(Ljava/util/ArrayList;)V\n",
+            body,
+            count=1,
+        )
+        lm_text = lm_text[: screen_order_m.start(1)] + new_body + lm_text[screen_order_m.end(1) :]
+        with open(launcher_model_smali, "w", encoding="utf-8") as f:
+            f.write(lm_text)
+        print(f"    Hooked LauncherModel.updateWorkspaceScreenOrder (virtual screen ids filtered, reg={arr_reg})")
+    else:
+        print("    WARN: updateWorkspaceScreenOrder: ArrayList register not found, virtual screen ids may leak into OEM DB")
+else:
+    print("    WARN: updateWorkspaceScreenOrder not found in LauncherModel.smali, virtual screen ids may leak into OEM DB")
 
 # --- 4. 更新 apktool.yml 与 AndroidManifest.xml 的 versionCode / versionName ---
 yml_path = os.path.join(oem_dir, "apktool.yml")

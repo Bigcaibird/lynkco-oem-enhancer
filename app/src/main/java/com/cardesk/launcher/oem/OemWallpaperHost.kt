@@ -73,6 +73,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
         private var cachedH = -1f
         private var cachedNavH = -1f
         private var cachedNight: Boolean? = null
+        private var cachedOpacity = -1
 
         fun recycleCache() {
             cachedStripBmp?.let { if (!it.isRecycled) it.recycle() }
@@ -81,64 +82,61 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             cachedH = -1f
             cachedNavH = -1f
             cachedNight = null
+            cachedOpacity = -1
         }
 
-        private fun rebuildCacheIfNeeded(backdrop: Bitmap, h: Float, navH: Float, night: Boolean) {
+        private fun rebuildCacheIfNeeded(backdrop: Bitmap, h: Float, navH: Float, night: Boolean, dockOpacity: Int) {
             if (cachedStripBmp != null &&
                 !cachedStripBmp!!.isRecycled &&
                 cachedBackdrop === backdrop &&
                 cachedH == h &&
                 cachedNavH == navH &&
-                cachedNight == night
+                cachedNight == night &&
+                cachedOpacity == dockOpacity
             ) {
                 return
             }
             cachedStripBmp?.let { if (!it.isRecycled) it.recycle() }
             cachedStripBmp = null
 
-            val featherH = (h - navH).coerceAtLeast(1f)
             val bmpW = backdrop.width.coerceAtLeast(1)
             val bmpH = (backdrop.height * (h / Design.H)).toInt().coerceIn(8, backdrop.height)
-            val featherBmpH = (bmpH * (featherH / h)).coerceIn(1f, bmpH.toFloat())
-            val stopFeather = (featherBmpH / bmpH.toFloat()).coerceIn(0.05f, 0.95f)
+            val scale = (dockOpacity / 100f).coerceIn(0f, 1f)
 
             val out = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
-            srcRect.set(0, backdrop.height - bmpH, backdrop.width, backdrop.height)
-            dstRect.set(0f, 0f, bmpW.toFloat(), bmpH.toFloat())
-            c.drawBitmap(backdrop, srcRect, dstRect, bmpPaint)
+            if (scale > 0.001f) {
+                srcRect.set(0, backdrop.height - bmpH, backdrop.width, backdrop.height)
+                dstRect.set(0f, 0f, bmpW.toFloat(), bmpH.toFloat())
+                c.drawBitmap(backdrop, srcRect, dstRect, bmpPaint)
 
-            maskPaint.shader = LinearGradient(
-                0f, 0f, 0f, bmpH.toFloat(),
-                intArrayOf(0x00000000, 0x33FFFFFF, 0x99FFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()),
-                floatArrayOf(0f, stopFeather * 0.35f, stopFeather * 0.72f, stopFeather, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            c.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), maskPaint)
+                // 与 Cardesk 原版 Glass.featheredBlur() 完全一致的整段连续平滑羽化曲线
+                maskPaint.shader = LinearGradient(
+                    0f, 0f, 0f, bmpH.toFloat(),
+                    IntArray(DockGlassStyle.MASK.size) { CardStyle.scaleAlpha(DockGlassStyle.MASK[it], scale) },
+                    DockGlassStyle.STOPS,
+                    Shader.TileMode.CLAMP,
+                )
+                c.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), maskPaint)
 
-            val baseRgb = if (night) 0x00141B26 else 0x00F2F6FA
-            val maxA = if (night) 0xB8 else 0xA8
-            fun stopColor(frac: Float): Int = ((maxA * frac).toInt().coerceIn(0, 255) shl 24) or baseRgb
-            tintPaint.shader = LinearGradient(
-                0f, 0f, 0f, featherBmpH,
-                intArrayOf(
-                    stopColor(0f),
-                    stopColor(0.08f),
-                    stopColor(0.28f),
-                    stopColor(0.62f),
-                    stopColor(0.88f),
-                    stopColor(1f),
-                ),
-                floatArrayOf(0f, 0.20f, 0.44f, 0.68f, 0.88f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            c.drawRect(0f, 0f, bmpW.toFloat(), featherBmpH, tintPaint)
+                // 色罩：羽化段渐入，原厂底栏区域固定为最底一档（与应用内 Dock 底板同色）
+                val featherFrac = ((h - navH) / h).coerceIn(0.05f, 0.95f)
+                val tint = DockGlassStyle.tint(night, scale)
+                tintPaint.shader = LinearGradient(
+                    0f, 0f, 0f, bmpH.toFloat(),
+                    intArrayOf(tint[0], tint[1], tint[2], tint[2]),
+                    floatArrayOf(0f, featherFrac * 0.55f, featherFrac, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                c.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), tintPaint)
+            }
 
             cachedStripBmp = out
             cachedBackdrop = backdrop
             cachedH = h
             cachedNavH = navH
             cachedNight = night
+            cachedOpacity = dockOpacity
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -150,7 +148,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
 
             val backdrop = Glass.backdrop
             if (backdrop != null && !backdrop.isRecycled && backdrop.width > 0 && backdrop.height > 0) {
-                rebuildCacheIfNeeded(backdrop, h, navH, night)
+                rebuildCacheIfNeeded(backdrop, h, navH, night, Skin.dockOpacity)
                 val cached = cachedStripBmp
                 if (cached != null && !cached.isRecycled) {
                     dstRect.set(0f, 0f, w, h)
@@ -237,6 +235,9 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
         requestApplyInsets()
     }
 
+    /** 原厂底栏实际高度（px），供应用内 Dock 底板对齐。 */
+    fun navHeightPx(): Int = (resolveNavHeightPx() + 0.5f).toInt()
+
     private fun resolveNavHeightPx(): Float {
         if (insetNavHeightPx > 0) return insetNavHeightPx.toFloat()
         val resId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
@@ -249,8 +250,8 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
 
     private fun resolveFeatherHeightPx(navH: Float): Float {
         if (navH <= 0f || !OemCardEnhancer.isDockGlassOverlayEnabled()) return 0f
-        val maxFeather = 28f * resources.displayMetrics.density
-        return minOf(maxFeather, navH * 0.28f).coerceAtLeast(12f)
+        val maxFeather = 96f * resources.displayMetrics.density
+        return minOf(maxFeather, navH * 0.85f).coerceAtLeast(32f)
     }
 
     private fun syncDockGlassStripLayout() {

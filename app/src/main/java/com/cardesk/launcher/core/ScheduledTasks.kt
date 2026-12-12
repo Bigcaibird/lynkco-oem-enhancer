@@ -126,7 +126,10 @@ object ScheduledTasks {
         condition == COND_BOOT || condition == COND_LAUNCH
 
     fun defaultCooldown(condition: String): Int = when (condition) {
-        COND_IGNITION_OFF, COND_LOCK_CAR -> COOLDOWN_POWER_EVENT
+        // 熄火/锁车、日夜切换都是**离散状态事件**，不是连续读数：
+        // 用 5 分钟的连续读数冷却会把「切夜间 → 切回日间」这种成对事件挡掉一半
+        // （车机在隧道口/地库里来回切时更是连续被挡）。
+        COND_IGNITION_OFF, COND_LOCK_CAR, COND_NIGHT_ON, COND_DAY_ON -> COOLDOWN_POWER_EVENT
         else -> COOLDOWN_DEFAULT
     }
 

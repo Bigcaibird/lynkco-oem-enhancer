@@ -59,7 +59,9 @@ import com.cardesk.launcher.vehicle.HvacState
 import com.cardesk.launcher.vehicle.TireOrder
 import com.cardesk.launcher.vehicle.VehicleInfo
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -540,6 +542,215 @@ class ScenePage(context: Context) : View(context) {
     /** 擦除动画状态（指数逼近目标值）。 */
     private val lyricWipeState = com.cardesk.launcher.core.media.LyricWipeState()
 
+    /** 当前行的逐字时间（空 = 这行没有逐字数据，发光与填充按字均分）。 */
+    var lyricWords: List<com.cardesk.launcher.core.media.LyricWord> = emptyList()
+        set(value) {
+            if (field === value) return
+            field = value
+            invalidate()
+        }
+
+    /** 当前行起点（ms，相对歌曲开头）。 */
+    var lyricLineStartMs: Long = 0L
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** 当前行终点（ms，相对歌曲开头）。 */
+    var lyricLineEndMs: Long = 0L
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** 最近一次收到的播放位置（ms）与收到它的时刻（单调时钟）。 */
+    private var lyricPositionMs: Long = 0L
+    private var lyricPositionStampMs: Long = 0L
+
+    /**
+     * 刷入当前行的逐字时间与播放位置。
+     *
+     * 播放位置只在歌词变化时推一次，绘制时按单调时钟外推 ——
+     * 播放器每帧都推位置会把整页重绘一遍。
+     *
+     * @param lineStarts 整份歌词的**行时间戳**（升序）；给衬句算行时长用
+     *                   （folia 的 renderHints 要每句自己的时长，短句要快进、极短句不过渡）。
+     * @param lineIndex 当前行在 [lineStarts] 里的下标。
+     */
+    fun setLyricTiming(
+        words: List<com.cardesk.launcher.core.media.LyricWord>,
+        lineStartMs: Long,
+        lineEndMs: Long,
+        positionMs: Long,
+        lineStarts: List<Long> = emptyList(),
+        lineIndex: Int = -1,
+    ) {
+        lyricWords = words
+        lyricLineStartMs = lineStartMs
+        lyricLineEndMs = lineEndMs
+        lyricPositionMs = positionMs
+        lyricPositionStampMs = android.os.SystemClock.elapsedRealtime()
+        lyricLineStarts = lineStarts
+        lyricLineIndex = lineIndex
+        invalidate()
+    }
+
+    /** 整份歌词的行时间戳（升序）与当前行下标；空 = 只有当前行的时间窗。 */
+    private var lyricLineStarts: List<Long> = emptyList()
+    private var lyricLineIndex: Int = -1
+
+    /**
+     * 没有「当前行下标」时（歌曲开头 / 没有歌词）把行下标清掉。
+     *
+     * 成对布局（KTV 两行）按行下标的奇偶决定哪两句是一对 ——
+     * 留着上一句的旧下标会让这一帧配错对（第二行才是第一句）。
+     */
+    fun clearLyricLineIndex() {
+        lyricLineStarts = emptyList()
+        lyricLineIndex = -1
+        invalidate()
+    }
+
+    /** 绘制时用的播放位置（ms）：暂停时定格在最后一次收到的位置。 */
+    private fun lyricNowMs(): Long {
+        if (!mediaPlaying) return lyricPositionMs
+        val elapsed = (android.os.SystemClock.elapsedRealtime() - lyricPositionStampMs).coerceAtLeast(0L)
+        return lyricPositionMs + elapsed
+    }
+
+    /**
+     * 一句歌词的动效状态（folia 的 track）。
+     *
+     * 按**句子**而不是按行位跟踪：唱完一句后它在行位之间移动，
+     * 位移由弹簧带着走，而不是瞬移。
+     */
+    private class FoliaTrack(
+        val key: String,
+        val y: com.cardesk.launcher.core.media.FoliaLyricMotion.SpringState,
+        val scale: com.cardesk.launcher.core.media.FoliaLyricMotion.SpringState,
+        var alpha: Float,
+        var blur: Float,
+        var fromAlpha: Float,
+        var fromBlur: Float,
+        var elapsed: Float,
+        var status: com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus,
+        var offset: Int,
+        var targetBase: Float,
+        var slot: Int,
+        var leaving: Boolean,
+        /** 入场 / 离场时长（秒），来自 folia 的 renderHints；`hintSlot` 变了才重算。 */
+        var enterSec: Float,
+        var exitSec: Float,
+        var hintSlot: Int,
+        /** 行时长分级：极短行不过渡。 */
+        var instant: Boolean,
+        /** 逐字揭示档位（决定发光半径与包络）。 */
+        var revealMode: com.cardesk.launcher.core.media.FoliaLyricTiming.WordRevealMode,
+        /** 离场终点的缩放与模糊（folia: getClassicLineEnvelope 的 exit）。 */
+        var exitScale: Float,
+        var exitBlur: Float,
+    )
+
+    private val foliaTracks = LinkedHashMap<String, FoliaTrack>()
+    private var foliaLastMs: Long = 0L
+
+    // —— 节拍（folia: services/beatFx/clock + diorama / machi 的画面算法）——
+    private val foliaBeatState = com.cardesk.launcher.core.media.FoliaBeatClock.State()
+    private val foliaBeatTracker = com.cardesk.launcher.core.media.FoliaBeatTracker.State()
+    private var foliaBeatLastHeardMs: Long = Long.MIN_VALUE
+
+    /** 每组留最近几下的拍点：同组两拍间隔最短也有 3 拍，寿命内最多叠 3 下。 */
+    private val foliaGroupAt =
+        Array(com.cardesk.launcher.core.media.FoliaBeatMotion.GROUPS) { FloatArray(FOLIA_GROUP_SLOTS) { -100f } }
+    private val foliaGroupGain =
+        Array(com.cardesk.launcher.core.media.FoliaBeatMotion.GROUPS) { FloatArray(FOLIA_GROUP_SLOTS) }
+    private val foliaGroupCursor = IntArray(com.cardesk.launcher.core.media.FoliaBeatMotion.GROUPS)
+    private val foliaGroupSwells = FloatArray(com.cardesk.launcher.core.media.FoliaBeatMotion.GROUPS)
+    private val foliaGroupMul = FloatArray(com.cardesk.launcher.core.media.FoliaBeatMotion.GROUPS) { 1f }
+
+    private var foliaSpectrumBands: FloatArray = FloatArray(0)
+    private var foliaSpectrumStampMs: Long = 0L
+    private var foliaSpectrumSeq: Int = 0
+    private var foliaSpectrumSeenSeq: Int = 0
+
+    private val foliaSpectrumListener =
+        object : com.cardesk.launcher.core.audio.SpectrumAnalyzer.Listener {
+            override fun onSpectrum(bands: FloatArray, level: Float) {
+                foliaSpectrumBands = bands
+                foliaSpectrumStampMs = android.os.SystemClock.elapsedRealtime()
+                foliaSpectrumSeq++
+            }
+
+            override fun onAnalyzerState(
+                state: com.cardesk.launcher.core.audio.SpectrumAnalyzer.State,
+                reason: String,
+            ) = Unit
+        }
+
+    /**
+     * 推进节拍时钟一帧（folia: stepBeatFxClock），顺手把新到的频谱帧变成拍点。
+     *
+     * 频谱帧没有时间戳，按「主线程收到它的时刻」回推到曲目时间轴上，
+     * 这样拍点和歌词用的是同一把尺子。
+     */
+    private fun foliaBeatStep(nowMs: Long, deltaSec: Float) {
+        val heardMs = lyricNowMs()
+        if (!mediaPlaying) {
+            com.cardesk.launcher.core.media.FoliaBeatClock.step(foliaBeatState, null, deltaSec)
+            foliaGroupSwells.fill(0f)
+            foliaGroupMul.fill(1f)
+            return
+        }
+        val last = foliaBeatLastHeardMs
+        if (last != Long.MIN_VALUE && (heardMs < last - 1000L || heardMs > last + 5000L)) {
+            // 跳歌 / seek：上一段的拍序不该漏到这一段。
+            com.cardesk.launcher.core.media.FoliaBeatTracker.reset(foliaBeatTracker)
+            foliaBeatState.reset()
+            for (g in foliaGroupAt.indices) {
+                foliaGroupAt[g].fill(-100f)
+                foliaGroupGain[g].fill(0f)
+            }
+        }
+        foliaBeatLastHeardMs = heardMs
+
+        val heardSec = heardMs / 1000f
+        if (foliaSpectrumSeq != foliaSpectrumSeenSeq) {
+            foliaSpectrumSeenSeq = foliaSpectrumSeq
+            val lagMs = (nowMs - foliaSpectrumStampMs).coerceIn(0L, 400L)
+            val event = com.cardesk.launcher.core.media.FoliaBeatTracker.onFrame(
+                foliaBeatTracker, foliaSpectrumBands, heardMs - lagMs,
+            )
+            if (event != null) {
+                com.cardesk.launcher.core.media.FoliaBeatClock.fire(foliaBeatState, event, heardSec)
+                // 每拍轮到下一组（folia: 霓虹分组轮流亮起）。
+                val g = foliaBeatState.firedBeats % com.cardesk.launcher.core.media.FoliaBeatMotion.GROUPS
+                val slot = foliaGroupCursor[g] % FOLIA_GROUP_SLOTS
+                foliaGroupAt[g][slot] = event.tSec
+                foliaGroupGain[g][slot] = com.cardesk.launcher.core.media.FoliaBeatClock
+                    .accentGain(event, foliaBeatState.trackScale)
+                foliaGroupCursor[g]++
+            }
+        }
+        com.cardesk.launcher.core.media.FoliaBeatClock.step(foliaBeatState, heardSec, deltaSec)
+
+        for (g in foliaGroupSwells.indices) {
+            var v = 0f
+            for (s in 0 until FOLIA_GROUP_SLOTS) {
+                val age = heardSec - foliaGroupAt[g][s]
+                v = max(
+                    v,
+                    foliaGroupGain[g][s] * com.cardesk.launcher.core.media.FoliaBeatMotion.swell(age),
+                )
+            }
+            foliaGroupSwells[g] = v
+        }
+        val mul = com.cardesk.launcher.core.media.FoliaBeatMotion.groupMultiplier(foliaGroupSwells, 1f)
+        for (g in foliaGroupMul.indices) foliaGroupMul[g] = mul[g]
+    }
+
     /**
      * **直接**把当前句的擦除比例落到指定值（不走指数逼近动画）。
      *
@@ -879,7 +1090,9 @@ class ScenePage(context: Context) : View(context) {
 
     // 几何常量
     private val left = 44f
-    private val rightEnd = Design.W - 44f
+
+    /** 右边界。跟随画布实际宽度，宿主按 1/s 放大画布后内容仍能贴到屏幕右侧。 */
+    private val rightEnd: Float get() = width - 44f
     /**
      * 底部卡片行距屏幕底的高度。
      *
@@ -890,6 +1103,9 @@ class ScenePage(context: Context) : View(context) {
     private val cardH = 150f
     private val cardBottom = Design.H - bottomMargin
     private val cardTop = cardBottom - cardH
+
+    /** 底部卡片行的底边（设计像素）。宿主按它保证缩放后不超出自己的 bounds。 */
+    val contentBottom: Float get() = cardBottom
 
     // ---------------------------------------------------------------- 导航引导
 
@@ -1339,6 +1555,18 @@ class ScenePage(context: Context) : View(context) {
         layoutStore?.load()?.let { cardLayout = it }
         // 排障场景：「开机后卡片顺序/尺寸和上次不一样」——把实际读到的布局落盘。
         Logx.i(LogTags.SCENE, "桌面卡片布局加载", "layout" to com.cardesk.launcher.core.CardLayout.encode(cardLayout))
+        // 只订阅；采集本来归氛围灯控制器管 —— 它没在采时（灯没开）这里自己起一份，
+        // 免得歌词的节拍要跟着氛围灯开关走。摘除时只退订，不停采集（那会打断氛围灯）。
+        val analyzer = com.cardesk.launcher.core.audio.SpectrumAnalyzer.get()
+        analyzer.addListener(foliaSpectrumListener)
+        if (analyzer.state == com.cardesk.launcher.core.audio.SpectrumAnalyzer.State.IDLE) {
+            analyzer.start(context)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        com.cardesk.launcher.core.audio.SpectrumAnalyzer.get().removeListener(foliaSpectrumListener)
+        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -1357,6 +1585,526 @@ class ScenePage(context: Context) : View(context) {
 
     // ------------------------------------------------------------------ 中央大字歌词
 
+    private val foliaGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    // ------------------------------------------------------------------ 第四批：folia 的三套新布局
+
+    /**
+     * 一句歌词的逐**字素**时间轴。
+     *
+     * 当前句用真实的逐词数据；衬句（上一句 / 下一句）只有行时间戳，按权重估算。
+     */
+    private fun foliaTimelineFor(
+        label: String,
+        startMs: Long,
+        endMs: Long,
+    ): List<com.cardesk.launcher.core.media.FoliaLyricTiming.GraphemeTiming> {
+        val source = if (label == lyricCurrent && lyricWords.isNotEmpty()) {
+            lyricWords
+        } else {
+            com.cardesk.launcher.core.media.FoliaLyricTiming.estimateWordTimings(label, startMs, endMs)
+        }
+        return com.cardesk.launcher.core.media.FoliaLyricTiming.adjustZeroGaps(
+            com.cardesk.launcher.core.media.FoliaLyricTiming.buildGraphemeTimeline(
+                label, source, startMs, endMs,
+            ),
+            startMs,
+            endMs,
+        )
+    }
+
+    /** 推进节拍（三种新布局都不走 `drawCenterLyric`，得自己推）。 */
+    private fun foliaStepBeat(): Float {
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val deltaSec = if (foliaLastMs == 0L) 0.016f else ((nowMs - foliaLastMs).coerceIn(1L, 50L)) / 1000f
+        foliaLastMs = nowMs
+        foliaBeatStep(nowMs, deltaSec)
+        return deltaSec
+    }
+
+    /** 画完收尾：把共用的 `text` 画笔还原成别的绘制能接着用的样子。 */
+    private fun resetLyricPaint() {
+        text.clearShadowLayer()
+        text.maskFilter = null
+        text.shader = null
+        text.alpha = 255
+        text.textAlign = Paint.Align.LEFT
+        text.typeface = Typeface.DEFAULT
+        text.textSize = LYRIC_FAR_SIZE
+        text.color = cardTextInk
+        foliaGlowPaint.maskFilter = null
+        foliaGlowPaint.alpha = 255
+    }
+
+    // —— 词板（folia: machi boardLayout）——
+
+    private var boardLabel: String = ""
+    private var boardBoxW: Float = 0f
+    private var boardLayout: com.cardesk.launcher.core.media.FoliaBoardLayout.Layout? = null
+
+    /**
+     * **词板**：一句歌词自动排成 1–3 行、字尽量大，逐字从左往右扫亮。
+     *
+     * 排版只在换句时算一次（[FoliaBoardLayout.layoutLine]），每帧只求「亮到哪个 x」。
+     */
+    private fun drawBoardLyric(canvas: Canvas) {
+        val label = lyricCurrent.trim()
+        if (label.isEmpty()) return
+        foliaStepBeat()
+
+        val k = lyricScale
+        val boxW = if (navGuide != null) LYRIC_GUIDE_CLEAR_W else BOARD_BOX_W
+        val boxH = BOARD_BOX_H * k
+        val referencePx = 100f
+        text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        text.textAlign = Paint.Align.LEFT
+        text.textSize = referencePx
+        if (label != boardLabel || boxW != boardBoxW || boardLayout == null) {
+            boardLabel = label
+            boardBoxW = boxW
+            boardLayout = com.cardesk.launcher.core.media.FoliaBoardLayout.layoutLine(
+                foliaTimelineFor(label, lyricLineStartMs, lyricLineEndMs),
+                com.cardesk.launcher.core.media.FoliaBoardLayout.Box(
+                    boxW, boxH, BOARD_PADDING_X, referencePx,
+                ),
+            ) { s -> text.measureText(s) }
+        }
+        val layout = boardLayout ?: return
+        if (layout.rows.isEmpty()) return
+
+        val boxLeft = width / 2f + lyricOffsetX - boxW / 2f
+        val centerY = com.cardesk.launcher.core.media.LyricBlockLayout.shiftedCenter(
+            LYRIC_BLOCK_CENTER_Y, lyricOffsetY,
+        )
+        val boxTop = centerY - boxH / 2f
+        val lit = com.cardesk.launcher.core.media.FoliaBoardLayout.reveal(layout, lyricNowMs().toFloat())
+        val beat = foliaBeatState.beatImpact
+        val downbeat = foliaBeatState.downbeatImpact
+        val beatScale = 1f + FOLIA_BEAT_SCALE * beat + FOLIA_DOWNBEAT_SCALE * downbeat
+
+        val save = canvas.save()
+        canvas.scale(beatScale, beatScale, boxLeft + boxW / 2f, centerY)
+        text.textSize = layout.fontPx
+        val fm = text.fontMetrics
+        val active = CenterLyricPalette.ACTIVE
+        for ((r, row) in layout.rows.withIndex()) {
+            val rowText = row.glyphs.joinToString("") { it.text }.trimEnd()
+            if (rowText.isEmpty()) continue
+            val left = boxLeft + (row.glyphs.firstOrNull()?.x0 ?: 0f)
+            val baseline = boxTop + row.centerY - (fm.ascent + fm.descent) / 2f
+            // 未点亮：整行暗色（唯一带阴影的一层）。
+            text.color = CenterLyricPalette.INACTIVE
+            text.alpha = (BOARD_DIM_ALPHA * 255f).toInt()
+            text.setShadowLayer(
+                CenterLyricPalette.SHADOW_RADIUS,
+                0f,
+                CenterLyricPalette.SHADOW_DY,
+                CenterLyricPalette.SHADOW_COLOR,
+            )
+            canvas.drawText(rowText, left, baseline, text)
+            text.clearShadowLayer()
+
+            val litX = boxLeft + lit[r]
+            if (litX <= left) continue
+            canvas.save()
+            canvas.clipRect(left, boxTop + row.top, litX, boxTop + row.bottom)
+            // 底光垫在正文下面（folia: machi 的 bloom）。
+            foliaGlowPaint.typeface = text.typeface
+            foliaGlowPaint.textSize = layout.fontPx
+            foliaGlowPaint.textAlign = Paint.Align.LEFT
+            foliaGlowPaint.color = ((BOARD_GLOW_ALPHA * 255f).toInt() shl 24) or (active and 0x00FFFFFF)
+            foliaGlowPaint.maskFilter = android.graphics.BlurMaskFilter(
+                com.cardesk.launcher.core.media.FoliaLyricTiming
+                    .quantizeBlur(layout.fontPx * FOLIA_GLOW_FAR).coerceAtLeast(1f),
+                android.graphics.BlurMaskFilter.Blur.NORMAL,
+            )
+            canvas.drawText(rowText, left, baseline, foliaGlowPaint)
+            foliaGlowPaint.maskFilter = null
+            text.alpha = 255
+            text.color = active
+            canvas.drawText(rowText, left, baseline, text)
+            canvas.restore()
+        }
+        canvas.restoreToCount(save)
+        resetLyricPaint()
+        if (mediaPlaying || beat > 0f || downbeat > 0f) postInvalidateOnAnimation()
+    }
+
+    // —— 环形（folia: claddagh）——
+
+    private val ringLineOffset = com.cardesk.launcher.core.media.FoliaLyricMotion.SpringState(0f)
+    private val ringItemCache = HashMap<String, List<com.cardesk.launcher.core.media.FoliaRingLayout.Item>>()
+
+    /**
+     * **环形**：当前句铺在扁椭圆环的前沿、下一句在对面（差 180°），
+     * 唱到哪个字环就转到哪个字；离焦点越远的字越小、越淡、越糊。
+     */
+    private fun drawRingLyric(canvas: Canvas) {
+        if (lyricCurrent.isEmpty() && lyricNext.isEmpty() && lyricPrev.isEmpty()) return
+        val deltaSec = foliaStepBeat()
+        val centerIndex = max(0, lyricLineIndex)
+        com.cardesk.launcher.core.media.FoliaLyricMotion.stepSpring(
+            ringLineOffset,
+            com.cardesk.launcher.core.media.FoliaRingLayout.targetLineOffset(centerIndex),
+            deltaSec,
+            RING_SPRING,
+        )
+
+        val k = lyricScale
+        val fontPx = RING_FONT * k
+        val beat = max(foliaBeatState.beatImpact, foliaBeatState.downbeatImpact)
+        val rx = (if (navGuide != null) RING_RX * RING_GUIDE_SHRINK else RING_RX) * k *
+            (1f + RING_BEAT_BURST * beat)
+        val cx = width / 2f + lyricOffsetX
+        val cy = com.cardesk.launcher.core.media.LyricBlockLayout.shiftedCenter(
+            LYRIC_BLOCK_CENTER_Y, lyricOffsetY,
+        )
+        val nowMs = lyricNowMs().toFloat()
+        val leadMs = com.cardesk.launcher.core.media.FoliaRingLayout.NEXT_LINE_ENTRY_LEAD_SEC * 1000f
+
+        text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = fontPx
+        val fm = text.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+        val active = CenterLyricPalette.ACTIVE
+
+        fun itemsFor(index: Int, label: String): List<com.cardesk.launcher.core.media.FoliaRingLayout.Item> {
+            if (label.isEmpty()) return emptyList()
+            val cached = ringItemCache[label]
+            if (cached != null) return cached
+            val start = lyricLineStarts.getOrNull(index) ?: lyricLineStartMs
+            val end = lyricLineStarts.getOrNull(index + 1) ?: (start + 5000L)
+            val built = com.cardesk.launcher.core.media.FoliaRingLayout.buildItems(
+                foliaTimelineFor(label, start, end),
+                fontPx,
+                rx,
+                measurePrefix = { prefix -> text.measureText(prefix) },
+            )
+            if (ringItemCache.size > 8) ringItemCache.clear()
+            ringItemCache[label] = built
+            return built
+        }
+
+        val activeItems = itemsFor(centerIndex, lyricCurrent)
+        val activeNextStart = lyricLineStarts.getOrNull(centerIndex + 1)
+        val activeRenderEnd = max(
+            lyricLineEndMs.toFloat(),
+            if (activeNextStart != null) activeNextStart - leadMs else lyricLineEndMs + 10000f,
+        )
+        val activeWordOffset = com.cardesk.launcher.core.media.FoliaRingLayout
+            .lineWordOffset(activeItems, nowMs, activeRenderEnd)
+        val activeProgress = com.cardesk.launcher.core.media.FoliaRingLayout
+            .linePlaybackProgress(activeItems, nowMs, activeRenderEnd)
+        val backOrbitFollow = Math.PI.toFloat() *
+            com.cardesk.launcher.core.media.FoliaRingLayout.BACK_ORBIT_FOLLOW_RATIO *
+            (1f - (1f - activeProgress).pow(1.35f))
+
+        val lines = arrayOf(
+            centerIndex - 1 to lyricPrev,
+            centerIndex to lyricCurrent,
+            centerIndex + 1 to lyricNext,
+        )
+        for ((index, label) in lines) {
+            if (label.isEmpty()) continue
+            val items = itemsFor(index, label)
+            if (items.isEmpty()) continue
+            val ownStart = lyricLineStarts.getOrNull(index) ?: lyricLineStartMs
+            val ownEnd = lyricLineStarts.getOrNull(index + 1) ?: (ownStart + 5000L)
+            val nextStart = lyricLineStarts.getOrNull(index + 1)
+            val ownRenderEnd = max(
+                ownEnd.toFloat(),
+                if (nextStart != null) nextStart - leadMs else ownEnd + 10000f,
+            )
+            val ownWordOffset = com.cardesk.launcher.core.media.FoliaRingLayout
+                .lineWordOffset(items, nowMs, ownRenderEnd)
+            val lineDiff = abs(ringLineOffset.value - index * Math.PI.toFloat()) / Math.PI.toFloat()
+            var wordOffset = ownWordOffset
+            if (index >= centerIndex) {
+                val backFollow = if (index > centerIndex) 1f else lineDiff.coerceIn(0f, 1f)
+                wordOffset += (
+                    activeWordOffset * com.cardesk.launcher.core.media.FoliaRingLayout.BACK_FOLLOW_RATIO +
+                        backOrbitFollow
+                    ) * backFollow
+            }
+            val (lengthFade, lengthScale) = com.cardesk.launcher.core.media.FoliaRingLayout
+                .lengthMitigation(lyricCurrent, label, lineDiff)
+            val state = com.cardesk.launcher.core.media.FoliaRingLayout.LineState(
+                lineIndex = index,
+                centerLineIndex = centerIndex,
+                lineOffset = ringLineOffset.value,
+                wordOffset = wordOffset,
+                rx = rx,
+                tiltDeg = RING_TILT_DEG,
+                focusScaleRatio = com.cardesk.launcher.core.media.FoliaRingLayout.DEFAULT_FOCUS_SCALE,
+                lengthScale = lengthScale,
+                lengthFade = lengthFade,
+                upcomingEntry = com.cardesk.launcher.core.media.FoliaRingLayout
+                    .upcomingEntry(nowMs, ownStart.toFloat()),
+            )
+            for (item in items) {
+                val p = com.cardesk.launcher.core.media.FoliaRingLayout.place(item, state)
+                if (p.opacity <= 0.01f) continue
+                val save = canvas.save()
+                canvas.translate(cx + p.x, cy + p.y)
+                canvas.rotate(p.tiltDeg)
+                canvas.scale(p.scale, p.scale)
+                val progress = com.cardesk.launcher.core.media.FoliaRingLayout.charProgress(item, nowMs)
+                // 焦点字垫一层发光（folia: 副歌 / 普通两档半径）。
+                val glow = com.cardesk.launcher.core.media.FoliaRingLayout.glowRadius(p.focus, beat, false)
+                if (glow > 1f) {
+                    foliaGlowPaint.typeface = text.typeface
+                    foliaGlowPaint.textSize = fontPx
+                    foliaGlowPaint.textAlign = Paint.Align.CENTER
+                    foliaGlowPaint.color = (
+                        (FOLIA_GLOW_ALPHA * p.opacity * 255f).toInt().coerceIn(0, 255) shl 24
+                        ) or (active and 0x00FFFFFF)
+                    foliaGlowPaint.maskFilter = android.graphics.BlurMaskFilter(
+                        com.cardesk.launcher.core.media.FoliaLyricTiming
+                            .quantizeBlur(glow * FOLIA_BLUR_SIGMA).coerceAtLeast(1f),
+                        android.graphics.BlurMaskFilter.Blur.NORMAL,
+                    )
+                    canvas.drawText(item.text, 0f, baseline, foliaGlowPaint)
+                    foliaGlowPaint.maskFilter = null
+                }
+                text.maskFilter = if (p.blur > 0.2f) {
+                    android.graphics.BlurMaskFilter(
+                        com.cardesk.launcher.core.media.FoliaLyricTiming
+                            .quantizeBlur(p.blur * FOLIA_BLUR_SIGMA).coerceAtLeast(1f),
+                        android.graphics.BlurMaskFilter.Blur.NORMAL,
+                    )
+                } else {
+                    null
+                }
+                text.color = if (progress >= 1f) active else CenterLyricPalette.INACTIVE
+                text.alpha = (p.opacity * 255f).toInt().coerceIn(0, 255)
+                canvas.drawText(item.text, 0f, baseline, text)
+                text.maskFilter = null
+                canvas.restoreToCount(save)
+            }
+        }
+        resetLyricPaint()
+        postInvalidateOnAnimation()
+    }
+
+    // —— 云阶（folia: partita）——
+
+    private var staggerLabel: String = ""
+    private var staggerChunks: List<com.cardesk.launcher.core.media.FoliaStaggerLayout.Chunk> = emptyList()
+
+    /**
+     * **云阶**：一句歌词切成故意不等长的几段竖着堆起来，每段左右交错、缩放与倾角各不相同。
+     */
+    private fun drawStaggerLyric(canvas: Canvas) {
+        val label = lyricCurrent.trim()
+        if (label.isEmpty()) return
+        foliaStepBeat()
+
+        val k = lyricScale
+        val fontPx = STAGGER_FONT * k
+        val rowHeight = fontPx * STAGGER_ROW_PITCH
+        val timeline = foliaTimelineFor(label, lyricLineStartMs, lyricLineEndMs)
+        if (timeline.isEmpty()) return
+        if (label != staggerLabel) {
+            staggerLabel = label
+            staggerChunks = com.cardesk.launcher.core.media.FoliaStaggerLayout.split(
+                timeline,
+                com.cardesk.launcher.core.media.FoliaStaggerLayout.rowCount(
+                    timeline.size, height * com.cardesk.launcher.core.media.FoliaStaggerLayout.HEIGHT_FRACTION,
+                    rowHeight,
+                ),
+                label,
+            )
+        }
+        val chunks = staggerChunks
+        if (chunks.isEmpty()) return
+
+        val cx = width / 2f + lyricOffsetX
+        val centerY = com.cardesk.launcher.core.media.LyricBlockLayout.shiftedCenter(
+            LYRIC_BLOCK_CENTER_Y, lyricOffsetY,
+        )
+        val blockHeight = rowHeight * chunks.size
+        val top = centerY - blockHeight / 2f
+        val nowMs = lyricNowMs().toFloat()
+        val active = CenterLyricPalette.ACTIVE
+        val beat = max(foliaBeatState.beatImpact, foliaBeatState.downbeatImpact)
+        val lineStart = lyricLineStartMs.toFloat()
+
+        text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        text.textAlign = Paint.Align.LEFT
+        for (chunk in chunks) {
+            val chunkText = chunk.glyphs.joinToString("") { it.text }.trimEnd()
+            if (chunkText.isEmpty()) continue
+            val size = fontPx * chunk.scale
+            text.textSize = size
+            val fm = text.fontMetrics
+            val w = text.measureText(chunkText)
+            val rowY = top + chunk.row * rowHeight + chunk.biasY
+            val left = cx - w / 2f + chunk.staggerX * (fontPx / 100f)
+            val baseline = rowY - (fm.ascent + fm.descent) / 2f
+            val save = canvas.save()
+            canvas.rotate(chunk.rotateDeg, left + w / 2f, rowY)
+            var cursor = 0
+            for ((gi, glyph) in chunk.glyphs.withIndex()) {
+                val x = left + text.measureText(chunkText, 0, cursor)
+                cursor += glyph.text.length
+                if (glyph.text.isBlank()) continue
+                val passed = nowMs >= glyph.endMs
+                val (dx, dy, rot) = com.cardesk.launcher.core.media.FoliaStaggerLayout
+                    .glyphJitter(chunk, gi, passed)
+                val gx = x + dx
+                val gy = baseline + dy
+                val glyphSave = canvas.save()
+                canvas.rotate(rot, gx + size / 2f, gy - size / 2f)
+                val glow = com.cardesk.launcher.core.media.FoliaLyricCurves.charGlow(
+                    (nowMs - lineStart) / 1000f,
+                    (glyph.startMs - lineStart) / 1000f,
+                    (glyph.endMs - lineStart) / 1000f,
+                    (chunk.glyphs.last().endMs - lineStart) / 1000f,
+                )
+                if (glow > 0.02f) {
+                    foliaGlowPaint.typeface = text.typeface
+                    foliaGlowPaint.textSize = size
+                    foliaGlowPaint.textAlign = Paint.Align.LEFT
+                    foliaGlowPaint.color = (
+                        (glow * FOLIA_GLOW_ALPHA * (1f + FOLIA_BEAT_GLOW_GAIN * beat) * 255f)
+                            .toInt().coerceIn(0, 255) shl 24
+                        ) or (active and 0x00FFFFFF)
+                    foliaGlowPaint.maskFilter = android.graphics.BlurMaskFilter(
+                        com.cardesk.launcher.core.media.FoliaLyricTiming
+                            .quantizeBlur(size * FOLIA_GLOW_FAR).coerceAtLeast(1f),
+                        android.graphics.BlurMaskFilter.Blur.NORMAL,
+                    )
+                    canvas.drawText(glyph.text, gx, gy, foliaGlowPaint)
+                    foliaGlowPaint.maskFilter = null
+                }
+                text.color = if (passed) active else CenterLyricPalette.INACTIVE
+                text.alpha = if (passed) 255 else (STAGGER_WAITING_ALPHA * 255f).toInt()
+                text.setShadowLayer(
+                    CenterLyricPalette.SHADOW_RADIUS,
+                    0f,
+                    CenterLyricPalette.SHADOW_DY,
+                    CenterLyricPalette.SHADOW_COLOR,
+                )
+                canvas.drawText(glyph.text, gx, gy, text)
+                text.clearShadowLayer()
+                canvas.restoreToCount(glyphSave)
+            }
+            canvas.restoreToCount(save)
+        }
+        resetLyricPaint()
+        if (mediaPlaying || beat > 0f) postInvalidateOnAnimation()
+    }
+
+    // —— 落点（folia: cadenza）/ 花火（folia: hanabi 文字层）——
+
+    private val cadenzaRenderer = FoliaCadenzaRenderer().apply {
+        // 必须跟下面量字宽那支画笔同一套字体，否则量出来的宽和画出来的不一致。
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        // 压在壁纸上，白字要有暗影托底（跟其它布局同一套）。
+        shadowRadius = CenterLyricPalette.SHADOW_RADIUS
+        shadowDy = CenterLyricPalette.SHADOW_DY
+        shadowColor = CenterLyricPalette.SHADOW_COLOR
+    }
+    private val hanabiRenderer = FoliaHanabiRenderer()
+
+    /** 量字宽用的独立画笔（渲染器按自己算出来的字号量，不能借用正文那支）。 */
+    private val foliaMeasurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+
+    private fun foliaClockSec(): Float = (android.os.SystemClock.elapsedRealtime() % 3_600_000L) / 1000f
+
+    private fun foliaEnergy(): Float = max(
+        foliaBeatState.beatImpact,
+        foliaBeatState.downbeatImpact,
+    ).coerceIn(0f, 1f)
+
+    /** **落点**：主角词放大居中，其余词推开并螺旋避让；唱完的词带倾角向外漂走。 */
+    private fun drawCadenzaLyric(canvas: Canvas) {
+        val label = lyricCurrent.trim()
+        if (label.isEmpty()) return
+        val deltaSec = foliaStepBeat()
+        val k = lyricScale
+        val boxW = if (navGuide != null) LYRIC_GUIDE_CLEAR_W else CADENZA_BOX_W
+        val boxH = CADENZA_BOX_H * k
+        val centerY = com.cardesk.launcher.core.media.LyricBlockLayout.shiftedCenter(
+            LYRIC_BLOCK_CENTER_Y, lyricOffsetY,
+        )
+        cadenzaRenderer.draw(
+            FoliaCadenzaRenderer.Input(
+                canvas = canvas,
+                text = label,
+                glyphs = foliaGraphemeTimeline(label).graphemes,
+                lineStartMs = lyricLineStartMs,
+                lineEndMs = lyricLineEndMs,
+                nowMs = lyricNowMs().toFloat(),
+                dtSec = deltaSec,
+                clockSec = foliaClockSec(),
+                centerX = width / 2f + lyricOffsetX,
+                centerY = centerY,
+                viewportWidth = boxW,
+                viewportHeight = boxH,
+                availableWidth = boxW,
+                measure = { s, px ->
+                    foliaMeasurePaint.textSize = px
+                    foliaMeasurePaint.measureText(s)
+                },
+                primaryColor = CenterLyricPalette.INACTIVE,
+                accentColor = CenterLyricPalette.ACTIVE,
+                passedColor = CenterLyricPalette.NEAR,
+                isChorus = false,
+                audioPower = foliaEnergy(),
+                motion = FOLIA_CADENZA_MOTION,
+                intensity = com.cardesk.launcher.core.media.FoliaCadenzaLayout.Intensity.NORMAL,
+            ),
+        )
+        resetLyricPaint()
+        if (mediaPlaying) postInvalidateOnAnimation()
+    }
+
+    /** **花火**：每句在弧形 / 错落 / 斜带三种排法间轮换，入场、强调、退场各有一套姿态。 */
+    private fun drawHanabiLyric(canvas: Canvas) {
+        val label = lyricCurrent.trim()
+        if (label.isEmpty()) return
+        foliaStepBeat()
+        val k = lyricScale
+        val regionW = if (navGuide != null) LYRIC_GUIDE_CLEAR_W else HANABI_REGION_W
+        val regionH = HANABI_REGION_H * k
+        val centerY = com.cardesk.launcher.core.media.LyricBlockLayout.shiftedCenter(
+            LYRIC_BLOCK_CENTER_Y, lyricOffsetY,
+        )
+        hanabiRenderer.draw(
+            FoliaHanabiRenderer.Input(
+                canvas = canvas,
+                text = label,
+                glyphs = foliaGraphemeTimeline(label).graphemes,
+                lineStartMs = lyricLineStartMs,
+                lineEndMs = lyricLineEndMs,
+                nowMs = lyricNowMs().toFloat(),
+                clockSec = foliaClockSec(),
+                centerX = width / 2f + lyricOffsetX,
+                centerY = centerY,
+                regionWidth = regionW,
+                regionHeight = regionH,
+                measureEm = { s ->
+                    foliaMeasurePaint.textSize = 100f
+                    foliaMeasurePaint.measureText(s) / 100f
+                },
+                tintColor = CenterLyricPalette.INACTIVE,
+                sungColor = CenterLyricPalette.ACTIVE,
+                flashColor = CenterLyricPalette.INACTIVE,
+                shadowColor = CenterLyricPalette.SHADOW_COLOR,
+                outlineColor = CenterLyricPalette.ACTIVE,
+                blockColor = (HANABI_BLOCK_ALPHA shl 24) or (CenterLyricPalette.ACTIVE and 0x00FFFFFF),
+                motion = FOLIA_HANABI_MOTION,
+                nextLineStartMs = lyricLineStarts.getOrNull(lyricLineIndex + 1),
+            ),
+        )
+        resetLyricPaint()
+        if (mediaPlaying) postInvalidateOnAnimation()
+    }
+
     /**
      * 中央大字歌词（超出增强）。
      *
@@ -1364,34 +2112,10 @@ class ScenePage(context: Context) : View(context) {
      * Dock 媒体槽 / 导航页组合卡 / 音乐页三处。这里按用户要求在首页加一处
      * 视觉重心。
      *
-     * 从**五行**改成**两种可切布局**（[lyricLayout]）：
-     *
-     * ```
-     * 三行（默认）              KTV 式两行
-     *   上 1 句（40px，SOFT）      当前 句（40px 粗体）  ←
-     *   当前 句（56px 粗体）  ←    下 1 句（40px，SOFT）
-     *   下 1 句（40px，SOFT）
-     * ```
-     *
-     * **KTV 两行两句一样大**（都是 40px）——
-     * 用户要求「前后句保持大小一样，不需要区分前后句大小」。
-     * 当前句靠**粗体 + 绿色逐字擦除**认出来，不靠字号。
-     *
-     * **为什么当前行不总在中间**：三行是「上 1 / 当前 / 下 1」（当前句夹在中间），
-     * KTV 式是「**当前句在上、下一句在下**」（唱过的那句往上走掉，
-     * 屏幕上永远是「正在唱的 + 马上要唱的」这一对）。
-     * 所以当前行下标由布局给（三种含义互不相同：三行 = 1 且在中间、
-     * KTV = 0 且在最上）。
-     *
-     * **为什么字号分档**：同字号会糊成一片，扫一眼看不出哪句是「正在唱」。
-     * 现在「字号越大越靠近当前句 + 衬句用柔白、当前句用白绿」，
-     * 两层线索叠在一起，视线自然落到当前那一句。
-     * （按用户要求**只减行数、不改字号**：三行沿用原来的 40 / 56 / 40。）
-     *
-     * **为什么当前行不一定用最大档**：KTV 两行是用户明确要求
-     * 「前后句保持大小一样」的 —— 那种布局里**不靠字号区分前后句**，
-     * 改靠固定白绿（当前句已唱翠绿 / 未唱纯白，衬句柔白）+ 逐字擦除。
-     * 所以字号档也由布局清单给，绘制代码不假设「当前行最大」。
+     * 走「整块居中」或「锚定」两种画法（[lyricLayout]）——
+     * 三行是「上 1 / 当前 / 下 1」；KTV 两行是**成对**推进：
+     * 这一对两句都唱完才换下一对，每句留在自己的行位上唱。
+     * 当前行下标、字号档、行距、锚点全由布局清单给，绘制代码不写死。
      *
      * **为什么整块居中而不是写死某一行**：把字号做成了设置里可调，
      * 字号一变，整块的高度就变 —— 如果锚在「当前行基线」上，
@@ -1411,155 +2135,49 @@ class ScenePage(context: Context) : View(context) {
      *
      * 所有行都为空 → 整块不画（没有歌词时不占位、不显示占位文案）。
      */
-    private val waveGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val waveSprings = com.cardesk.launcher.core.media.WaveLyricEngine.GlyphSpringPool()
-    private var waveLineText: String = ""
-    private var waveGlyphs: List<String> = emptyList()
-    private var waveEm: FloatArray = FloatArray(0)
-    private var wavePhaseTimeSec: Float = 0f
-    private var wavePhaseLastMs: Long = 0L
-
-    /**
-     * 波浪艺术歌词（[com.cardesk.launcher.core.media.LyricLayout.WAVE]）：
-     * 单句居中排布，中英文智能字距，字符沿动态呼吸波浪曲线微微倾斜，
-     * 随播放进度逐字独立弹簧弹跳（多米诺波浪接力，不瞬移），当前字叠加主题强调色径向光晕。
-     */
-    private fun drawWaveCenterLyric(canvas: Canvas) {
-        val raw = lyricCurrent.trim()
-        if (raw.isEmpty()) return
-        val nowWallMs = System.currentTimeMillis()
-        val nowElapsedMs = android.os.SystemClock.elapsedRealtime()
-        val moving = lyricWipeState.advance(nowWallMs)
-        if (raw != waveLineText) {
-            waveLineText = raw
-            waveGlyphs = com.cardesk.launcher.core.media.WaveLyricEngine.splitGlyphs(raw)
-            waveEm = com.cardesk.launcher.core.media.WaveLyricEngine.computeWaveEm(
-                waveGlyphs.size,
-                raw.hashCode().toLong() * 31L,
-            )
-            waveSprings.reset(waveGlyphs.size)
-        }
-        val glyphs = waveGlyphs
-        if (glyphs.isEmpty()) return
-
-        // 播放中推进动态呼吸波浪相位；暂停时定格，节省电量与 CPU。
-        if (mediaPlaying) {
-            if (wavePhaseLastMs != 0L) {
-                val dt = ((nowElapsedMs - wavePhaseLastMs).coerceIn(1L, 50L)) / 1000f
-                wavePhaseTimeSec += dt
-            }
-            wavePhaseLastMs = nowElapsedMs
-        } else {
-            wavePhaseLastMs = 0L
-        }
-
-        val k = lyricScale
-        val maxW = if (navGuide != null) LYRIC_GUIDE_CLEAR_W else 1360f
-        var fontSize = (96f * k).coerceIn(32f, 150f)
-        text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        text.textAlign = Paint.Align.CENTER
-        val widths = FloatArray(glyphs.size)
-        val gaps = FloatArray(glyphs.size)
-        var totalW: Float
-        while (true) {
-            text.textSize = fontSize
-            totalW = 0f
-            for (i in glyphs.indices) {
-                widths[i] = text.measureText(glyphs[i])
-                gaps[i] = com.cardesk.launcher.core.media.WaveLyricEngine.spacingAfter(
-                    glyphs[i],
-                    glyphs.getOrNull(i + 1),
-                    fontSize,
-                )
-                totalW += widths[i] + gaps[i]
-            }
-            if (fontSize <= 30f || totalW <= maxW) break
-            fontSize -= 2f
-        }
-
-        val visibleCount = com.cardesk.launcher.core.media.WaveLyricEngine.activeGlyphCount(
-            glyphs.size,
-            lyricWipeState.display,
-        )
-        if (visibleCount <= 0) return
-        val popIndex = visibleCount - 1
-        waveSprings.kickUpTo(popIndex, glyphs, fontSize)
-        waveSprings.step(nowElapsedMs)
-        if (moving || mediaPlaying || waveSprings.isSpringing()) {
-            postInvalidateOnAnimation()
-        }
-
-        val cx = Design.W / 2f + lyricOffsetX
-        val fm = text.fontMetrics
-        val centerY = com.cardesk.launcher.core.media.LyricBlockLayout.shiftedCenter(
-            LYRIC_BLOCK_CENTER_Y,
-            lyricOffsetY,
-        )
-        val baseY = centerY - (fm.ascent + fm.descent) / 2f
-        var x = cx - totalW / 2f
-
-        val accent = Skin.ACCENT
-        val ar = android.graphics.Color.red(accent)
-        val ag = android.graphics.Color.green(accent)
-        val ab = android.graphics.Color.blue(accent)
-
-        for (i in 0 until visibleCount) {
-            val gScale = maxOf(0.42f, waveSprings.scaleAt(i))
-            val gLift = waveSprings.liftAt(i)
-            val gx = x + widths[i] / 2f
-            val liveWave = com.cardesk.launcher.core.media.WaveLyricEngine.liveWaveEm(
-                waveEm, i, wavePhaseTimeSec,
-            )
-            val gy = baseY + liveWave * fontSize + gLift
-            val deg = com.cardesk.launcher.core.media.WaveLyricEngine.tangentAngleDeg(
-                waveEm, i, fontSize, widths[i], gaps[i], wavePhaseTimeSec,
-            )
-            val save = canvas.save()
-            canvas.rotate(deg, gx, gy)
-            if (i == popIndex && glyphs[i].isNotBlank()) {
-                val glowR = maxOf(1f, gScale) * com.cardesk.launcher.core.media.WaveLyricEngine.GLOW_RADIUS_EM * fontSize
-                val glowCy = gy + (fm.ascent + fm.descent) / 2f
-                waveGlowPaint.shader = android.graphics.RadialGradient(
-                    gx, glowCy, glowR,
-                    intArrayOf(
-                        android.graphics.Color.argb(220, ar, ag, ab),
-                        android.graphics.Color.argb(110, ar, ag, ab),
-                        android.graphics.Color.argb(0, ar, ag, ab),
-                    ),
-                    floatArrayOf(0f, 0.45f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP,
-                )
-                canvas.drawCircle(gx, glowCy, glowR, waveGlowPaint)
-            }
-            text.shader = null
-            text.setShadowLayer(
-                CenterLyricPalette.SHADOW_RADIUS,
-                0f,
-                CenterLyricPalette.SHADOW_DY,
-                CenterLyricPalette.SHADOW_COLOR,
-            )
-            text.color = if (i == popIndex) 0xFFFFFFFF.toInt() else 0xF2FFFFFF.toInt()
-            text.textSize = fontSize * gScale
-            canvas.drawText(glyphs[i], gx, gy, text)
-            canvas.restoreToCount(save)
-            x += widths[i] + gaps[i]
-        }
-        text.clearShadowLayer()
-    }
-
     private fun drawCenterLyric(canvas: Canvas) {
         if (!showCenterLyric) return
         val layout = lyricLayout
-        if (layout == com.cardesk.launcher.core.media.LyricLayout.WAVE) {
-            drawWaveCenterLyric(canvas)
+        if (layout == com.cardesk.launcher.core.media.LyricLayout.BOARD) {
+            drawBoardLyric(canvas)
+            return
+        }
+        if (layout == com.cardesk.launcher.core.media.LyricLayout.RING) {
+            drawRingLyric(canvas)
+            return
+        }
+        if (layout == com.cardesk.launcher.core.media.LyricLayout.STAGGER) {
+            drawStaggerLyric(canvas)
+            return
+        }
+        if (layout == com.cardesk.launcher.core.media.LyricLayout.CADENZA) {
+            drawCadenzaLyric(canvas)
+            return
+        }
+        if (layout == com.cardesk.launcher.core.media.LyricLayout.HANABI) {
+            drawHanabiLyric(canvas)
             return
         }
         val rows = layout.rows
-        val current = layout.currentIndex
-        // 行序 = 最上 → 最下；每行是什么由布局的 slots 决定。
         val contents = arrayOf(lyricPrev, lyricCurrent, lyricNext)
+        // 成对布局（KTV 两行）：这一对两句**都唱完**才换下一对，
+        // 每句留在自己的行位上唱 —— 第二句也在原位逐字擦除。
+        // 这一对是「句子下标 偶数 / 奇数」两行，所以正在唱的那句落在哪一行
+        // 由它的下标奇偶决定（偶数 = 第一行，奇数 = 第二行）。
+        val paired = layout.pairwise && lyricLineIndex >= 0
+        val firstOfPair = paired && lyricLineIndex % 2 == 0
+        // 行序 = 最上 → 最下；每行是什么由布局的 slots 决定（成对布局走上面的奇偶）。
         // 当前布局用不到的行不画（KTV 两行不用「上一句」）。
-        val used = Array(rows) { contents[layout.slots[it] + 1] }
+        val used = when {
+            !paired -> Array(rows) { contents[layout.slots[it] + 1] }
+            firstOfPair -> arrayOf(lyricCurrent, lyricNext)
+            else -> arrayOf(lyricPrev, lyricCurrent)
+        }
+        val current = when {
+            !paired -> layout.currentIndex
+            firstOfPair -> 0
+            else -> 1
+        }
         if (used.all { it.isEmpty() }) return
         // 位置调整（水平 / 垂直偏移，设计 px）。
         //
@@ -1572,12 +2190,11 @@ class ScenePage(context: Context) : View(context) {
         val anchors = layout.anchors?.let {
             com.cardesk.launcher.core.media.LyricBlockLayout.shiftAnchors(it, dx, dy)
         }
-        val cx = Design.W / 2f + dx
+        val cx = width / 2f + dx
         text.textAlign = Paint.Align.CENTER
 
         // 擦除动画：只要这块在画就推进（当前句为空时推进也无害）。
-        val moving = lyricWipeState.advance(System.currentTimeMillis())
-        if (moving) postInvalidateOnAnimation()
+        // 填充与发光按播放位置算（见 [lyricNowMs]），不再走擦除比例的指数逼近。
 
         // 字号与行距一起按设置里的缩放放大/缩小。
         val k = lyricScale
@@ -1642,82 +2259,531 @@ class ScenePage(context: Context) : View(context) {
             b
         }
 
-        // —— 衬句（当前行以外的那些）——
+        // —— 行位 → 句子 → track ——
+        // 按**句子**跟踪（不是按行位）：一句唱完后它在行位之间移动，位移由弹簧带着走；
+        // 离开窗口的句子淡出，而不是瞬移消失（folia 的 track 模型）。
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val deltaSec = if (foliaLastMs == 0L) 0.016f else ((nowMs - foliaLastMs).coerceIn(1L, 50L)) / 1000f
+        foliaLastMs = nowMs
+        foliaBeatStep(nowMs, deltaSec)
+
         // 有导航引导卡时，**够高**（字顶在引导卡下沿之上）的行要收窄宽度：
         // 歌词居中在 x=960，太宽就会伸到引导卡底下、被卡片压住半行字。
         // 宁可截断加省略号，也不让两行字叠在一张卡上。
         val guideOn = navGuide != null
+
+        for (t in foliaTracks.values) {
+            // 只在「刚要离场」时起算淡出；已经在淡出的句子别每帧把进度打回 0，
+            // 否则 fade 永远到不了 1、句子永远移不掉。
+            if (!t.leaving) {
+                t.leaving = true
+                t.fromAlpha = t.alpha
+                t.fromBlur = t.blur
+                t.elapsed = 0f
+            }
+        }
         for (i in 0 until rows) {
-            if (i == current) continue
             val s = used[i]
             if (s.isEmpty()) continue
-            text.typeface = Typeface.DEFAULT
-            text.textSize = sizes[i]
-            text.color = colors[i]
-            // 固定暗影：白 / 绿字压在任意壁纸上都要有字形边缘的托底。
-            // （LyricWipeText 画完会清掉 shadow，所以当前句还要再设一次。）
-            text.setShadowLayer(
-                CenterLyricPalette.SHADOW_RADIUS,
-                0f,
-                CenterLyricPalette.SHADOW_DY,
-                CenterLyricPalette.SHADOW_COLOR,
-            )
-            val inkTop = base[i] - asc[i]
-            val leftX = anchors?.get(i)?.leftX
-            val w = if (guideOn && inkTop < LYRIC_GUIDE_CARD_BOTTOM) {
-                LYRIC_GUIDE_CLEAR_W
-            } else {
-                lyricMaxWidth(leftX)
+            val status = when {
+                i == current -> com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.ACTIVE
+                i < current -> com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.PASSED
+                else -> com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.WAITING
             }
-            val label = clipLabel(s, w)
-            if (leftX != null) {
-                // 锚定布局：这一行从自己的左边缘起排（不居中）。
-                text.textAlign = Paint.Align.LEFT
-                canvas.drawText(label, leftX, base[i], text)
-            } else {
-                text.textAlign = Paint.Align.CENTER
-                canvas.drawText(label, cx, base[i], text)
+            val offset = i - current
+            var track = foliaTracks[s]
+            if (track == null) {
+                val hints = foliaHintsFor(i, current)
+                // 入场起点照搬 folia 的三档姿态（正常档从 0.9 倍 + 模糊 10 起，短行只从 0.65 起）。
+                val enterStart = com.cardesk.launcher.core.media.FoliaLyricCurves.lineEnterStart(hints)
+                val exitEnd = com.cardesk.launcher.core.media.FoliaLyricCurves.lineExitEnd(hints)
+                track = FoliaTrack(
+                    key = s,
+                    y = com.cardesk.launcher.core.media.FoliaLyricMotion.SpringState(
+                        base[i] + if (offset >= 0) FOLIA_ENTER_SHIFT else -FOLIA_ENTER_SHIFT,
+                    ),
+                    scale = com.cardesk.launcher.core.media.FoliaLyricMotion.SpringState(enterStart.scale),
+                    alpha = enterStart.opacity,
+                    blur = enterStart.blur,
+                    fromAlpha = enterStart.opacity,
+                    fromBlur = enterStart.blur,
+                    elapsed = 0f,
+                    status = status,
+                    offset = offset,
+                    targetBase = base[i],
+                    slot = i,
+                    leaving = false,
+                    enterSec = hints.enterMs / 1000f,
+                    exitSec = hints.exitMs / 1000f,
+                    hintSlot = i,
+                    instant = hints.transitionMode ==
+                        com.cardesk.launcher.core.media.FoliaLyricTiming.LineTransitionMode.NONE,
+                    revealMode = hints.revealMode,
+                    exitScale = exitEnd.scale,
+                    exitBlur = exitEnd.blur,
+                )
+                foliaTracks[s] = track
+            } else if (track.hintSlot != i) {
+                // 行位变了才重算；入场起点不重置（那会闪一下）。
+                val hints = foliaHintsFor(i, current)
+                val exitEnd = com.cardesk.launcher.core.media.FoliaLyricCurves.lineExitEnd(hints)
+                track.enterSec = hints.enterMs / 1000f
+                track.exitSec = hints.exitMs / 1000f
+                track.instant = hints.transitionMode ==
+                    com.cardesk.launcher.core.media.FoliaLyricTiming.LineTransitionMode.NONE
+                track.revealMode = hints.revealMode
+                track.exitScale = exitEnd.scale
+                track.exitBlur = exitEnd.blur
+                track.hintSlot = i
+            }
+            track.status = status
+            track.offset = offset
+            track.slot = i
+            track.targetBase = base[i]
+            if (track.leaving) {
+                // 淡出途中又被唱回来：从当前不透明度接着淡入，别从 0 重新来。
+                track.fromAlpha = track.alpha
+                track.fromBlur = track.blur
+                track.elapsed = 0f
+            }
+            track.leaving = false
+        }
+        // 快速跳歌时别攒一堆正在淡出的句子。
+        if (foliaTracks.size > 5) {
+            val iter = foliaTracks.entries.iterator()
+            while (iter.hasNext()) {
+                if (iter.next().value.leaving) iter.remove()
             }
         }
 
-        // —— 当前句（视觉焦点）—— 带**擦除高亮** ——
-        // 已唱到的部分固定翠绿，还没唱到的部分纯白，比例随播放位置往前推。
-        if (used[current].isNotEmpty()) {
-            text.typeface = if (layout.boldCurrent) {
-                Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            } else {
-                Typeface.DEFAULT
+        var animating = false
+        // z 序：已唱 1 → 等待 2 → 当前 4（folia 的 zIndex）。
+        val ordered = foliaTracks.values.sortedBy {
+            when (it.status) {
+                com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.ACTIVE -> 4
+                com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.WAITING -> 2
+                else -> 1
             }
-            text.textSize = sizes[current]
-            text.setShadowLayer(
-                CenterLyricPalette.SHADOW_RADIUS,
-                0f,
-                CenterLyricPalette.SHADOW_DY,
-                CenterLyricPalette.SHADOW_COLOR,
+        }
+        for (track in ordered) {
+            val tone = com.cardesk.launcher.core.media.FoliaLyricMotion.tone(track.status, track.offset)
+            // 已唱完的句子随时间慢慢往上飘、淡一点（folia: getClassicPassedDrift）。
+            val drift = if (!track.leaving &&
+                track.status == com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.PASSED
+            ) {
+                foliaPassedDrift(track, current)
+            } else {
+                0f
+            }
+            val targetY = track.targetBase - FOLIA_PASSED_DRIFT_PX * drift + when {
+                !track.leaving -> 0f
+                track.offset < 0 ||
+                    track.status == com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.PASSED -> -FOLIA_LEAVE_SHIFT
+                else -> FOLIA_LEAVE_SHIFT
+            }
+            val settledY = com.cardesk.launcher.core.media.FoliaLyricMotion.stepSpring(
+                track.y, targetY, deltaSec, com.cardesk.launcher.core.media.FoliaLyricMotion.SCROLL_SPRING,
             )
-            val curLeftX = anchors?.get(current)?.leftX
-            val mainText = clipLabel(used[current], lyricMaxWidth(curLeftX))
-            com.cardesk.launcher.ui.widget.LyricWipeText.draw(
+            // 稳态缩放恒为 1：字号档位是用户调好的，三态缩放会把 KTV 两行变成一大一小。
+            // 只有离场时才放大（folia 的 exit scale：正常档 1.1、短行 1.04）。
+            val settledS = com.cardesk.launcher.core.media.FoliaLyricMotion.stepSpring(
+                track.scale,
+                if (track.leaving) track.exitScale else 1f,
+                deltaSec,
+                com.cardesk.launcher.core.media.FoliaLyricMotion.SCALE_SPRING,
+            )
+            track.elapsed += deltaSec
+            val targetAlpha = if (track.leaving) {
+                0f
+            } else {
+                tone.alpha * (1f - FOLIA_PASSED_DRIFT_ALPHA * drift)
+            }
+            // 入场走 enter、离场走 exit（folia 的 renderHints）；极短行两档都是 0 ⇒ 直接到位。
+            val fadeSec = if (track.leaving) track.exitSec else track.enterSec
+            val blurSec = fadeSec * FOLIA_BLUR_FADE_RATIO
+            val fade = if (track.instant) {
+                1f
+            } else {
+                com.cardesk.launcher.core.media.FoliaLyricMotion.ease(
+                    (track.elapsed / fadeSec.coerceAtLeast(0.001f)).coerceAtMost(1f),
+                )
+            }
+            val blurFade = if (track.instant) {
+                1f
+            } else {
+                com.cardesk.launcher.core.media.FoliaLyricMotion.ease(
+                    (track.elapsed / blurSec.coerceAtLeast(0.001f)).coerceAtMost(1f),
+                )
+            }
+            track.alpha = track.fromAlpha + (targetAlpha - track.fromAlpha) * fade
+            val targetBlur = if (track.leaving) track.exitBlur else tone.blur
+            track.blur = track.fromBlur + (targetBlur - track.fromBlur) * blurFade
+            if (track.leaving && fade >= 1f) {
+                foliaTracks.remove(track.key)
+                continue
+            }
+            if (!settledY || !settledS || track.elapsed < blurSec) animating = true
+            if (foliaBeatState.beatImpact > 0f || foliaGroupSwells.any { it > 0f }) animating = true
+            drawFoliaLine(
                 canvas = canvas,
-                text = mainText,
+                track = track,
+                sizes = sizes,
+                colors = colors,
+                asc = asc,
                 cx = cx,
-                baseline = base[current],
-                paint = text,
-                activeColor = CenterLyricPalette.ACTIVE,
-                inactiveColor = CenterLyricPalette.INACTIVE,
-                fraction = lyricWipeState.display,
-                edgePx = com.cardesk.launcher.core.media.LyricWipe.edgeWidth(resources.displayMetrics.density),
-                maxWidth = lyricMaxWidth(curLeftX),
-                leftX = curLeftX ?: 0f,
+                anchors = anchors,
+                guideOn = guideOn,
+                current = current,
+                boldCurrent = layout.boldCurrent,
+                beat = foliaBeatState.beatImpact,
+                downbeat = foliaBeatState.downbeatImpact,
             )
         }
+        // 播放中填充与发光按播放位置推进，必须持续重绘（暂停时只有弹簧/淡入在动）。
+        if (animating || (mediaPlaying && used.any { it.isNotEmpty() })) postInvalidateOnAnimation()
 
         // 还原画笔状态（`text` 是整页共用的，别把「粗体 56px + 阴影」留给后面的绘制）。
         text.clearShadowLayer()
+        text.maskFilter = null
+        text.shader = null
+        text.alpha = 255
         text.textAlign = Paint.Align.LEFT
         text.typeface = Typeface.DEFAULT
         text.textSize = LYRIC_FAR_SIZE
         text.color = cardTextInk
+    }
+
+    /**
+     * 行位 → 这一句自己的**行时长分级**（folia: buildLineRenderHints）。
+     *
+     * 当前行用真实行时间戳；衬句从整份歌词的行时间戳里取自己的窗口 ——
+     * 短句要快进、极短句不过渡，衬句不该跟当前句用同一套时长。
+     */
+    private fun foliaHintsFor(
+        slot: Int,
+        current: Int,
+    ): com.cardesk.launcher.core.media.FoliaLyricTiming.RenderHints {
+        val starts = lyricLineStarts
+        val idx = lyricLineIndex + (slot - current)
+        val start: Long
+        val end: Long
+        if (slot == current || idx !in starts.indices) {
+            start = lyricLineStartMs
+            end = lyricLineEndMs
+        } else {
+            start = starts[idx]
+            end = starts.getOrNull(idx + 1) ?: (start + 5000L)
+        }
+        val lastWordEnd = if (slot == current) {
+            lyricWords.maxOfOrNull { it.endMs } ?: end
+        } else {
+            end
+        }
+        return com.cardesk.launcher.core.media.FoliaLyricTiming.buildHints(start, end, lastWordEnd)
+    }
+
+    /**
+     * 已唱完的句子随时间往上飘多少（0..1，folia: getClassicPassedDrift）。
+     *
+     * folia 按播放时间算，5 秒内从 0 走到 1；这一句的「唱完时刻」取下一句的起点。
+     */
+    private fun foliaPassedDrift(track: FoliaTrack, current: Int): Float {
+        val idx = lyricLineIndex + (track.slot - current)
+        val endMs = lyricLineStarts.getOrNull(idx + 1) ?: return 0f
+        return com.cardesk.launcher.core.media.FoliaLyricCurves.passedDrift(
+            lyricNowMs() / 1000f,
+            endMs / 1000f,
+        )
+    }
+
+    private var foliaTimelineLabel: String = ""
+    private var foliaTimelineWords: List<com.cardesk.launcher.core.media.LyricWord> = emptyList()
+    private var foliaTimelineStartMs: Long = Long.MIN_VALUE
+    private var foliaTimelineEndMs: Long = Long.MIN_VALUE
+    private var foliaTimelineCache: FoliaTimeline = FoliaTimeline(emptyList(), FloatArray(0))
+
+    /** 一句歌词的字素时间轴 + 每个字素所属词的结束时刻（毫秒，绝对时间）。 */
+    private class FoliaTimeline(
+        val graphemes: List<com.cardesk.launcher.core.media.FoliaLyricTiming.GraphemeTiming>,
+        val wordEndMs: FloatArray,
+    )
+
+    /**
+     * 当前句的逐**字素**时间轴（按 label + 逐字数据缓存，别每帧重跑 `BreakIterator`）。
+     *
+     * 没有逐字数据时按权重估算（CJK 逐字、标点不占时间、西文按词长），
+     * 比「整行按字均分」贴近实际唱法。
+     */
+    private fun foliaGraphemeTimeline(label: String): FoliaTimeline {
+        val words = lyricWords
+        if (label == foliaTimelineLabel &&
+            words === foliaTimelineWords &&
+            lyricLineStartMs == foliaTimelineStartMs &&
+            lyricLineEndMs == foliaTimelineEndMs
+        ) {
+            return foliaTimelineCache
+        }
+        val source = words.ifEmpty {
+            com.cardesk.launcher.core.media.FoliaLyricTiming.estimateWordTimings(
+                label, lyricLineStartMs, lyricLineEndMs,
+            )
+        }
+        val built = com.cardesk.launcher.core.media.FoliaLyricTiming.adjustZeroGaps(
+            com.cardesk.launcher.core.media.FoliaLyricTiming.buildGraphemeTimeline(
+                label, source, lyricLineStartMs, lyricLineEndMs,
+            ),
+            lyricLineStartMs,
+            lyricLineEndMs,
+        )
+        // 每个词取最晚的字素终点；没有词归属的（词间空格、估算出来的整行）跟行尾走。
+        val wordEndByIndex = HashMap<Int, Float>()
+        for (g in built) {
+            if (g.wordIndex >= 0) {
+                wordEndByIndex[g.wordIndex] =
+                    max(wordEndByIndex[g.wordIndex] ?: 0f, g.endMs)
+            }
+        }
+        val wordEnds = FloatArray(built.size) {
+            val wi = built[it].wordIndex
+            if (wi >= 0) wordEndByIndex[wi] ?: lyricLineEndMs.toFloat() else lyricLineEndMs.toFloat()
+        }
+        foliaTimelineLabel = label
+        foliaTimelineWords = words
+        foliaTimelineStartMs = lyricLineStartMs
+        foliaTimelineEndMs = lyricLineEndMs
+        foliaTimelineCache = FoliaTimeline(built, wordEnds)
+        return foliaTimelineCache
+    }
+
+    /**
+     * 画一句歌词（folia 动效）。
+     *
+     * 当前句：整行未唱色 → 软边填充（已唱翠绿，前沿 alpha 1→0.92→0）→ 逐字发光。
+     * 衬句：整行纯色，按三态给 alpha 与轻微模糊。
+     */
+    private fun drawFoliaLine(
+        canvas: Canvas,
+        track: FoliaTrack,
+        sizes: FloatArray,
+        colors: IntArray,
+        asc: FloatArray,
+        cx: Float,
+        anchors: Array<com.cardesk.launcher.core.media.LyricAnchor>?,
+        guideOn: Boolean,
+        current: Int,
+        boldCurrent: Boolean,
+        /** 节拍包络（0..1，已含重音）：轻拍 / 小节第一拍。 */
+        beat: Float,
+        downbeat: Float,
+    ) {
+        val i = track.slot
+        val isCurrent = i == current &&
+            track.status == com.cardesk.launcher.core.media.FoliaLyricMotion.LineStatus.ACTIVE
+        text.typeface = if (isCurrent && boldCurrent) {
+            Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        } else {
+            Typeface.DEFAULT
+        }
+        text.textSize = sizes[i]
+        val leftX = anchors?.get(i)?.leftX
+        val inkTop = track.targetBase - asc[i]
+        val w = if (guideOn && inkTop < LYRIC_GUIDE_CARD_BOTTOM) {
+            LYRIC_GUIDE_CLEAR_W
+        } else {
+            lyricMaxWidth(leftX)
+        }
+        val label = clipLabel(track.key, w)
+        if (label.isEmpty()) return
+        text.textAlign = Paint.Align.LEFT
+        val fullW = text.measureText(label)
+        val x0 = leftX ?: (cx - fullW / 2f)
+        val baseline = track.y.value
+
+        val save = canvas.save()
+        val pivotX = x0 + fullW / 2f
+        val pivotY = baseline - asc[i] / 2f
+        canvas.translate(pivotX, pivotY)
+        // 当前句随拍整体「呼吸」一下（folia: sonnet 的轻拍 / 重拍强度）；衬句保持安静。
+        val beatScale = if (isCurrent) {
+            1f + FOLIA_BEAT_SCALE * beat + FOLIA_DOWNBEAT_SCALE * downbeat
+        } else {
+            1f
+        }
+        val scale = track.scale.value * beatScale
+        canvas.scale(scale, scale)
+        canvas.translate(-pivotX, -pivotY)
+
+        val lineAlpha = track.alpha.coerceIn(0f, 1f)
+        text.alpha = (lineAlpha * 255f).toInt()
+        text.maskFilter = if (track.blur > 0.05f) {
+            android.graphics.BlurMaskFilter(
+                // 量化到整像素：一帧里半径不变就能复用同一份离屏缓冲。
+                com.cardesk.launcher.core.media.FoliaLyricTiming
+                    .quantizeBlur(track.blur * FOLIA_BLUR_SIGMA).coerceAtLeast(1f),
+                android.graphics.BlurMaskFilter.Blur.NORMAL,
+            )
+        } else {
+            null
+        }
+
+        if (!isCurrent) {
+            text.color = colors[i]
+            text.setShadowLayer(
+                CenterLyricPalette.SHADOW_RADIUS,
+                0f,
+                CenterLyricPalette.SHADOW_DY,
+                CenterLyricPalette.SHADOW_COLOR,
+            )
+            canvas.drawText(label, x0, baseline, text)
+            text.clearShadowLayer()
+            text.maskFilter = null
+            text.alpha = 255
+            canvas.restoreToCount(save)
+            return
+        }
+
+        val fontPx = sizes[i]
+        val softness = com.cardesk.launcher.core.media.FoliaLyricMotion.sweepEdgeSoftness(fontPx)
+        val timeSec = ((lyricNowMs() - lyricLineStartMs).coerceAtLeast(0L)) / 1000f
+        val endSec = ((lyricLineEndMs - lyricLineStartMs).coerceAtLeast(1L)) / 1000f
+
+        // 逐**字素**时间轴（folia: buildLineGraphemeTimeline + adjustCladdaghTimeline）——
+        // 词级时间摊到每个字素，词之间的空格 / 标点给零长窗口再统一补时长，
+        // 否则填充前沿会在这些位置「卡一下」。
+        val folia = foliaGraphemeTimeline(label)
+        val timeline = folia.graphemes
+        val offsets = FloatArray(timeline.size + 1)
+        val spans = IntArray(timeline.size + 1)
+        var cursor = 0
+        for (gi in timeline.indices) {
+            spans[gi] = cursor
+            offsets[gi] = text.measureText(label, 0, cursor)
+            cursor += timeline[gi].text.length
+        }
+        spans[timeline.size] = cursor
+        offsets[timeline.size] = fullW
+        val timings = timeline.map {
+            floatArrayOf(
+                (it.startMs - lyricLineStartMs) / 1000f,
+                (it.endMs - lyricLineStartMs) / 1000f,
+            )
+        }
+
+        // 正在唱的那个字随拍往上跳（folia: resolveDioramaLyricHop）——
+        // 开口前 40ms 起跳、唱完后 100ms 内落回，别的字不动。
+        val hopPx = com.cardesk.launcher.core.media.FoliaBeatMotion.lyricHop(beat, downbeat) *
+            fontPx * FOLIA_BEAT_HOP_LINE
+        val hop = FloatArray(timeline.size) { gi ->
+            val into = ((timeSec - timings[gi][0] + FOLIA_BEAT_HOP_IN_SEC) /
+                (FOLIA_BEAT_HOP_IN_SEC * 2f)).coerceIn(0f, 1f)
+            val out = ((timings[gi][1] + FOLIA_BEAT_HOP_OUT_SEC - timeSec) /
+                FOLIA_BEAT_HOP_OUT_SEC).coerceIn(0f, 1f)
+            hopPx * into * out
+        }
+
+        val active = CenterLyricPalette.ACTIVE
+        val groups = com.cardesk.launcher.core.media.FoliaBeatMotion.GROUPS
+        val groupSize = (timeline.size + groups - 1) / groups
+
+        // 分组底光：整行按位置分三组，每拍轮到下一组，慢慢亮起再慢慢暗下
+        // （folia: machi 的霓虹分组轮流）—— 整句的光此起彼伏，而不是一起闪。
+        foliaGlowPaint.typeface = text.typeface
+        foliaGlowPaint.textSize = fontPx
+        foliaGlowPaint.textAlign = Paint.Align.LEFT
+        val lift = com.cardesk.launcher.core.media.FoliaBeatMotion.SWELL_LIFT +
+            com.cardesk.launcher.core.media.FoliaBeatMotion.SWELL_CONTRAST
+        for (g in 0 until groups) {
+            val mul = foliaGroupMul[g]
+            if (mul <= 1.001f) continue
+            val ga = (FOLIA_BEAT_GROUP_ALPHA * ((mul - 1f) / lift) * lineAlpha * 255f).toInt()
+                .coerceIn(0, 255)
+            if (ga <= 2) continue
+            foliaGlowPaint.color = (ga shl 24) or (active and 0x00FFFFFF)
+            foliaGlowPaint.maskFilter = android.graphics.BlurMaskFilter(
+                com.cardesk.launcher.core.media.FoliaLyricTiming
+                    .quantizeBlur(fontPx * FOLIA_GLOW_FAR).coerceAtLeast(1f),
+                android.graphics.BlurMaskFilter.Blur.NORMAL,
+            )
+            val from = g * groupSize
+            val to = min(timeline.size, from + groupSize)
+            for (gi in from until to) {
+                if (spans[gi + 1] <= spans[gi]) continue
+                canvas.drawText(timeline[gi].text, x0 + offsets[gi], baseline - hop[gi], foliaGlowPaint)
+            }
+        }
+
+        // 逐字发光垫在正文**下面**（folia: container.addChild(far, near, text)）。
+        // 包络用 folia 的 getClassicCharGlow：每个字的光拉长到「自己时长的 6 倍」，
+        // 整句唱下来是一片扫过去的光，而不是每个字闪一下。
+        val sigmaScale = com.cardesk.launcher.core.media.FoliaLyricCurves
+            .glowSigmaScale(track.revealMode)
+        val beatGlow = 1f + FOLIA_BEAT_GLOW_GAIN * max(beat, downbeat)
+        for (gi in timeline.indices) {
+            val g = com.cardesk.launcher.core.media.FoliaLyricCurves.charGlow(
+                timeSec,
+                timings[gi][0],
+                timings[gi][1],
+                (folia.wordEndMs[gi] - lyricLineStartMs) / 1000f,
+            )
+            if (g <= 0.02f) continue
+            val cs = spans[gi]
+            val ce = spans[gi + 1]
+            if (ce <= cs) continue
+            val ga = (g * FOLIA_GLOW_ALPHA * beatGlow * lineAlpha * 255f).toInt().coerceIn(0, 255)
+            foliaGlowPaint.color = (ga shl 24) or (active and 0x00FFFFFF)
+            for (sigma in floatArrayOf(
+                fontPx * FOLIA_GLOW_NEAR * sigmaScale.first,
+                fontPx * FOLIA_GLOW_FAR * sigmaScale.second,
+            )) {
+                foliaGlowPaint.maskFilter = android.graphics.BlurMaskFilter(
+                    com.cardesk.launcher.core.media.FoliaLyricTiming.quantizeBlur(sigma)
+                        .coerceAtLeast(1f),
+                    android.graphics.BlurMaskFilter.Blur.NORMAL,
+                )
+                canvas.drawText(timeline[gi].text, x0 + offsets[gi], baseline - hop[gi], foliaGlowPaint)
+            }
+        }
+        foliaGlowPaint.maskFilter = null
+
+        // 整行未唱色（唯一一次带阴影的绘制）—— 逐字素画，跳拍才落得到单个字上。
+        text.color = CenterLyricPalette.INACTIVE
+        text.setShadowLayer(
+            CenterLyricPalette.SHADOW_RADIUS,
+            0f,
+            CenterLyricPalette.SHADOW_DY,
+            CenterLyricPalette.SHADOW_COLOR,
+        )
+        for (gi in timeline.indices) {
+            if (spans[gi + 1] <= spans[gi]) continue
+            canvas.drawText(timeline[gi].text, x0 + offsets[gi], baseline - hop[gi], text)
+        }
+        text.clearShadowLayer()
+        text.maskFilter = null
+
+        // 软边填充：前沿之前全是翠绿，前沿之后全是透明（CLAMP 两侧各自延伸）。
+        val filled = com.cardesk.launcher.core.media.FoliaLyricMotion.fillWidth(
+            timeSec, 0f, endSec, offsets, timings,
+        )
+        val front = x0 + com.cardesk.launcher.core.media.FoliaLyricMotion.sweepEnd(filled, fullW, softness)
+        val activeMid = (active and 0x00FFFFFF) or
+            ((((active ushr 24) and 0xFF) * FOLIA_SWEEP_MID_ALPHA).toInt() shl 24)
+        text.shader = android.graphics.LinearGradient(
+            front - softness,
+            0f,
+            front,
+            0f,
+            intArrayOf(active, activeMid, active and 0x00FFFFFF),
+            floatArrayOf(0f, 0.55f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        text.color = 0xFFFFFFFF.toInt()
+        for (gi in timeline.indices) {
+            if (spans[gi + 1] <= spans[gi]) continue
+            canvas.drawText(timeline[gi].text, x0 + offsets[gi], baseline - hop[gi], text)
+        }
+        text.shader = null
+        text.alpha = 255
+        canvas.restoreToCount(save)
     }
 
     /**
@@ -4941,7 +6007,7 @@ class ScenePage(context: Context) : View(context) {
         text.textSize = 20f
         text.color = 0xFFFFFFFF.toInt()
         val nw = text.measureText(name) + 36f
-        val cx = Design.W / 2f
+        val cx = width / 2f
         // #59000000、圆角 20
         canvas.drawRoundRect(RectF(cx - nw / 2f, cy - 20f, cx + nw / 2f, cy + 20f), 20f, 20f,
             Paint(fill).apply { color = 0x59000000 })
@@ -5758,7 +6824,11 @@ class ScenePage(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(Design.W.toInt(), Design.H.toInt())
+        // 画布尺寸由宿主按 1/s 给定，缩放后正好铺满屏幕；所有绘制仍用设计坐标。
+        setMeasuredDimension(
+            MeasureSpec.getSize(widthMeasureSpec),
+            MeasureSpec.getSize(heightMeasureSpec),
+        )
     }
 
     companion object {
@@ -5817,6 +6887,145 @@ class ScenePage(context: Context) : View(context) {
          * 用户看惯了那个位置，后面几版不该让他觉得「往下沉了」。
          */
         const val LYRIC_BLOCK_CENTER_Y = 500f
+
+        // —— folia 动效参数（照搬 folia-major 的 Monet / Lattice）——
+
+        /** 入场位移（设计 px）：下一句从下方来，上一句从上方来。 */
+        const val FOLIA_ENTER_SHIFT = 34f
+
+        /** 离场位移（设计 px）。 */
+        const val FOLIA_LEAVE_SHIFT = 38f
+
+        /** 已唱完的句子随时间上飘的距离（设计 px；folia 的 drift 是纯位移量，这里给个像素上限）。 */
+        const val FOLIA_PASSED_DRIFT_PX = 10f
+
+        /** 漂移到位后不透明度打几折（folia: getClassicPassedDrift 只给位移，这里配一个很轻的淡化）。 */
+        const val FOLIA_PASSED_DRIFT_ALPHA = 0.14f
+
+        /**
+         * 模糊淡入时长相对透明度时长的倍数。
+         *
+         * 透明度与模糊的时长都来自 renderHints（按行时长分级）；原先两者写死 0.32 / 0.28，
+         * 保留这个比值 —— 模糊比透明度晚一点收干净，句子才不会「先变实再变糊」。
+         */
+        const val FOLIA_BLUR_FADE_RATIO = 1.14f
+
+        /** 模糊强度 → Canvas `BlurMaskFilter` sigma 的换算。 */
+        const val FOLIA_BLUR_SIGMA = 0.6f
+
+        /** 软边前沿中段的 alpha（folia: 1 → 0.92 → 0）。 */
+        const val FOLIA_SWEEP_MID_ALPHA = 0.92f
+
+        /** 逐字发光的不透明度上限（folia: glow × 0.88）。 */
+        const val FOLIA_GLOW_ALPHA = 0.88f
+
+        /** 近层发光半径（相对字号；folia 的 0.28 强度折半成 sigma）。 */
+        const val FOLIA_GLOW_NEAR = 0.14f
+
+        /** 远层发光半径（相对字号；folia 的 0.65 强度折半成 sigma）。 */
+        const val FOLIA_GLOW_FAR = 0.325f
+
+        // —— 节拍（folia: sonnet 的轻拍 / 重拍强度 + diorama 的逐字跳拍 + machi 的分组底光）——
+
+        /** 轻拍：当前句整体放大多少。 */
+        const val FOLIA_BEAT_SCALE = 0.022f
+
+        /** 重拍（小节第一拍）：当前句整体放大多少。 */
+        const val FOLIA_DOWNBEAT_SCALE = 0.04f
+
+        /**
+         * 跳拍：1 行高折算成多少字号。
+         *
+         * 行高 ≈ 1.25 × 字号；再收一点（0.6 倍），车机上看歌词不能一跳一跳地抢注意力。
+         */
+        const val FOLIA_BEAT_HOP_LINE = 0.75f
+
+        /** 跳拍的起跳提前量（秒）：开口前这么多秒开始往上走，两头各这么长。 */
+        const val FOLIA_BEAT_HOP_IN_SEC = 0.04f
+
+        /** 跳拍的回落时长（秒）：唱完后这么多秒内落回原位。 */
+        const val FOLIA_BEAT_HOP_OUT_SEC = 0.1f
+
+        /** 逐字发光随拍多亮（相对倍数）。 */
+        const val FOLIA_BEAT_GLOW_GAIN = 0.35f
+
+        /** 分组底光的不透明度上限。 */
+        const val FOLIA_BEAT_GROUP_ALPHA = 0.22f
+
+        /** 每组记最近几下的拍点（同组间隔最短 3 拍，寿命内最多叠 3 下）。 */
+        const val FOLIA_GROUP_SLOTS = 3
+
+        // —— 第四批：词板 / 环形 / 云阶 ——
+
+        /** 词板字面的宽（设计 px）；有导航引导卡时收窄到 [LYRIC_GUIDE_CLEAR_W]。 */
+        const val BOARD_BOX_W = 1180f
+
+        /** 词板字面的高（设计 px）。 */
+        const val BOARD_BOX_H = 300f
+
+        /** 词板左右留白（占宽度的比例；folia: paddingX 0.05）。 */
+        const val BOARD_PADDING_X = 0.05f
+
+        /** 词板未点亮部分的不透明度。 */
+        const val BOARD_DIM_ALPHA = 0.34f
+
+        /** 词板底光的不透明度。 */
+        const val BOARD_GLOW_ALPHA = 0.5f
+
+        // —— 第五批：落点（cadenza）/ 花火（hanabi 文字层）——
+
+        /** 落点：整句可用的宽（设计 px）；有导航引导卡时收窄到 [LYRIC_GUIDE_CLEAR_W]。 */
+        const val CADENZA_BOX_W = 1360f
+
+        /** 落点：整句可用的高（设计 px）。 */
+        const val CADENZA_BOX_H = 460f
+
+        /** 落点：动效强度（folia 的 motionAmount，1 = 原样）。 */
+        const val FOLIA_CADENZA_MOTION = 1f
+
+        /** 花火：文字层 region 的宽（设计 px）。 */
+        const val HANABI_REGION_W = 1360f
+
+        /** 花火：文字层 region 的高（设计 px）。 */
+        const val HANABI_REGION_H = 460f
+
+        /** 花火：动效强度（folia 的 motion，1 = 原样）。 */
+        const val FOLIA_HANABI_MOTION = 1f
+
+        /** 花火：色块底色的不透明度（0..255）。 */
+        const val HANABI_BLOCK_ALPHA = 0x55
+
+        /** 环形：长轴半径（设计 px）—— 环心在歌词块中心，这个半径不会压到右边的车况卡。 */
+        const val RING_RX = 470f
+
+        /** 环形：有导航引导卡时半径收窄到这个比例（不然环的左上角会伸到引导卡底下）。 */
+        const val RING_GUIDE_SHRINK = 0.62f
+
+        /**
+         * 环形：长轴倾角（度）。
+         *
+         * folia 默认 45°，那在竖屏上好看；车机是 1920×1080 的横屏，45° 会把一句歌词拉成一条陡斜线，
+         * 所以这里取 18° —— 环几乎横过来，读起来还是从左到右。
+         */
+        const val RING_TILT_DEG = 18f
+
+        /** 环形：字号（设计 px；焦点字会再放大到 1.2 × 1.65 倍）。 */
+        const val RING_FONT = 56f
+
+        /** 环形：随拍把半径撑开多少（相对倍数）。 */
+        const val RING_BEAT_BURST = 0.05f
+
+        /** 环形：换句时环转 180° 用的弹簧（folia: stiffness 55 / damping 14 / mass 0.9）。 */
+        val RING_SPRING = com.cardesk.launcher.core.media.FoliaLyricMotion.Spring(55f, 14f, 0.9f)
+
+        /** 云阶：基准字号（设计 px）。 */
+        const val STAGGER_FONT = 62f
+
+        /** 云阶：行距（相对字号）。 */
+        const val STAGGER_ROW_PITCH = 1.5f
+
+        /** 云阶：还没唱到的字的不透明度。 */
+        const val STAGGER_WAITING_ALPHA = 0.5f
 
         /**
          * 相邻两行之间的行距（设计 px）。

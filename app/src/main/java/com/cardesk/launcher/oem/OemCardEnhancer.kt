@@ -18,6 +18,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
@@ -44,6 +45,7 @@ import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.SystemOps
+import com.cardesk.launcher.core.TaskScheduler
 import com.cardesk.launcher.core.car3d.Car3dAssets
 import com.cardesk.launcher.core.car3d.CarModelAutoSync
 import com.cardesk.launcher.core.log.LogTags
@@ -106,21 +108,76 @@ object OemCardEnhancer {
     private var activePipPkg: String? = null
     private var pendingResumeWake: Runnable? = null
     private var pendingSceneMount: Runnable? = null
+    private var pendingPipSceneRetry: Runnable? = null
+    private var pipSceneRetryCount: Int = 0
+    private var sceneMountAttempt: Int = 0
     private var pendingSplitPageMount: Runnable? = null
     private var pendingLocationSync: Runnable? = null
     private var pendingEditExitSync: Runnable? = null
     private var pendingWindowBgClear: Runnable? = null
     @Volatile
     private var dockRroEnabled: Boolean = false
+    @Volatile
+    private var dockRroInstalled: Boolean = false
+    @Volatile
+    private var dockRroDesiredActive: Boolean = true
     private var workspaceInEditMode: Boolean = false
 
     fun isDockGlassOverlayEnabled(): Boolean = dockRroEnabled
-    private var navSplitScreenId: Long = 1L
-    private var scrollHookedWorkspaceHash: Int = 0
+
     private const val SCENE_PAGE_SCREEN_ID = 9001L
     private const val SPLIT_HOME_SCREEN_ID = 9002L
+
+    /**
+     * 原车导航卡（`ecarx.naviservice`）所在屏 id。
+     *
+     * [NAV_SPLIT_SCREEN_ID_UNSET] 表示「尚未绑定」。桌面 Activity 被原车日夜切换重建后
+     * 必须复位：否则上一次残留的 [SPLIT_HOME_SCREEN_ID] 会让 [onBindAppWidget] 的导航分支
+     * 整条被跳过，表现为重建后导航页没有高德画中画。
+     */
+    private const val NAV_SPLIT_SCREEN_ID_UNSET = -1L
+
+    /** 场景页补挂重试次数上限（超过后放行画中画自拉起，避免画中画永远停在占位态）。 */
+    private const val MAX_PIP_SCENE_RETRY = 6
+
+    /** 场景页挂载失败后的重试次数上限与间隔。 */
+    private const val MAX_SCENE_MOUNT_ATTEMPT = 12
+    private const val SCENE_MOUNT_RETRY_DELAY_MS = 600L
+
+    private var navSplitScreenId: Long = NAV_SPLIT_SCREEN_ID_UNSET
+    private var scrollHookedWorkspaceHash: Int = -1
     private const val TAG_VEHICLE_PAGE_OVERLAY = "cardesk_oem_vehicle_detail_page"
     private const val TAG_DOOR_ALERT_OVERLAY = "cardesk_oem_door_alert_dialog"
+
+    /**
+     * 上一次桌面 `onPause` 的时刻（毫秒，单调时钟）。
+     *
+     * 用来分辨「桌面重建了」和「用户离开了又回来」：
+     * 原车日夜切换会 `recreate()` 整个桌面 Activity，
+     * 那时 `onPause → onDestroy → onCreate → onResume` 连着发生，
+     * 桌面**根本没离开过屏幕**，不该再触发一次「进入桌面后」的任务。
+     */
+    private var launcherPausedAtMs = 0L
+
+    /** 上一次销毁是不是「配置变化重建」（`Activity.isChangingConfigurations()`）。 */
+    private var configChangedRecreate = false
+
+    /**
+     * 上一次 resume 时的桌面 Activity（弱引用）。
+     *
+     * 用来认「桌面是不是被重建了」：原车日夜切换会 `recreate()` 整个 Activity，
+     * 新旧两次 resume 的 Activity **不是同一个实例**。
+     *
+     * （`isChangingConfigurations()` 在这种**显式 `recreate()`** 里是 false ——
+     *  只有系统因配置变化销毁 Activity 时才为 true，所以不能只靠它。）
+     */
+    private var lastResumedActivity: WeakReference<Activity>? = null
+
+    /**
+     * 配置变化重建的判定窗口（毫秒）：`onPause` 到新 `onResume` 的间隔小于它，
+     * 就认为桌面一直没离开过屏幕（是重建，不是用户回来）。
+     */
+    private const val RECONFIG_RECREATE_WINDOW_MS = 3000L
 
     private val vehicleSignalTicker = object : Runnable {
         override fun run() {
@@ -174,6 +231,36 @@ object OemCardEnhancer {
             }
         }.onFailure {
             Log.w(TAG, "prepareWidgetLayout failed", it)
+        }
+    }
+
+    /**
+     * 供原车 `LauncherModel.updateWorkspaceScreenOrder()` 开头调用：
+     * 把我们注入的虚拟屏（壁纸卡片页 / 独立分栏页）从待写库的屏序里摘掉。
+     *
+     * 原车会把 `Workspace.mScreenOrder` 原样写进 `workspaceScreens` 表。一旦把我们注入的
+     * 运行时虚拟屏写进去，原车在重建桌面（日夜切换等）时就会把这张「空屏」恢复出来，
+     * 而我们注入的场景页宿主并不会随之恢复 —— 于是首页变成一片空白、画中画也永远不拉起。
+     * 虚拟屏只是运行时产物，不应该进原车数据库。
+     */
+    @JvmStatic
+    fun filterVirtualScreenIds(screens: java.util.ArrayList<*>?) {
+        val list = screens ?: return
+        runCatching {
+            val iterator = list.iterator()
+            var removed = 0
+            while (iterator.hasNext()) {
+                val id = (iterator.next() as? Number)?.toLong()
+                if (id == SCENE_PAGE_SCREEN_ID || id == SPLIT_HOME_SCREEN_ID) {
+                    iterator.remove()
+                    removed++
+                }
+            }
+            if (removed > 0) {
+                Log.i(TAG, "filtered $removed virtual screen id(s) before OEM workspaceScreens write")
+            }
+        }.onFailure {
+            Log.w(TAG, "filterVirtualScreenIds failed", it)
         }
     }
 
@@ -251,12 +338,66 @@ object OemCardEnhancer {
         ensureWallpaperBackdrop(activity)
         scheduleMountWallpaperScenePage(activity)
         activeWallpaperRef?.get()?.onHostResume()
+        appDockBackdrop.hide()
         schedulePipResumeWake(activity)
         activeVehicleCardRef?.get()?.refreshNow()
         activeScenePageRef?.get()?.reloadStyleAndLayout()
         scheduleClearRedundantWindowBg(activity)
         mainHandler.removeCallbacks(vehicleSignalTicker)
         mainHandler.post(vehicleSignalTicker)
+        scheduleScheduledTasks(activity)
+    }
+
+    /**
+     * 桌面回到前台时登记计划任务。
+     *
+     * ## 「进入桌面后」类任务
+     *
+     * 以前这条任务的登记挂在 `MainActivity.startLaunchServices` 上，
+     * 而 `MainActivity` **在成品 APK 里根本没注册**（成品是把原车
+     * `ecarx.launcher3.Launcher` 打补丁，HOME 活动是原车那个）——
+     * 于是这条任务在成品里**一次都不会触发**。
+     *
+     * 现在挂在原车桌面的 `onResume` 钩子上，也就是**每次真正回到桌面**。
+     *
+     * ## 「开机完成后」类任务
+     *
+     * 主路径是开机广播（`BootReceiver`）；这里只在**刚开机**（2 分钟内）兜底一次，
+     * 覆盖那些不发 `BOOT_COMPLETED` 的车机。
+     */
+    private fun scheduleScheduledTasks(activity: Activity) {
+        val ctx = activity.applicationContext
+        val prefs = Prefs(ctx)
+        runCatching { TaskScheduler.scheduleBootTasksOnLauncherStart(ctx, prefs) }
+            .onFailure { Logx.w(LogTags.TASK, "开机任务兜底登记失败", it) }
+        // 原车日夜切换会重建整个桌面 Activity：桌面**没离开过屏幕**，
+        // 那不是「用户进入桌面」，不该再触发一次「进入桌面后」的任务。
+        val prev = lastResumedActivity?.get()
+        val rebuilt = prev != null && prev !== activity
+        lastResumedActivity = WeakReference(activity)
+        val nowMs = SystemClock.uptimeMillis()
+        val awayMs = if (launcherPausedAtMs > 0L) nowMs - launcherPausedAtMs else Long.MAX_VALUE
+        val rebuiltInPlace = (rebuilt || configChangedRecreate) && awayMs < RECONFIG_RECREATE_WINDOW_MS
+        configChangedRecreate = false
+        // 排障场景：「进入桌面后」的任务该不该在这一次登记 —— 看这条判断依据
+        Logx.i(
+            LogTags.TASK,
+            "桌面回到前台：登记计划任务",
+            "rebuilt" to rebuilt,
+            "rebuiltInPlace" to rebuiltInPlace,
+            "awayMs" to if (awayMs == Long.MAX_VALUE) -1 else awayMs,
+            "activity" to activity.hashCode(),
+        )
+        if (rebuiltInPlace) {
+            Logx.i(
+                LogTags.TASK,
+                "日夜切换重建桌面，不重复登记进桌面任务",
+                "awayMs" to awayMs,
+            )
+            return
+        }
+        runCatching { TaskScheduler.scheduleLaunchTasks(ctx, prefs) }
+            .onFailure { Logx.w(LogTags.TASK, "进桌面任务登记失败", it) }
     }
 
     /**
@@ -283,6 +424,9 @@ object OemCardEnhancer {
         HomeForeground.isForeground = true
         restoreOemSystemBars(activity)
         schedulePipResumeWake(activity)
+        // 原车日夜切换重建桌面后会走一次 onNewIntent（singleInstance），
+        // 这里再确认一次场景页在位，避免重建后那一次挂载没赶上工作区就绪而一直空着首页。
+        scheduleMountWallpaperScenePage(activity)
     }
 
     @JvmStatic
@@ -290,6 +434,7 @@ object OemCardEnhancer {
         mainHandler.post {
             activeWallpaperRef?.get()?.refresh()
             activeScenePageRef?.get()?.reloadStyleAndLayout()
+            appDockBackdrop.invalidate()
         }
     }
 
@@ -372,77 +517,130 @@ object OemCardEnhancer {
         mainHandler.postDelayed(r, 800L)
     }
 
+    /**
+     * 场景页挂载入口。
+     *
+     * 桌面被原车日夜切换重建后，原车的模型加载是异步的：工作区视图树可能还没进内容视图，
+     * 这时任何一次「静默 return」都会让场景页**永远挂不上** —— 首页没有我们的卡片，
+     * 而画中画又以场景页为前提（见 [syncPipWithWorkspace]），于是导航页只剩一个占位框；
+     * 用户再次进桌面（重新 resume）才会补上，看起来就像「刷新一下才显示」。
+     *
+     * 这里改成：挂载失败就按 [SCENE_MOUNT_RETRY_DELAY_MS] 重试，最多 [MAX_SCENE_MOUNT_ATTEMPT] 次。
+     */
     private fun ensureWallpaperScenePage(activity: Activity) {
-        runCatching {
-            val decor = activity.window.decorView as? ViewGroup ?: return
-            val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return
-            val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)
-                ?: return
-            val existingIdx = (getIdx.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? Int) ?: -1
-            if (existingIdx >= 0) {
-                val existing = findScenePageHost(workspace)
-                if (existing != null) activeScenePageRef = WeakReference(existing)
-                if (OemTargetProfile.targetId == "e03" && activePipRef?.get()?.isAttachedToWindow != true) {
-                    ensureSplitHomePageIfMissing(activity)
-                }
-                hookWorkspaceScrollForPip(workspace)
-                syncPipWithWorkspace(workspace)
-                return
+        val mounted = runCatching { mountScenePageIfNeeded(activity) }.getOrElse {
+            Log.w(TAG, "ensureWallpaperScenePage failed", it)
+            false
+        }
+        if (mounted) {
+            sceneMountAttempt = 0
+            pipSceneRetryCount = 0
+        } else {
+            scheduleSceneMountRetry(activity)
+        }
+    }
+
+    private fun scheduleSceneMountRetry(activity: Activity) {
+        if (sceneMountAttempt >= MAX_SCENE_MOUNT_ATTEMPT) {
+            Log.w(TAG, "scene page mount gave up after $sceneMountAttempt attempt(s)")
+            return
+        }
+        sceneMountAttempt++
+        pendingSceneMount?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            pendingSceneMount = null
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
+            ensureWallpaperScenePage(activity)
+        }
+        pendingSceneMount = r
+        mainHandler.postDelayed(r, SCENE_MOUNT_RETRY_DELAY_MS)
+    }
+
+    /** 真正执行挂载；返回 false 表示这次没挂上（由调用方重试）。 */
+    private fun mountScenePageIfNeeded(activity: Activity): Boolean {
+        val decor = activity.window.decorView as? ViewGroup ?: return false
+        val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return false
+        val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)
+            ?: return false
+        val existingIdx = (getIdx.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? Int) ?: -1
+        val existingHost = if (existingIdx >= 0) findScenePageHost(workspace) else null
+        if (existingHost != null) {
+            activeScenePageRef = WeakReference(existingHost)
+            if (OemTargetProfile.targetId == "e03" && activePipRef?.get()?.isAttachedToWindow != true) {
+                ensureSplitHomePageIfMissing(activity)
             }
+            hookWorkspaceScrollForPip(workspace)
+            syncPipWithWorkspace(workspace)
+            return true
+        }
+        val getScreen = findMethodAny(
+            workspace.javaClass,
+            arrayOf("getScreenWithId", "oooo00o"),
+            Long::class.javaPrimitiveType,
+        )
+        // 原车重建桌面时，可能把我们注入的虚拟屏号一起从 `workspaceScreens` 表恢复出来，
+        // 而恢复出来的只是一张**没有任何子 View 的空 CellLayout** —— 场景页宿主不会自动回来。
+        // 这里必须复用这张空屏并重新填充场景页宿主；若直接跳过，首页就是一片空白，
+        // 而且画中画因为找不到场景页（见 [syncPipWithWorkspace]）会永远停在占位态。
+        val cellLayout = if (existingIdx >= 0) {
+            Log.i(TAG, "scene page screen $SCENE_PAGE_SCREEN_ID restored empty, re-filling host")
+            getScreen?.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? ViewGroup ?: return false
+        } else {
             // 将壁纸卡片页插入第 1 页（index=0），原高德画中画页顺延为第 2 页（index=1），车控页为第 3 页（index=2）
             findMethodAny(
                 workspace.javaClass,
                 arrayOf("insertNewWorkspaceScreen", "o000oo0"),
                 Long::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType,
-            )?.invoke(workspace, SCENE_PAGE_SCREEN_ID, 0) ?: return
-            val cellLayout = findMethodAny(workspace.javaClass, arrayOf("getScreenWithId", "oooo00o"), Long::class.javaPrimitiveType)
-                ?.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? ViewGroup ?: return
-            cellLayout.setPadding(0, 0, 0, 0)
-            runCatching { cellLayout.javaClass.getMethod("disableDragTarget").invoke(cellLayout) }
-            val countX = (cellLayout.javaClass.getMethod("getCountX").invoke(cellLayout) as? Int) ?: 3
-            val countY = (cellLayout.javaClass.getMethod("getCountY").invoke(cellLayout) as? Int) ?: 2
-            val lpCls = Class.forName(OemTargetProfile.cellLayoutParamsClassName, false, workspace.javaClass.classLoader)
-            val lp = lpCls.getConstructor(
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-            ).newInstance(0, 0, countX, countY)
-            runCatching { lpCls.getField("canReorder").setBoolean(lp, false) }
-            runCatching { lpCls.getField("isFullscreen").setBoolean(lp, true) }
-
-            val sceneHost = OemScenePageHost(activity)
-            val addMethod = findMethodAny(
-                cellLayout.javaClass,
-                arrayOf("addViewToCellLayout", "OooO0OO"),
-                View::class.java,
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                lpCls,
-                Boolean::class.javaPrimitiveType,
-            ) ?: return
-            addMethod.invoke(cellLayout, sceneHost, 0, 0, lp, true)
-            activeScenePageRef = WeakReference(sceneHost)
-
-            if (OemTargetProfile.targetId == "e03") {
-                ensureSplitHomePageIfMissing(activity)
-            } else {
-                scheduleMountSplitHomePageIfMissing(activity)
-            }
-
-            // 将第 1 页（壁纸卡片页）设为默认首页并切到第 1 页
-            runCatching {
-                writeIntField(workspace, "mDefaultPage", 0)
-                writeIntField(workspace, "mOriginalDefaultPage", 0)
-                workspace.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType).invoke(workspace, 0)
-            }
-            hookWorkspaceScrollForPip(workspace)
-            syncPipWithWorkspace(workspace)
-            Log.i(TAG, "mounted CarDesk ScenePage at page-0 (screen=$SCENE_PAGE_SCREEN_ID, pages=${workspace.childCount})")
-        }.onFailure {
-            Log.w(TAG, "ensureWallpaperScenePage failed", it)
+            )?.invoke(workspace, SCENE_PAGE_SCREEN_ID, 0) ?: return false
+            getScreen?.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? ViewGroup ?: return false
         }
+        cellLayout.setPadding(0, 0, 0, 0)
+        // 宿主高度按 Dock 顶边算，会超出原厂 CellLayout 给的 904；不关裁剪底部卡片会被切掉。
+        cellLayout.clipChildren = false
+        cellLayout.clipToPadding = false
+        runCatching { cellLayout.javaClass.getMethod("disableDragTarget").invoke(cellLayout) }
+        val countX = (cellLayout.javaClass.getMethod("getCountX").invoke(cellLayout) as? Int) ?: 3
+        val countY = (cellLayout.javaClass.getMethod("getCountY").invoke(cellLayout) as? Int) ?: 2
+        val lpCls = Class.forName(OemTargetProfile.cellLayoutParamsClassName, false, workspace.javaClass.classLoader)
+        val lp = lpCls.getConstructor(
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+        ).newInstance(0, 0, countX, countY)
+        runCatching { lpCls.getField("canReorder").setBoolean(lp, false) }
+        runCatching { lpCls.getField("isFullscreen").setBoolean(lp, true) }
+
+        val sceneHost = OemScenePageHost(activity)
+        val addMethod = findMethodAny(
+            cellLayout.javaClass,
+            arrayOf("addViewToCellLayout", "OooO0OO"),
+            View::class.java,
+            Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType,
+            lpCls,
+            Boolean::class.javaPrimitiveType,
+        ) ?: return false
+        addMethod.invoke(cellLayout, sceneHost, 0, 0, lp, true)
+        activeScenePageRef = WeakReference(sceneHost)
+
+        if (OemTargetProfile.targetId == "e03") {
+            ensureSplitHomePageIfMissing(activity)
+        } else {
+            scheduleMountSplitHomePageIfMissing(activity)
+        }
+
+        // 将第 1 页（壁纸卡片页）设为默认首页并切到第 1 页
+        runCatching {
+            writeIntField(workspace, "mDefaultPage", 0)
+            writeIntField(workspace, "mOriginalDefaultPage", 0)
+            workspace.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType).invoke(workspace, 0)
+        }
+        hookWorkspaceScrollForPip(workspace)
+        syncPipWithWorkspace(workspace)
+        Log.i(TAG, "mounted CarDesk ScenePage at page-0 (screen=$SCENE_PAGE_SCREEN_ID, pages=${workspace.childCount})")
+        return true
     }
 
     /**
@@ -462,9 +660,13 @@ object OemCardEnhancer {
 
     private fun ensureSplitHomePageIfMissing(activity: Activity) {
         runCatching {
-            if (activePipRef?.get()?.isAttachedToWindow == true) return
             val decor = activity.window.decorView as? ViewGroup ?: return
             val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return
+            // 已有分栏容器就别再插独立屏：用「工作区里是否已存在分栏容器」判定，
+            // 而不是 `PipSurface.isAttachedToWindow` —— 离屏页的 View 同样处于未 attach 状态，
+            // 用 attach 状态判定会在导航页未显示时误插一张 9002 屏，并把 `navSplitScreenId` 改成 9002，
+            // 之后导航卡的绑定分支会被整条跳过（画中画再也不出现）。
+            if (findViewByTagDeep(workspace, TAG_PIP_OVERLAY) != null) return
             val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)
                 ?: return
             val existingIdx = (getIdx.invoke(workspace, SPLIT_HOME_SCREEN_ID) as? Int) ?: -1
@@ -585,36 +787,64 @@ object OemCardEnhancer {
             sceneHost.setPageVisible(!workspaceInEditMode && scenePageIdx >= 0 && currentPage == scenePageIdx)
         }
         val pip = activePipRef?.get() ?: return
-        // 第 1 页壁纸卡片页尚未插入前不提前拉起高德，避免刚建面就被 insertNewWorkspaceScreen 推到屏外 x=1973
-        if (sceneHost == null) {
-            pip.setContentVisible(false)
-            return
-        }
         if (workspaceInEditMode) {
             pip.setContentVisible(false)
             return
         }
         val pipPage = findPipPageIndex(workspace, pip)
         val onPipPage = pipPage >= 0 && currentPage == pipPage
-        if (onPipPage) {
-            pip.setContentVisible(true)
-            val target = activePipPkg ?: detectAmapPackage(pip.context)
-            if (!pip.hasContent) {
-                if (target != null) {
-                    Log.i(TAG, "lazy-launching Amap PIP on entering page-$pipPage: pkg=$target")
-                    Logx.i(LogTags.HOME, "进入画中画页懒加载高德", "page" to pipPage, "pkg" to target)
-                    pip.show(target, "高德地图")
-                } else {
-                    pip.showPlaceholder("未检测到高德地图车机版")
-                }
-            } else if (HomeForeground.isForeground) {
-                pip.onHostResumed()
-            }
-            pip.notifyLocationChanged()
-            mainHandler.postDelayed({ activePipRef?.get()?.notifyLocationChanged() }, 160L)
-        } else {
+        if (!onPipPage) {
             pip.setContentVisible(false)
+            return
         }
+        pip.setContentVisible(true)
+        // 第 1 页壁纸卡片页尚未插入前不提前拉起高德，避免刚建面就被 insertNewWorkspaceScreen 推到屏外 x=1973；
+        // 但**不能因此把画中画永久按死** —— 原车重建桌面后若场景页没挂上，
+        // 画中画会永远停在占位态（实车：日夜切换后导航页高德画中画不显示）。
+        // 这里改为排一次补挂重试；重试若干次仍失败则放行，让画中画自己拉起。
+        if (sceneHost == null && pipSceneRetryCount < MAX_PIP_SCENE_RETRY) {
+            schedulePipSceneRetry()
+            return
+        }
+        val target = activePipPkg ?: detectAmapPackage(pip.context)
+        if (!pip.hasContent) {
+            if (target != null) {
+                Log.i(TAG, "lazy-launching Amap PIP on entering page-$pipPage: pkg=$target")
+                Logx.i(LogTags.HOME, "进入画中画页懒加载高德", "page" to pipPage, "pkg" to target)
+                pip.show(target, "高德地图")
+            } else {
+                pip.showPlaceholder("未检测到高德地图车机版")
+            }
+        } else if (HomeForeground.isForeground) {
+            pip.onHostResumed()
+        }
+        pip.notifyLocationChanged()
+        mainHandler.postDelayed({ activePipRef?.get()?.notifyLocationChanged() }, 160L)
+    }
+
+    /**
+     * 场景页还没挂上时，排一次「补挂场景页 + 重新同步画中画」。
+     *
+     * 单独一个回调，不复用 [pendingSceneMount]：后者是 800ms 防抖的，
+     * 被滚动同步反复推迟会永远排不上队。
+     */
+    private fun schedulePipSceneRetry() {
+        pendingPipSceneRetry?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            pendingPipSceneRetry = null
+            val activity = launcherActivityRef?.get() ?: return@Runnable
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
+            val decor = activity.window.decorView as? ViewGroup ?: return@Runnable
+            val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup
+                ?: return@Runnable
+            pipSceneRetryCount++
+            if (findScenePageHost(workspace) == null) {
+                ensureWallpaperScenePage(activity)
+            }
+            syncPipWithWorkspace(workspace)
+        }
+        pendingPipSceneRetry = r
+        mainHandler.postDelayed(r, 500L)
     }
 
     private fun findPipPageIndex(workspace: ViewGroup, pip: View): Int {
@@ -643,6 +873,19 @@ object OemCardEnhancer {
             if (child is OemScenePageHost) return child
             if (child is ViewGroup) {
                 val found = findScenePageHost(child)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    /** 在整棵工作区视图树里按 tag 找 View（用于判断分栏容器是否已经存在）。 */
+    private fun findViewByTagDeep(root: ViewGroup, tag: String): View? {
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i) ?: continue
+            if (child.tag == tag) return child
+            if (child is ViewGroup) {
+                val found = findViewByTagDeep(child, tag)
                 if (found != null) return found
             }
         }
@@ -717,6 +960,7 @@ object OemCardEnhancer {
 
     @JvmStatic
     fun onLauncherPause(activity: Activity) {
+        launcherPausedAtMs = SystemClock.uptimeMillis()
         pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
         pendingResumeWake = null
         pendingWindowBgClear?.let { mainHandler.removeCallbacks(it) }
@@ -725,6 +969,7 @@ object OemCardEnhancer {
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
         activeWallpaperRef?.get()?.onHostPause()
+        showAppDockBackdrop(activity)
         activePipRef?.get()?.let { pip ->
             runCatching { pip.onHostStopped() }
                 .onFailure { Log.w(TAG, "pause PipSurface failed", it) }
@@ -733,13 +978,33 @@ object OemCardEnhancer {
 
     @JvmStatic
     fun onLauncherDestroy(activity: Activity) {
+        // 原车日夜切换会 `recreate()` 整个桌面 Activity：这时桌面**没离开过屏幕**，
+        // 新 Activity 的 onResume 不该再触发一次「进入桌面后」的任务。
+        // `isChangingConfigurations()` 只在「因配置变化而被销毁」时为 true，
+        // 用户真正退出桌面（Activity 被回收）时为 false。
+        if (activity.isChangingConfigurations()) {
+            configChangedRecreate = true
+        }
         pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
         pendingResumeWake = null
         pendingWindowBgClear?.let { mainHandler.removeCallbacks(it) }
         pendingWindowBgClear = null
+        pendingPipSceneRetry?.let { mainHandler.removeCallbacks(it) }
+        pendingPipSceneRetry = null
+        pendingSceneMount?.let { mainHandler.removeCallbacks(it) }
+        pendingSceneMount = null
+        pendingSplitPageMount?.let { mainHandler.removeCallbacks(it) }
+        pendingSplitPageMount = null
         mainHandler.removeCallbacks(vehicleSignalTicker)
         HomeForeground.isForeground = false
         HomeForeground.isOnScreen = false
+        // 原车日夜切换会重建整个桌面 Activity（`recreate()`），这些「上一轮桌面」的静态状态必须复位，
+        // 否则新 Activity 会继承旧值：导航卡分支被跳过 → 画中画不再出现；工作区滚动钩子去重命中
+        // 旧 identityHashCode → 新工作区不再同步画中画。
+        navSplitScreenId = NAV_SPLIT_SCREEN_ID_UNSET
+        scrollHookedWorkspaceHash = -1
+        pipSceneRetryCount = 0
+        sceneMountAttempt = 0
         closeVehicleDetail()
         closeDoorAlert()
         activeWallpaperRef?.get()?.release()
@@ -784,6 +1049,7 @@ object OemCardEnhancer {
                 IssAutoStart.apply(appCtx, "oem_launcher_start", quiet = true)
                 MusicController.get().retain(appCtx, "OemCardEnhancer")
                 ensureNotificationListenerEnabled(appCtx)
+                appDockBackdrop.bindHost(appCtx)
                 ensureOemDockGlassOverlay(appCtx)
                 Logx.i(LogTags.HOME, "OemCardEnhancer 后端初始化完成", "vehicleSource" to VehicleController.sourceLabel)
             }.onFailure {
@@ -908,27 +1174,68 @@ object OemCardEnhancer {
                 }
                 val stub = Class.forName("android.content.om.IOverlayManager\$Stub")
                 val om = stub.getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder) ?: return@runCatching
+                // RRO 始终保持启用：XCSystemUIPlugin 只在 SystemUI 启动时读一次 navibar_bg，
+                // 运行时来回切换不生效且每次触发 OverlayManager 重算（实测主线程慢派发 170ms+）。
+                val wantActive = true
                 val ok = om.javaClass.getMethod(
                     "setEnabled",
                     String::class.java,
                     Boolean::class.javaPrimitiveType,
                     Int::class.javaPrimitiveType,
-                ).invoke(om, pkg, true, 0) as? Boolean
+                ).invoke(om, pkg, wantActive, 0) as? Boolean
                 val info = runCatching {
                     om.javaClass.getMethod("getOverlayInfo", String::class.java, Int::class.javaPrimitiveType)
                         .invoke(om, pkg, 0)?.toString()
                 }.getOrNull()
-                val enabled = when {
-                    info != null -> info.contains("STATE_ENABLED", ignoreCase = true)
-                    else -> ok == true
-                }
-                dockRroEnabled = enabled
+                val available = info != null || ok == true
+                dockRroInstalled = available
+                dockRroEnabled = available
                 mainHandler.post { activeWallpaperRef?.get()?.refresh() }
-                Logx.i(LogTags.HOME, "Dock毛玻璃RRO启用结果", "ok" to ok, "enabled" to enabled, "overlayInfo" to (info ?: "null"))
+                if (available) mainHandler.post { appDockBackdrop.ensureBelowNavBar() }
+                Logx.i(LogTags.HOME, "Dock毛玻璃RRO启用结果", "ok" to ok, "available" to available, "wantActive" to wantActive, "overlayInfo" to (info ?: "null"))
             }.onFailure {
+                dockRroInstalled = false
                 dockRroEnabled = false
                 mainHandler.post { activeWallpaperRef?.get()?.refresh() }
                 Logx.w(LogTags.HOME, "Dock毛玻璃RRO安装或启用失败（实车若签名不一致需确认overlay状态）", it)
+            }
+        }.start()
+    }
+
+    private val appDockBackdrop = OemAppDockBackdrop()
+
+    /**
+     * 其它应用前台时，在原厂透明底栏下方垫一块与桌面同款的模糊壁纸 Dock 底板，
+     * 避免透出应用自己的黑色 navigationBarColor（多媒体里灰蒙蒙/发黑）。
+     */
+    private fun showAppDockBackdrop(activity: Activity) {
+        if (!dockRroEnabled || OemTargetProfile.dockHeightDp <= 0f) {
+            appDockBackdrop.hide()
+            return
+        }
+        val navH = activeWallpaperRef?.get()?.navHeightPx()
+            ?: (OemTargetProfile.dockHeightDp * activity.resources.displayMetrics.density + 0.5f).toInt()
+        appDockBackdrop.show(navH)
+    }
+
+    private fun setDockGlassOverlayActive(active: Boolean) {
+        val pkg = OemTargetProfile.dockRroPkg
+        if (pkg.isBlank() || dockRroDesiredActive == active) return
+        dockRroDesiredActive = active
+        Thread {
+            runCatching {
+                val sm = Class.forName("android.os.ServiceManager")
+                val binder = sm.getMethod("getService", String::class.java).invoke(null, "overlay") ?: return@runCatching
+                val stub = Class.forName("android.content.om.IOverlayManager\$Stub")
+                val om = stub.getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder) ?: return@runCatching
+                om.javaClass.getMethod(
+                    "setEnabled",
+                    String::class.java,
+                    Boolean::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                ).invoke(om, pkg, active, 0)
+            }.onFailure {
+                Log.w(TAG, "setDockGlassOverlayActive($active) failed", it)
             }
         }.start()
     }

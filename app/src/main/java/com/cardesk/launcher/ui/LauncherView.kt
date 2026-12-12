@@ -142,9 +142,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         private const val NATIVE_SETTINGS_PACKAGE = "com.ecarx.settings"
 
         /**
-         * 全局 Dock 的**顶边**（设计坐标 px）= 968（1080 − 112，）。
-         *
-         * = 屏幕底 1080 − Dock 高 112。
+         * 全局 Dock 的**顶边**（设计坐标 px）= 屏幕底 1080 − Dock 高。
          *
          * ## 为什么它是公开的
          *
@@ -152,10 +150,9 @@ class LauncherView(context: Context) : FrameLayout(context) {
          * 单测要拿它跟画中画卡的底边做比较 ——
          * 提出来才能让测试和代码**同源**，不会各写一个数字然后悄悄漂移。
          *
-         * 976 → 968 —— Dock 总高从 104 改成 112
-         * （和系统导航预留带一样高），顶边相应上移 8px。
+         * 从 [DockBarView.DOCK_HEIGHT] 派生，Dock 改高度时这里自动跟随。
          */
-        const val DOCK_TOP_Y = 968
+        val DOCK_TOP_Y = Design.H.toInt() - DockBarView.DOCK_HEIGHT
 
         /** 右缘竖滑的接管阈值。 */
         private const val EDGE_SLOP = 40f
@@ -2710,7 +2707,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * 底部导航栏：统一采用设计版 Dock（1920×112 贴底通栏）。
+     * 底部导航栏：统一采用设计版 Dock（1920×96 贴底通栏）。
      * 导航栏样式 / 槽位条 / 增强导航栏入口已下线，忽略旧偏好残留值防止状态卡死。
      */
     private fun buildBottomBar(insertIndex: Int = -1) {
@@ -2719,7 +2716,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         builtEnhancedNav = false
         (dock.parent as? ViewGroup)?.removeView(dock)
         dock.visibility = View.VISIBLE
-        val lp = FrameLayout.LayoutParams(Design.W.toInt(), 112, Gravity.BOTTOM).apply {
+        val lp = FrameLayout.LayoutParams(Design.W.toInt(), DockBarView.DOCK_HEIGHT, Gravity.BOTTOM).apply {
             bottomMargin = DOCK_BOTTOM_MARGIN
         }
         if (insertIndex in 0..content.childCount) {
