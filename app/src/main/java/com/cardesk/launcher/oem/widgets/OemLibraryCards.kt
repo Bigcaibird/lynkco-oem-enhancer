@@ -1216,7 +1216,11 @@ class OemAmapPipCard(
                     val launch = context.packageManager.getLaunchIntentForPackage(amapPkg)?.apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                    if (launch != null) context.startActivity(launch)
+                    if (launch != null) {
+                        // 先打标记：全屏期间不把高德搬回画中画。
+                        pipSurface.notifyUserOpenedFullscreen()
+                        context.startActivity(launch)
+                    }
                 }
             }.apply {
                 (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dpInt(context, 6)

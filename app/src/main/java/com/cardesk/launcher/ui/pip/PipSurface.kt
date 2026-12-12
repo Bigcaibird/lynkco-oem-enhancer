@@ -1048,6 +1048,11 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         val v = content ?: return
         val pkg = packageName
         if (!ready || pkg.isBlank()) return
+        // 用户正把它全屏开在主屏上用 → 不搬（搬回去就是把全屏抢回画中画）。
+        if (HostTaskMigration.userFullscreenActive(pkg)) {
+            Logx.i(LogTags.NAV_UI, "用户正在主屏全屏使用承载应用，不搬回虚拟屏", "tag" to tag, "pkg" to pkg)
+            return
+        }
         val info = ActivityEmbed.hostTaskInfo(v, pkg)
         logOurDisplayId(info.ourDisplayId)
         if (info.state != HostTaskDisplay.State.OFF_OUR_DISPLAY) return
@@ -1356,6 +1361,8 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
      */
     fun wakeByUser(tag: String) {
         if (!ready || content == null || packageName.isBlank()) return
+        // 用户明确要把它弄回画中画 → 「全屏」标记立刻作废，搬回/唤醒照常。
+        HostTaskMigration.clearUserFullscreen(packageName)
         needsResumeWake = true
         Logx.i(
             LogTags.NAV_UI,
@@ -1365,6 +1372,30 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
             "tag" to tag,
         )
         scheduleResumeWake(tag, 0L, WakeKind.USER)
+    }
+
+    /**
+     * **用户显式**把承载应用全屏拉出去了（点「全屏」）。
+     *
+     * 全屏打开那一刻，承载 task 会离开我们的虚拟屏；搬移守护 / 可见态复查 /
+     * 唤醒失败兜底 / 看门狗自愈任何一条在跑，都会把它**抢回画中画** ——
+     * 实车现象就是「点全屏闪一下又回到画中画」。
+     *
+     * 这里给搬移守护打上标记并撤掉排队中的唤醒与复查；标记在用户离开全屏
+     * （承载应用不再是最近活跃的 task）时自动失效，之后画中画照旧恢复。
+     */
+    fun notifyUserOpenedFullscreen() {
+        val pkg = packageName
+        if (!ready || content == null || pkg.isBlank()) return
+        cancelPendingWake()
+        handler.removeCallbacks(surfaceRecheck)
+        HostTaskMigration.markUserFullscreen(context, pkg)
+        Logx.i(
+            LogTags.NAV_UI,
+            "用户全屏打开承载应用：撤回排队唤醒与可见态复查",
+            "pkg" to pkg,
+            "role" to role,
+        )
     }
 
     /**
@@ -1395,6 +1426,17 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         override fun run() {
             val kind = pendingWakeKind
             pendingWakeKind = null
+            // 用户正把承载应用全屏开在主屏上用 → 不抢焦点、也不走「唤醒失败兜底」搬回。
+            if (HostTaskMigration.userFullscreenActive(packageName)) {
+                Logx.i(
+                    LogTags.NAV_UI,
+                    "用户正在主屏全屏使用承载应用，撤回唤醒",
+                    "pkg" to packageName,
+                    "role" to role,
+                    "tag" to resumeWakeTag,
+                )
+                return
+            }
             // 排进队列之后布局可能又变了（单画 → 双画 / 主副换位）：
             // 执行前再判一次，别拿「排队时的角色」去抢焦点。
             if (!PipFocusPolicy.mayWake(focusRole, dualPip)) {
@@ -1504,6 +1546,8 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     private fun checkProcess() {
         val pkg = packageName
         if (pkg.isBlank() || !ready || content == null) return
+        // 用户正把承载应用全屏开在主屏上用 → 看门狗整轮停手（不自愈、不重拉）。
+        if (HostTaskMigration.userFullscreenActive(pkg)) return
         // 承载面不可见（导航页不在前台或处于离屏预热停放态）时不查，
         // 避免在首页误触发像素采样/黑屏自愈。
         if (!isShown || !contentVisible) return
@@ -2005,6 +2049,17 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
     private fun relaunch(reason: String) {
         val v = content ?: return
         val intent = launchIntent ?: return
+        // 用户正把承载应用全屏开在主屏上用 → 重拉会把全屏抢回画中画，一律不拉。
+        if (HostTaskMigration.userFullscreenActive(packageName)) {
+            Logx.i(
+                LogTags.NAV_UI,
+                "用户正在主屏全屏使用承载应用，不重新拉起",
+                "pkg" to packageName,
+                "role" to role,
+                "by" to reason,
+            )
+            return
+        }
         // **按渲染路线分派**。
         //
         // 镜像路线的承载面是 `TextureView` —— 它**没有** `startActivity` 方法，

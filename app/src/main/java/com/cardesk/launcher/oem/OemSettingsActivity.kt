@@ -63,7 +63,25 @@ class OemSettingsActivity : Activity() {
             setBackgroundColor(if (currentNight) 0xFF0E131B.toInt() else 0xFFEAF0F6.toInt())
         }
         setContentView(rootCanvas)
-        rootCanvas.post { mountSettingsOverlay() }
+        rootCanvas.post {
+            mountSettingsOverlay()
+            openDialogFromIntent(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent == null) return
+        setIntent(intent)
+        rootCanvas.post { openDialogFromIntent(intent) }
+    }
+
+    /** 长按桌面「快捷应用 / 快捷车控」卡片时直接弹出对应的编辑面板。 */
+    private fun openDialogFromIntent(intent: Intent?) {
+        when (intent?.getStringExtra(EXTRA_OPEN_DIALOG)) {
+            DIALOG_QUICK_APPS -> showSceneQuickAppsDialog(resolvePalette())
+            DIALOG_QUICK_CONTROLS -> showSceneQuickControlsDialog(resolvePalette())
+        }
     }
 
     override fun onResume() {
@@ -416,6 +434,10 @@ class OemSettingsActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_OPEN_DIALOG = "cardesk_open_dialog"
+        const val DIALOG_QUICK_APPS = "quick_apps"
+        const val DIALOG_QUICK_CONTROLS = "quick_controls"
+
         private const val REQ_PICK_IMG_DAY = 9101
         private const val REQ_PICK_IMG_NIGHT = 9102
         private const val REQ_PICK_VIDEO_DAY = 9103
