@@ -1327,10 +1327,51 @@ object ActivityEmbed {
             v.javaClass.getMethod("setCallback", Class.forName("android.app.ActivityView\$StateCallback"))
                 .invoke(v, null)
         }
-        runCatching {
+        val released = runCatching {
             v.javaClass.getMethod("release").invoke(v)
         }.onFailure {
-            Logx.d(LogTags.NAV_UI, "释放 ActivityView 失败", "reason" to it.message)
+            Logx.w(
+                LogTags.NAV_UI,
+                "ActivityView release 中断，兜底拆虚拟屏",
+                "cause" to (it.cause?.javaClass?.simpleName ?: it.javaClass.simpleName),
+                "reason" to it.cause?.message,
+            )
+        }.isSuccess
+        if (!released) releaseLeftovers(v)
+    }
+
+    /**
+     * `ActivityView.release()` 中断后的兜底拆除。
+     *
+     * AOSP 9 的 `performRelease()` 顺序是：摘 surface 回调 → `cleanTapExcludeRegion()`
+     * → 注销 TaskStackListener → `mVirtualDisplay.release()`。窗口会话已经没了
+     * （桌面 `onDestroy`）时第二步会抛 RuntimeException，**后面两步一步都不执行** ——
+     * 虚拟屏与监听器永久留着：DisplayManager 里堆一堆 OFF 的僵尸屏，承载任务还可能被
+     * 搬上去（画中画黑屏）。实测一次桌面重建就漏 3 个。
+     */
+    private fun releaseLeftovers(view: View) {
+        runCatching {
+            val field = findField(view, "mVirtualDisplay") ?: return@runCatching
+            val display = readField(field, view) ?: return@runCatching
+            display.javaClass.getMethod("release").invoke(display)
+            field.set(view, null)
+            Logx.i(LogTags.NAV_UI, "兜底释放 ActivityView 虚拟屏")
+        }.onFailure {
+            Logx.w(LogTags.NAV_UI, "兜底释放虚拟屏失败", "reason" to (it.cause?.message ?: it.message))
+        }
+        runCatching {
+            val field = findField(view, "mTaskStackListener") ?: return@runCatching
+            val listener = readField(field, view) ?: return@runCatching
+            val svc = ActivityManager::class.java.getMethod("getService").invoke(null)
+            // 按「名字 + 参数个数」找，不按参数类型 —— 固件上 `unregisterTaskStackListener`
+            // 的形参声明可能是 `ITaskStackListener`，`getMethod(TaskStackListener)` 找不到。
+            val m = svc.javaClass.methods.firstOrNull {
+                it.name == "unregisterTaskStackListener" && it.parameterCount == 1
+            } ?: return@runCatching
+            m.invoke(svc, listener)
+            field.set(view, null)
+        }.onFailure {
+            Logx.w(LogTags.NAV_UI, "兜底注销 TaskStackListener 失败", "reason" to (it.cause?.message ?: it.message))
         }
     }
 

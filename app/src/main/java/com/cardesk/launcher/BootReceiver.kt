@@ -103,6 +103,18 @@ class BootReceiver : BroadcastReceiver() {
         runCatching {
             com.cardesk.launcher.core.HotspotController.applyAutoStart(context, "开机广播")
         }.onFailure { Logx.w(LogTags.SYS, "开机自动热点失败", it) }
+        // 「开机完成后」类自动任务：这里才真正把闹钟挂上。
+        //
+        // 以前 [com.cardesk.launcher.core.TaskScheduler.scheduleBootTasks] **全工程没有调用点**，
+        // 于是这类任务既没有闹钟也没有别的触发口 —— 用户配了也是摆设。
+        // 闹钟是一次性的，跑完就没了，所以必须**每次开机**都重新登记一次。
+        runCatching {
+            com.cardesk.launcher.core.TaskScheduler.scheduleBootTasks(
+                context.applicationContext,
+                prefs,
+                "开机广播",
+            )
+        }.onFailure { Logx.w(LogTags.TASK, "登记开机任务失败", it) }
     }
 
     /**

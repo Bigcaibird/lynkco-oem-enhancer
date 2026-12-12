@@ -1887,16 +1887,13 @@ class DockBarView(context: Context) : View(context) {
         /**
          * Dock 的**设计高**（px）。
          *
-         * 104 → 112。
+         * 必须与系统导航预留带**严格相等**：`NavInsets` 的 RRO 覆盖包把 framework-res 的
+         * `navigation_bar_height*` 改成同值，系统因此在屏幕底部留出这么多。
+         * Dock 比预留带矮就会留一条「系统留了位、却没人画」的缝，比它高则会盖住应用内容。
          *
-         * 为什么必须是 112：全局 Dock 走的是「系统导航预留带」这条路
-         * （`NavInsets` 的 RRO 覆盖包把 framework-res 的 `navigation_bar_height*`
-         * 改成 112dp），系统因此在屏幕底部留出 **112px**。
-         * Dock 本身只有 104 高时，别的 App 让出了 112，而 Dock 只画 104 ——
-         * 中间 8px 就是一条「系统留了位、却没人画」的缝。
-         * 让 Dock 正好 112，这 8px 才被填上，预留带与 Dock 严丝合缝。
+         * 112 → 96（2026-12-11，用户要求缩小 Dock）：最高控件 72px，上下各留 12px。
          */
-        const val DOCK_HEIGHT = 112
+        const val DOCK_HEIGHT = 96
 
         // ================================================================
         // 设计坐标常量（全部来自 Main.png 的 1:1 实测）

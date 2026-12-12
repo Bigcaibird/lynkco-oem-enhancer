@@ -23,6 +23,7 @@ import com.cardesk.launcher.core.WEATHER_KEY_SKY
 import com.cardesk.launcher.core.WEATHER_KEY_TEMP
 import com.cardesk.launcher.core.WEATHER_PREFS_NAME
 import com.cardesk.launcher.core.WeatherDesk
+import com.cardesk.launcher.core.dock.DockBottomProbe
 import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
 import com.cardesk.launcher.core.media.LyricLayout
@@ -39,6 +40,7 @@ import com.cardesk.launcher.vehicle.HvacIds
 import com.cardesk.launcher.vehicle.HvacState
 import com.cardesk.launcher.vehicle.VehicleController
 import com.cardesk.launcher.vehicle.VehicleInfo
+import kotlin.math.roundToInt
 
 /**
  * 原车桌面「壁纸卡片页」宿主：直接移植 CarDesk 的完整 [ScenePage] 桌面卡片引擎
@@ -346,17 +348,28 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
             setPadding(0, 0, 0, 0)
         }
         val w = (width - paddingLeft - paddingRight).toFloat()
-        val h = (height - paddingTop - paddingBottom).toFloat()
-        if (w <= 0f || h <= 0f) return
+        if (w <= 0f || height <= 0) return
         // ScenePage 底部 965..1080 原为 CarDesk 自带 Dock 预留区；
         // 按 965px 做严格 1:1 等比缩放并关闭卡片外阴影，彻底消除底部切断感与纵向压缩。
         val usableH = 965f
+        // 底部卡片行不能超出宿主 bounds：原厂 CellLayout 只给 904 高，溢出的部分父容器不派发触摸。
+        val h = minOf(CONTENT_HEIGHT.toFloat(), height * usableH / scenePage.contentBottom)
         val s = minOf(w / Design.W, h / usableH)
+        // 画布按 1/s 反向放大，缩放后正好铺满宿主宽度；否则等比缩放会横向富余 (1-s)*w，
+        // 居中后左右各多出一截空白，卡片离屏幕边缘就远了。
+        val lp = scenePage.layoutParams
+        val wantW = (Design.W / s).roundToInt()
+        val wantH = (Design.H / s).roundToInt()
+        if (lp.width != wantW || lp.height != wantH) {
+            lp.width = wantW
+            lp.height = wantH
+            scenePage.requestLayout()
+        }
         scenePage.pivotX = 0f
         scenePage.pivotY = 0f
         scenePage.scaleX = s
         scenePage.scaleY = s
-        scenePage.translationX = (w - Design.W * s) / 2f - scenePage.left.toFloat()
+        scenePage.translationX = -scenePage.left.toFloat()
         scenePage.translationY = -scenePage.top.toFloat()
     }
 
@@ -416,12 +429,29 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
                 if (index in timeline.lines.indices) {
                     scenePage.setLyricWindow(timeline.lines.map { it.text }, index)
                     scenePage.lyricWipe = wipe
+                    val line = timeline.lines[index]
+                    // 行尾：正常取下一行起点；下一行隔得很远（间奏）时按阅读速度收尾，
+                    // 否则逐字填充会在间奏里慢悠悠地爬完一整句（folia: estimateLrcLineEndTime）。
+                    // 同一句挂多个时间戳时下一行起点会相等，那种行按末行处理。
+                    val nextStart = timeline.lines.getOrNull(index + 1)?.timeMs?.takeIf { it > line.timeMs }
+                    val lineEnd = com.cardesk.launcher.core.media.FoliaLyricTiming.estimateLineEndMs(
+                        line.text, line.timeMs, nextStart,
+                    )
+                    scenePage.setLyricTiming(
+                        words = line.words,
+                        lineStartMs = line.timeMs,
+                        lineEndMs = lineEnd,
+                        positionMs = MusicController.get().track?.positionMs ?: line.timeMs,
+                        lineStarts = timeline.lines.map { it.timeMs },
+                        lineIndex = index,
+                    )
                 } else {
                     scenePage.setLyricWindow(emptyList(), -1)
                     scenePage.lyricPrev = ""
                     scenePage.lyricCurrent = timeline.lines[0].text
                     scenePage.lyricNext = timeline.lines.getOrNull(1)?.text ?: ""
                     scenePage.lyricWipe = 0f
+                    scenePage.clearLyricLineIndex()
                 }
             } else {
                 scenePage.setLyricWindow(emptyList(), -1)
@@ -429,6 +459,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
                 scenePage.lyricCurrent = MusicController.get().lyricState
                 scenePage.lyricNext = ""
                 scenePage.lyricWipe = 0f
+                scenePage.clearLyricLineIndex()
             }
             scenePage.invalidate()
         }
@@ -497,5 +528,14 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
 
     companion object {
         const val TAG_SCENE_PAGE_HOST = "cardesk_oem_scene_page_host"
+
+        /**
+         * 内容区目标高度（px）= Dock 顶边再减去原厂自己留的 64px 间隙。
+         *
+         * 原厂 `CellLayout` 只给宿主 904 高（按 cell 几何 `layout()`，改测量值或 `LayoutParams` 都被重算），
+         * Dock 降低后不会跟着变，所以缩放必须按这个目标值算，释放出来的空间才会真正回到内容区。
+         * 宿主与 `CellLayout` 都已关闭裁剪，超出的那 16px 能正常绘制。
+         */
+        val CONTENT_HEIGHT: Int = Design.H.toInt() - DockBottomProbe.DESIGN_BAR_HEIGHT - 64
     }
 }

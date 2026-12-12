@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
-import com.cardesk.launcher.core.Skin
 import com.cardesk.launcher.core.media.CenterLyricPalette
 import com.cardesk.launcher.core.media.LyricAnchor
 import com.cardesk.launcher.core.media.LyricBlockLayout
@@ -97,10 +96,6 @@ class LyricScalePreviewView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
 
         val lay = layout
-        if (lay == LyricLayout.WAVE) {
-            drawWavePreview(canvas, w, h)
-            return
-        }
         val rows = lay.rows
         val current = lay.currentIndex
         val k = scale
@@ -232,82 +227,6 @@ class LyricScalePreviewView(context: Context) : View(context) {
         }
     }
 
-    /** 预览条中的「波浪艺术」样式：微倾斜正弦波浪 + 末字主题色径向柔光晕。 */
-    private fun drawWavePreview(canvas: Canvas, w: Float, h: Float) {
-        val line = lyricLines.firstOrNull().orEmpty().ifEmpty { defaultLines(LyricLayout.WAVE).first() }
-        val glyphs = com.cardesk.launcher.core.media.WaveLyricEngine.splitGlyphs(line)
-        if (glyphs.isEmpty()) return
-        val maxW = (w - 48f).coerceAtLeast(120f)
-        var fontSize = (46f * scale).coerceIn(22f, h * 0.42f)
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paint.textAlign = Paint.Align.CENTER
-        val widths = FloatArray(glyphs.size)
-        val gaps = FloatArray(glyphs.size)
-        var totalW: Float
-        while (true) {
-            paint.textSize = fontSize
-            totalW = 0f
-            for (i in glyphs.indices) {
-                widths[i] = paint.measureText(glyphs[i])
-                gaps[i] = com.cardesk.launcher.core.media.WaveLyricEngine.spacingAfter(
-                    glyphs[i],
-                    glyphs.getOrNull(i + 1),
-                    fontSize,
-                )
-                totalW += widths[i] + gaps[i]
-            }
-            if (fontSize <= 18f || totalW <= maxW) break
-            fontSize -= 2f
-        }
-        val wave = com.cardesk.launcher.core.media.WaveLyricEngine.computeWaveEm(
-            glyphs.size,
-            line.hashCode().toLong() * 31L,
-        )
-        val popIdx = (glyphs.size * 2 / 3).coerceIn(0, glyphs.lastIndex)
-        val fm = paint.fontMetrics
-        val baseY = h / 2f - (fm.ascent + fm.descent) / 2f
-        var x = (w - totalW) / 2f
-        val accent = com.cardesk.launcher.core.Skin.ACCENT
-        val r = android.graphics.Color.red(accent)
-        val g = android.graphics.Color.green(accent)
-        val b = android.graphics.Color.blue(accent)
-        for (i in 0..popIdx) {
-            val cx = x + widths[i] / 2f
-            val cy = baseY + wave[i] * fontSize
-            val deg = com.cardesk.launcher.core.media.WaveLyricEngine.tangentAngleDeg(
-                wave, i, fontSize, widths[i], gaps[i],
-            )
-            val save = canvas.save()
-            canvas.rotate(deg, cx, cy)
-            if (i == popIdx && glyphs[i].isNotBlank()) {
-                val glowR = fontSize * com.cardesk.launcher.core.media.WaveLyricEngine.GLOW_RADIUS_EM
-                val glowCy = cy + (fm.ascent + fm.descent) / 2f
-                paint.shader = android.graphics.RadialGradient(
-                    cx, glowCy, glowR,
-                    intArrayOf(
-                        android.graphics.Color.argb(220, r, g, b),
-                        android.graphics.Color.argb(110, r, g, b),
-                        android.graphics.Color.argb(0, r, g, b),
-                    ),
-                    floatArrayOf(0f, 0.45f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP,
-                )
-                canvas.drawCircle(cx, glowCy, glowR, paint)
-                paint.shader = null
-                paint.color = 0xFFFFFFFF.toInt()
-                paint.textSize = fontSize * 1.18f
-                canvas.drawText(glyphs[i], cx, cy - fontSize * 0.14f, paint)
-            } else {
-                paint.shader = null
-                paint.color = 0xF2FFFFFF.toInt()
-                paint.textSize = fontSize
-                canvas.drawText(glyphs[i], cx, cy, paint)
-            }
-            canvas.restoreToCount(save)
-            x += widths[i] + gaps[i]
-        }
-    }
-
     /** 字号档 → 实际字号（跟桌面同一套常量）。 */
     private fun sizeOf(tier: Int): Float = when (tier) {
         LyricSizeTier.MAIN -> ScenePage.LYRIC_MAIN_SIZE
@@ -347,13 +266,17 @@ class LyricScalePreviewView(context: Context) : View(context) {
                 "第二句 风雨里追赶",
                 "第三句 我们都曾勇敢地往前走",
             )
-            // KTV 两行：当前句 / 下一句（当前句在上）
+            // KTV 两行：成对的两句（第一句在左上、第二句在右下）
             LyricLayout.KTV -> listOf(
-                "当前句 我们都曾勇敢地往前走",
-                "下一句 直到看见远方的灯火",
+                "第一句 我们都曾勇敢地往前走",
+                "第二句 直到看见远方的灯火",
             )
-            // 波浪艺术：单句逐字弹跳
-            LyricLayout.WAVE -> listOf(
+            // 词板 / 环形 / 云阶 / 落点 / 花火：预览里都按单句画
+            LyricLayout.BOARD,
+            LyricLayout.RING,
+            LyricLayout.STAGGER,
+            LyricLayout.CADENZA,
+            LyricLayout.HANABI -> listOf(
                 "我们都曾勇敢地往前走",
             )
         }

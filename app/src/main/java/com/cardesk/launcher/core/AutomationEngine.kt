@@ -64,6 +64,82 @@ object AutomationEngine {
         )
     }
 
+    /**
+     * 当前的**车机日夜态**。
+     *
+     * ## 为什么是它
+     *
+     * 成品的桌面卡片配色走的就是系统 `uiMode`
+     * （`OemCardEnhancer.isNightMode`），车机的日夜切换也是通过
+     * `UiModeManager.setNightMode` 落到系统上的 ——
+     * 用户看到的「白天/夜间」和这里读到的是同一个值。
+     *
+     * ## 为什么以前「进入夜间模式」类任务永远不触发
+     *
+     * 引擎的 `Snapshot.isNight` 以前**永远是 null**：
+     * - 桌面主线程那条路（`LauncherView.refresh`）传的是 `pal.night`，
+     *   而 `LauncherView` 在成品 APK 里根本不存在（成品打的是原车 `Launcher` 的补丁）；
+     * - 后台采样器那条路（[com.cardesk.launcher.vehicle.VehicleSignalSampler]）
+     *   压根没填这个字段。
+     *
+     * `matches()` 在 `isNight == null` 时返回 null（不匹配、不误触发），
+     * 于是 `NIGHT_ON` / `DAY_ON` 两条条件**一次都不会命中**。
+     *
+     * ## 取值口径
+     *
+     * 先问 `UiModeManager`（全局状态，桌面在后台时也准），
+     * 再退回进程配置里的 `uiMode`。
+     *
+     * ⚠️ 这台车机（Android 9 + 车机框架）的 `UiModeManager.getNightMode()`
+     * 返回的是 **1 = 白天 / 2 = 夜间**，**不是** `Configuration.UI_MODE_NIGHT_NO/YES`
+     * （0x10 / 0x20）—— 只认 Configuration 常量会一直判不出来，
+     * 「进入夜间模式」类任务就永远不触发。两种取值都认。
+     *
+     * @return null = 系统没给明确日夜态（未知，不触发）。
+     */
+    fun currentNightState(context: Context): Boolean? {
+        val raw = runCatching {
+            val um = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+            um?.nightMode
+        }.getOrNull()
+        val fromService = when (raw) {
+            android.content.res.Configuration.UI_MODE_NIGHT_YES -> true
+            android.content.res.Configuration.UI_MODE_NIGHT_NO -> false
+            // 车机框架用的是 1 = 白天 / 2 = 夜间
+            2 -> true
+            1 -> false
+            else -> null
+        }
+        val result = fromService ?: runCatching {
+            val night = context.resources?.configuration?.uiMode?.and(
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK,
+            )
+            when (night) {
+                android.content.res.Configuration.UI_MODE_NIGHT_YES -> true
+                android.content.res.Configuration.UI_MODE_NIGHT_NO -> false
+                else -> null
+            }
+        }.getOrNull()
+        if (result != lastNightSample) {
+            lastNightSample = result
+            // 排障场景：日夜任务没触发 —— 看这条确认系统给的日夜态到底读到了什么
+            Logx.i(
+                LogTags.TASK,
+                "日夜状态采样",
+                "raw" to raw,
+                "night" to result,
+                "uiMode" to runCatching {
+                    context.resources?.configuration?.uiMode
+                }.getOrNull(),
+            )
+        }
+        return result
+    }
+
+    /** 上一次采到的日夜态（只在变化时记日志用）。 */
+    @Volatile
+    private var lastNightSample: Boolean? = null
+
     /** 评估单条条件是否满足；传感器数据不可用时返回 null（不改变状态、不误触发）。 */
     fun matches(task: ScheduledTask, s: Snapshot): Boolean? = when (task.condition) {
         ScheduledTasks.COND_TEMP_LT -> s.tempC?.let { it <= task.threshold }
@@ -106,6 +182,18 @@ object AutomationEngine {
             val matched = matches(task, snapshot) ?: continue
             val prev = lastMatched[task.id] ?: false
             lastMatched[task.id] = matched
+            if (matched != prev) {
+                // 排障场景：任务为什么没触发 —— 看这条确认条件本身的状态翻转
+                Logx.i(
+                    LogTags.TASK,
+                    "任务条件状态变化",
+                    "id" to task.id,
+                    "condition" to task.condition,
+                    "matched" to matched,
+                    "was" to prev,
+                    "night" to snapshot.isNight,
+                )
+            }
             if (matched && !prev) {
                 val lastAt = lastFiredAtMs[task.id] ?: Long.MIN_VALUE
                 val cooldownMs = task.cooldownSeconds.coerceAtLeast(0) * 1000L

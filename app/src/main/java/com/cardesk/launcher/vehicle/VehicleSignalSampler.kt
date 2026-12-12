@@ -180,8 +180,8 @@ object VehicleSignalSampler {
         readCount++
         lastCostMs = cost
         if (cost > maxCostMs) maxCostMs = cost
-        // 后台持续评估自动任务（留空 isNight，由桌面 UI 刷新继续负责日夜模式条件），
-        // 确保高德导航等应用在前台时，熄火 / 离车锁车等状态切换依然能够及时触发。
+        // 后台持续评估自动任务（日夜态在这里一并喂进去，见下面的 isNight），
+        // 确保高德导航等应用在前台时，熄火 / 离车锁车 / 日夜切换等状态变化依然能够及时触发。
         appContext?.let { ctx ->
             val prefs = Prefs(ctx)
             // 仅在开启日夜切换时于后台线程刷新车机光感与日间模式缓存，
@@ -199,6 +199,10 @@ object VehicleSignalSampler {
                         pm25Indoor = info.pm25Indoor,
                         speedKmh = info.speedKmh,
                         batteryVoltage = info.batteryVoltage,
+                        // 日夜态必须在这里喂：桌面主线程那条路（LauncherView）在成品里不存在，
+                        // 只喂主线程的话「进入夜间模式 / 进入日间模式」两条条件永远不会触发。
+                        // 取的是系统 uiMode —— 和桌面卡片配色、以及车机自己的日夜切换是同一个值。
+                        isNight = AutomationEngine.currentNightState(ctx),
                         ignitionState = info.ignitionState,
                     ),
                 )

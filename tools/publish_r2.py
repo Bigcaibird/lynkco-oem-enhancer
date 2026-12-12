@@ -89,15 +89,99 @@ class R2:
                 time.sleep(2)
         return 0, f"transport-error: {last}".encode()
 
+    def _curl_signed(self, method, path, query, payload, headers, timeout=300, want_headers=False):
+        """用 curl 发一个已签名的请求，返回 (http_code, body, headers_text)。"""
+        curl = shutil.which("curl")
+        if not curl:
+            return 0, b"", ""
+        auth, amzdate, ph = self._sign(method, path, query, payload, headers)
+        url = f"https://{self.host}{path}" + (f"?{query}" if query else "")
+        cmd = [
+            curl, "-sS", "--retry", "3", "--connect-timeout", "60", "--max-time", str(timeout),
+            "-X", method,
+            "-H", f"Authorization: {auth}",
+            "-H", f"x-amz-date: {amzdate}",
+            "-H", f"x-amz-content-sha256: {ph}",
+            "-w", "\n%{http_code}",
+        ]
+        for hk, hv in headers.items():
+            cmd += ["-H", f"{hk}: {hv}"]
+        if payload:
+            cmd += ["--data-binary", "@-"]
+        if want_headers:
+            cmd += ["-D", "-"]
+        cmd.append(url)
+        res = subprocess.run(cmd, input=payload if payload else None, capture_output=True)
+        if res.returncode != 0:
+            err = res.stderr.decode("utf-8", "replace").strip()
+            return 0, f"curl rc={res.returncode}: {err}".encode(), ""
+        out = res.stdout.decode("utf-8", "replace")
+        lines = out.rsplit("\n", 1)
+        http_code = int(lines[-1].strip()) if len(lines) > 1 and lines[-1].strip().isdigit() else 0
+        return http_code, lines[0].encode("utf-8"), lines[0]
+
+    def put_file_multipart(self, bucket, key, path, content_type, part_size=5 * 1024 * 1024):
+        """分块上传。长连接在本机网络上撑不过几 MB，单连接 PUT 会被对端 reset。
+
+        分块不能小于 5MiB（R2 对除最后一块外的每块有硬性下限，Complete 会报 EntityTooSmall）。
+        """
+        path_q = f"/{bucket}/{quote(key)}"
+        with open(path, "rb") as f:
+            data = f.read()
+
+        code, body, _ = self._curl_signed("POST", path_q, "uploads=", b"", {"Content-Type": content_type})
+        m = re.search(rb"<UploadId>([^<]+)</UploadId>", body)
+        if code not in (200, 201) or not m:
+            return code, body
+        upload_id = m.group(1).decode()
+
+        def abort():
+            self._curl_signed("DELETE", path_q, f"uploadId={quote(upload_id)}", b"", {})
+
+        parts = []
+        total = (len(data) + part_size - 1) // part_size
+        for idx in range(total):
+            chunk = data[idx * part_size:(idx + 1) * part_size]
+            query = f"partNumber={idx + 1}&uploadId={quote(upload_id)}"
+            etag = None
+            for attempt in range(3):
+                code, body, raw = self._curl_signed(
+                    "PUT", path_q, query, chunk, {"Content-Type": content_type},
+                    want_headers=True, timeout=900,
+                )
+                m = re.search(r"(?im)^etag:\s*\"?([^\"\r\n]+)\"?\s*$", raw)
+                if code in (200, 201) and m:
+                    etag = m.group(1)
+                    break
+                print(f"    分块 {idx + 1}/{total} 第 {attempt + 1} 次失败：HTTP {code} {body[:200]!r}")
+            if etag is None:
+                abort()
+                return code, body or b"part upload failed"
+            parts.append((idx + 1, etag))
+            print(f"    分块 {idx + 1}/{total} OK")
+
+        xml = "<CompleteMultipartUpload>" + "".join(
+            f"<Part><PartNumber>{n}</PartNumber><ETag>\"{etag}\"</ETag></Part>" for n, etag in parts
+        ) + "</CompleteMultipartUpload>"
+        code, body, _ = self._curl_signed(
+            "POST", path_q, f"uploadId={quote(upload_id)}", xml.encode(), {"Content-Type": "application/xml"}
+        )
+        if code not in (200, 201) or b"<Error>" in body:
+            abort()
+            return code, body
+        return code, body
+
     def put_file(self, bucket, key, path, content_type):
         with open(path, "rb") as f:
             data = f.read()
+        if len(data) > 2 * 1024 * 1024:
+            return self.put_file_multipart(bucket, key, path, content_type)
         curl = shutil.which("curl")
         if curl:
             url = f"https://{self.host}/{bucket}/{quote(key)}"
             auth, amzdate, ph = self._sign("PUT", f"/{bucket}/{quote(key)}", "", data, {"Content-Type": content_type})
             cmd = [
-                curl, "-sS", "--retry", "3", "--connect-timeout", "20", "--max-time", "180",
+                curl, "-sS", "--retry", "3", "--connect-timeout", "60", "--max-time", "1800",
                 "-X", "PUT",
                 "-H", f"Authorization: {auth}",
                 "-H", f"x-amz-date: {amzdate}",

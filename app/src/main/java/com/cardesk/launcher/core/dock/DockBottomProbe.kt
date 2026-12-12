@@ -35,20 +35,15 @@ import kotlin.math.roundToInt
 object DockBottomProbe {
 
     /**
-     * 全局 Dock 设计层总高（设计坐标）= Dock 本体 104。
+     * 全局 Dock 设计层总高（设计坐标）。
      *
-     * 用户要求 Dock **紧贴屏幕底部**，原来 Dock 下面留的 8px 底边距
-     * （104 + 8 = 112）被去掉，所以这条常量从 112 改成 104。
+     * 必须与系统导航预留带（RRO 覆盖的 `navigation_bar_height`）**精确一致**：
+     * 系统按这个高度给所有 App 留底部带子，Dock 矮了就留一条「系统留了位、却没人画」的缝，
+     * 高了则盖住应用内容。
      *
-     * 改回 **112** —— 和系统导航预留带（RRO 覆盖的
-     * `navigation_bar_height` = 112dp）**精确一致**。
-     *
-     * 为什么必须一致：系统按 112px 给所有 App 留底部带子，
-     * 而全局 Dock 只有 104 高时，中间那 8px 就是「系统留了位、却没人画」的缝
-     * —— 别的 App 让出了 112，Dock 只占 104，两边对不齐。
-     * 让 Dock 正好 112，预留带与 Dock 严丝合缝。
+     * 112 → 96（2026-12-11，用户要求缩小 Dock）。
      */
-    const val DESIGN_BAR_HEIGHT = 112
+    const val DESIGN_BAR_HEIGHT = 96
 
     /** 设计画布宽度（与 `Design.W` 一致）。 */
     const val DESIGN_WIDTH = 1920

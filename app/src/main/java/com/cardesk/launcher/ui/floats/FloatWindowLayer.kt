@@ -180,7 +180,7 @@ class FloatWindowLayer(
 
     private fun releaseActivityView(box: WindowBox) {
         val av = box.activityView ?: return
-        runCatching { av.javaClass.getMethod("release").invoke(av) }
+        com.cardesk.launcher.ui.embed.ActivityEmbed.release(av)
         box.activityView = null
     }
 

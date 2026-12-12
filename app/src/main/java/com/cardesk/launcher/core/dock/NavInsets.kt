@@ -93,8 +93,8 @@ object NavInsets {
     /** 打包进 assets 的覆盖包文件名。 */
     const val ASSET = "cardesk-nav-insets.apk"
 
-    /** 预留带高度（1920×1080@160dpi 下 = 112px = Dock 104 + 底边距 8）。 */
-    const val HEIGHT_DP = 112
+    /** 预留带高度（1920×1080@160dpi 下 = 96px），必须与覆盖包里的 dimen 一致。 */
+    const val HEIGHT_DP = 96
 
     private const val PREFS = "cardesk"
     private const val KEY_ORIGINAL = "nav_insets_original"
