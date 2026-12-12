@@ -76,6 +76,7 @@ import com.cardesk.launcher.oem.widgets.OemVehicleStatusCard
 import com.cardesk.launcher.oem.widgets.OemWidgetKind
 import com.cardesk.launcher.ui.OemKeyRegistry
 import com.cardesk.launcher.ui.dialogs.DoorAlertDialog
+import com.cardesk.launcher.ui.embed.HostTaskMigration
 import com.cardesk.launcher.ui.pages.VehiclePage
 import com.cardesk.launcher.ui.pip.PipDividerView
 import com.cardesk.launcher.ui.pip.PipRatioStore
@@ -1581,7 +1582,11 @@ object OemCardEnhancer {
             skipOffscreenShift = true
             setContentVisible(false)
             disableHeaderOverlay()
-            onOpenFullscreen = { pkg -> launchFullscreen(ctx, pkg) }
+            onOpenFullscreen = {
+                pkg ->
+                notifyUserOpenedFullscreen()
+                launchFullscreen(ctx, pkg)
+            }
         }
         pipContainer.addView(
             pip,
@@ -1608,6 +1613,8 @@ object OemCardEnhancer {
         val refreshBtn = pillAction(ctx, "刷新") {
             val pkg = activePipPkg ?: detectAmapPackage(ctx)
             if (pkg != null) {
+                // 用户明确要它回画中画 → 「全屏」标记立刻作废，否则重建后不会搬回。
+                HostTaskMigration.clearUserFullscreen(pkg)
                 pip.release("oem_manual_refresh")
                 pip.show(pkg, "高德地图")
             }
@@ -1632,7 +1639,10 @@ object OemCardEnhancer {
             isClickable = true
             setOnClickListener {
                 val pkg = activePipPkg ?: detectAmapPackage(ctx)
-                if (pkg != null) launchFullscreen(ctx, pkg)
+                if (pkg != null) {
+                    pip.notifyUserOpenedFullscreen()
+                    launchFullscreen(ctx, pkg)
+                }
             }
         }
         topBar.addView(fullBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 8) })
@@ -1661,7 +1671,10 @@ object OemCardEnhancer {
             ratioProvider = { currentRatio }
             onSingleTap = {
                 val pkg = activePipPkg ?: detectAmapPackage(ctx)
-                if (pkg != null) launchFullscreen(ctx, pkg)
+                if (pkg != null) {
+                    pip.notifyUserOpenedFullscreen()
+                    launchFullscreen(ctx, pkg)
+                }
             }
         }
         val dividerSlot = FrameLayout(ctx).apply {
@@ -1913,11 +1926,14 @@ object OemCardEnhancer {
     }
 
     @JvmStatic
-    fun openEnhancedSettings(ctx: Context) {
+    fun openEnhancedSettings(ctx: Context, openDialog: String? = null) {
         runCatching {
             val intent = Intent().apply {
                 component = ComponentName(ctx.packageName, "com.cardesk.launcher.oem.OemSettingsActivity")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (!openDialog.isNullOrBlank()) {
+                    putExtra(OemSettingsActivity.EXTRA_OPEN_DIALOG, openDialog)
+                }
             }
             ctx.startActivity(intent)
         }.onFailure {

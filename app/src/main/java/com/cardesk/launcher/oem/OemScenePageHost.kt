@@ -13,10 +13,12 @@ import android.widget.Toast
 import com.cardesk.launcher.core.CardLayout
 import com.cardesk.launcher.core.CardStyle
 import com.cardesk.launcher.core.Design
+import com.cardesk.launcher.core.HotspotController
 import com.cardesk.launcher.core.Palettes
 import com.cardesk.launcher.core.Prefs
 import com.cardesk.launcher.core.SceneQuickControls
 import com.cardesk.launcher.core.Skin
+import com.cardesk.launcher.core.ambient.AmbientLightController
 import com.cardesk.launcher.core.WEATHER_KEY_CITY
 import com.cardesk.launcher.core.WEATHER_KEY_DISTRICT
 import com.cardesk.launcher.core.WEATHER_KEY_SKY
@@ -36,8 +38,10 @@ import com.cardesk.launcher.core.nav.AmapDesktopGuide
 import com.cardesk.launcher.core.nav.AmapTrafficLight
 import com.cardesk.launcher.core.nav.NavGuideModel
 import com.cardesk.launcher.ui.pages.ScenePage
+import com.cardesk.launcher.vehicle.DriveMode
 import com.cardesk.launcher.vehicle.HvacIds
 import com.cardesk.launcher.vehicle.HvacState
+import com.cardesk.launcher.vehicle.OemWindowController
 import com.cardesk.launcher.vehicle.VehicleController
 import com.cardesk.launcher.vehicle.VehicleInfo
 import kotlin.math.roundToInt
@@ -444,8 +448,13 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         scenePage.onOpenVehicle = { OemCardEnhancer.openVehicleDetail(context) }
         scenePage.onOpenVehicleStatus = { OemCardEnhancer.openVehicleDetail(context) }
         scenePage.onOpenHvac = { OemCardEnhancer.openEnhancedSettings(context) }
-        scenePage.onConfigureQuickApps = { OemCardEnhancer.openEnhancedSettings(context) }
-        scenePage.onConfigureQuickControls = { OemCardEnhancer.openEnhancedSettings(context) }
+        scenePage.onConfigureQuickApps = {
+            OemCardEnhancer.openEnhancedSettings(context, OemSettingsActivity.DIALOG_QUICK_APPS)
+        }
+        scenePage.onConfigureQuickControls = {
+            OemCardEnhancer.openEnhancedSettings(context, OemSettingsActivity.DIALOG_QUICK_CONTROLS)
+        }
+        scenePage.onQuickControl = { id -> executeQuickControl(id) }
         scenePage.onOpenApp = { pkg, _ -> launchApp(pkg) }
         scenePage.onWallpaperDot = { index ->
             prefs.wallpaper = index
@@ -535,6 +544,85 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         scenePage.mediaSource = MediaSources.labelForPackage(track.pkg)
         scenePage.mediaSourceId = MediaSources.idForPackage(track.pkg)
         scenePage.invalidate()
+    }
+
+    /** 执行桌面「快捷车控」卡片里的任意一键车控动作（共 19 项）。 */
+    private fun executeQuickControl(id: String) {
+        when (id) {
+            SceneQuickControls.SEAT_HEAT_DRIVER -> VehicleController.cycleSeat(HvacIds.ZONE_DRIVER, true)
+            SceneQuickControls.SEAT_VENT_DRIVER -> VehicleController.cycleSeat(HvacIds.ZONE_DRIVER, false)
+            SceneQuickControls.SEAT_HEAT_PASSENGER -> VehicleController.cycleSeat(HvacIds.ZONE_PASSENGER, true)
+            SceneQuickControls.SEAT_VENT_PASSENGER -> VehicleController.cycleSeat(HvacIds.ZONE_PASSENGER, false)
+            SceneQuickControls.MAX_FAN -> VehicleController.toggleMaxFan()
+            SceneQuickControls.HVAC_POWER -> VehicleController.togglePower()
+            SceneQuickControls.HVAC_AC -> VehicleController.toggleAc()
+            SceneQuickControls.HVAC_AUTO -> VehicleController.toggleAuto()
+            SceneQuickControls.HVAC_CIRC -> VehicleController.toggleCirculation()
+            SceneQuickControls.DEFROST_FRONT -> VehicleController.toggleDefrostFront()
+            SceneQuickControls.DEFROST_REAR -> VehicleController.toggleDefrostRear()
+            SceneQuickControls.HVAC_SYNC -> VehicleController.toggleSync()
+            SceneQuickControls.CAM_360 -> {
+                trigger360()
+                scenePage.quickCam360On = VehicleController.is360On
+            }
+            SceneQuickControls.WINDOWS_CLOSE -> {
+                val handled = runCatching { VehicleController.gateway.setWindowsOpen(false) }.getOrDefault(false)
+                if (handled) {
+                    toast("已关闭四扇车窗")
+                } else {
+                    OemWindowController.setWindowsClosedAsync(context, closed = true) { ok ->
+                        toast(if (ok) "已发送一键关窗" else "车窗控制通道不可用")
+                    }
+                }
+            }
+            SceneQuickControls.WINDOWS_OPEN -> {
+                val handled = runCatching { VehicleController.gateway.setWindowsOpen(true) }.getOrDefault(false)
+                if (handled) {
+                    toast("已打开四扇车窗透气")
+                } else {
+                    OemWindowController.setWindowsClosedAsync(context, closed = false) { ok ->
+                        toast(if (ok) "已发送一键透气" else "车窗控制通道不可用")
+                    }
+                }
+            }
+            SceneQuickControls.ISS_TOGGLE -> {
+                val target = !(scenePage.quickIssOn ?: true)
+                VehicleController.setIssEnabled(target) { ok, msg ->
+                    if (ok) scenePage.quickIssOn = target
+                    toast(msg)
+                }
+            }
+            SceneQuickControls.DRIVE_MODE_CYCLE -> {
+                val supported = VehicleController.supportedDriveModes(latestVehicleInfo.driveModeRaw)
+                if (supported.isEmpty()) {
+                    toast("当前无可用驾驶模式")
+                    return
+                }
+                val curNorm = latestVehicleInfo.driveModeRaw?.let { DriveMode.normalizeModeId(it) }
+                val curIdx = supported.indexOfFirst { DriveMode.normalizeModeId(it) == curNorm }
+                VehicleController.setDriveMode(supported[(curIdx + 1) % supported.size]) { ok, msg ->
+                    toast(msg)
+                }
+            }
+            SceneQuickControls.AMBIENT_TOGGLE -> {
+                val next = !prefs.ambientEnabled
+                AmbientLightController.setEnabled(context, next)
+                scenePage.quickAmbientOn = next
+                toast(if (next) "已开启音乐氛围灯" else "已关闭音乐氛围灯")
+            }
+            SceneQuickControls.HOTSPOT_TOGGLE -> {
+                val target = !HotspotController.isEnablingOrEnabled(context)
+                HotspotController.setEnabledAsync(context, target, "桌面快捷车控") { res ->
+                    scenePage.quickHotspotOn = HotspotController.isEnablingOrEnabled(context)
+                    toast(res.message)
+                }
+            }
+        }
+        scenePage.invalidate()
+    }
+
+    private fun toast(msg: String) {
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun launchApp(pkg: String) {

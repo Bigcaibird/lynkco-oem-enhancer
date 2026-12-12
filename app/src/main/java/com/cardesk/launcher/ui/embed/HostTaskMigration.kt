@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import com.cardesk.launcher.core.HostTaskMigrator
 import com.cardesk.launcher.core.log.LogTags
@@ -62,6 +63,9 @@ object HostTaskMigration {
     /** 守护窗口里最多「搬回」几次（防应用反复抢屏时无限搬）。 */
     private const val VERIFY_MAX_MOVES = 3
 
+    /** 「用户全屏」标记最长认多久（ms）—— 超过就当标记丢了，免得读不到 task 时永久不搬。 */
+    private const val USER_FULLSCREEN_MAX_MS = 30 * 60_000L
+
     /** 宿主 onPause 后的快速复查时间点（ms）：赶在冷启动跳板 Activity 出窗前拦截。 */
     private val PAUSE_FAST_CHECK_DELAYS_MS = longArrayOf(40L, 120L)
 
@@ -79,6 +83,60 @@ object HostTaskMigration {
     /** 因宿主 Activity 收到 onPause 触发的快速复查 Runnable（取消时一并清理）。 */
     private val pauseChecks = HashMap<String, MutableList<Runnable>>()
 
+    /** 用户显式把承载应用全屏拉出去的标记（包名 → 标记时刻）。 */
+    private val userFullscreen = HashMap<String, Long>()
+
+    /** 读 task 列表用的 Context（标记时记下，弱引用）。 */
+    private var contextRef: java.lang.ref.WeakReference<Context>? = null
+
+    /**
+     * 用户**显式**把承载应用全屏拉出去了（点「全屏」/ 卡片上的全屏入口）。
+     *
+     * 标记期间不把它的 task 搬回虚拟屏 —— 搬回去就是把用户正在用的全屏应用
+     * 抢回画中画（实车现象：点全屏闪一下就回到画中画）。
+     * 标记在「承载应用不再是最近活跃的 task」时自动失效（用户按了主页 / 切走），
+     * 那之后搬回照常工作，画中画照旧恢复。
+     */
+    fun markUserFullscreen(ctx: Context, pkg: String?) {
+        val target = pkg ?: return
+        if (target.isBlank()) return
+        synchronized(inFlight) {
+            userFullscreen[target] = SystemClock.elapsedRealtime()
+            contextRef = java.lang.ref.WeakReference(ctx.applicationContext)
+        }
+        cancel(target)
+        Logx.i(LogTags.NAV_UI, "用户全屏打开承载应用：暂停搬回虚拟屏", "pkg" to target)
+    }
+
+    /** 标记还在、且承载应用此刻仍是最近活跃的 task ⇒ 用户正在主屏全屏用它。 */
+    fun userFullscreenActive(pkg: String?): Boolean {
+        val target = pkg ?: return false
+        if (target.isBlank()) return false
+        val markedAt = synchronized(inFlight) { userFullscreen[target] } ?: return false
+        if (SystemClock.elapsedRealtime() - markedAt > USER_FULLSCREEN_MAX_MS) {
+            clearUserFullscreen(target)
+            return false
+        }
+        val ctx = synchronized(inFlight) { contextRef?.get() } ?: return false
+        val tasks = runCatching {
+            (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                ?.getRunningTasks(MAX_TASKS)
+        }.getOrNull()
+        // 读不到 task 列表就按「还在全屏」处理（宁可晚点搬，也不要把用户正在用的应用抢回来）。
+        if (tasks.isNullOrEmpty()) return true
+        val newest = tasks.maxByOrNull { readLong(it, "lastActiveTime") ?: Long.MIN_VALUE } ?: return true
+        val newestPkg = newest.baseActivity?.packageName ?: newest.topActivity?.packageName
+        if (newestPkg == target) return true
+        clearUserFullscreen(target)
+        return false
+    }
+
+    /** 清掉「用户全屏」标记（承载应用回到虚拟屏 / 用户已离开全屏）。 */
+    fun clearUserFullscreen(pkg: String?) {
+        val target = pkg ?: return
+        synchronized(inFlight) { userFullscreen.remove(target) }
+    }
+
     /**
      * 启动承载应用之后调它：**在几秒内**把承载应用的 task 搬到我们的虚拟屏。
      *
@@ -88,6 +146,10 @@ object HostTaskMigration {
     fun schedule(view: View, pkg: String?) {
         val target = pkg ?: return
         if (target.isBlank()) return
+        if (userFullscreenActive(target)) {
+            Logx.i(LogTags.NAV_UI, "用户正在主屏全屏使用承载应用，不搬回虚拟屏", "pkg" to target)
+            return
+        }
         cancel(target)
         synchronized(inFlight) {
             inFlight += target
@@ -135,6 +197,10 @@ object HostTaskMigration {
         synchronized(inFlight) { if (!inFlight.contains(pkg)) return }
         if (!view.isAttachedToWindow) return
         val r = runOnce(view, pkg)
+        if (r == Result.USER_FULLSCREEN) {
+            finish(pkg, moved = false, reason = "用户正在主屏全屏使用承载应用，不搬回")
+            return
+        }
         if (r == Result.MOVED) {
             Logx.i(LogTags.NAV_UI, "承载任务抢主屏（onPause 实时拦截），已立刻搬回虚拟屏", "pkg" to pkg)
             startVerify(view, pkg, 0, "onPause 实时拦回", moves = 1)
@@ -205,6 +271,7 @@ object HostTaskMigration {
             pauseChecks.clear()
             activeViews.clear()
             inFlight.clear()
+            userFullscreen.clear()
             all.forEach { handler.removeCallbacks(it) }
             allPause.forEach { handler.removeCallbacks(it) }
         }
@@ -219,6 +286,8 @@ object HostTaskMigration {
         val r = runOnce(view, pkg)
         when (r) {
             Result.DONE -> startVerify(view, pkg, 0, "已在我们的虚拟屏上")
+            Result.USER_FULLSCREEN ->
+                finish(pkg, moved = false, reason = "用户正在主屏全屏使用承载应用，不搬回")
             // 搬完**不等于搬稳了** —— AMS 调用没报错 ≠ task 真留在虚拟屏上。
             // （实测：高德进程自己起活动时会把 task 又拉回主屏。）
             // 所以搬完**再验一次**：还在 → 收工；不在 → 继续追。
@@ -309,6 +378,8 @@ object HostTaskMigration {
         synchronized(inFlight) { if (!inFlight.contains(pkg)) return }
         when (runOnce(view, pkg)) {
             Result.DONE -> startVerify(view, pkg, round + 1, "还在我们的虚拟屏上", moves)
+            Result.USER_FULLSCREEN ->
+                finish(pkg, moved = false, reason = "用户正在主屏全屏使用承载应用，不搬回")
             // 刚被打回主屏、又搬回来了 —— 守护窗口从头再数一遍
             Result.MOVED -> startVerify(view, pkg, 0, "又被拉到别的屏，已搬回", moves + 1)
             // 判据不可用 / task 暂时不在 → 回到搬移流程（它还会再试几轮）
@@ -366,10 +437,14 @@ object HostTaskMigration {
          * 混为一谈会让排障时把「读不到」当成「正常」（踩过）。
          */
         UNKNOWN_DISPLAY,
+
+        /** 用户正把承载应用全屏开在主屏上用 —— 这一轮不搬。 */
+        USER_FULLSCREEN,
     }
 
     /** 跑一次。 */
     private fun runOnce(view: View, pkg: String): Result {
+        if (userFullscreenActive(pkg)) return Result.USER_FULLSCREEN
         val ctx = view.context
         val ourId = ActivityEmbed.virtualDisplayIdOf(view) ?: return Result.NO_DISPLAY_ID
         // 两块屏的度量（dp）：
@@ -442,7 +517,10 @@ object HostTaskMigration {
         // **不知道就不搬**（宁可不动，也不能误搬一个本来就在对的地方的 task）。
         val onOurs = HostTaskMigrator.isOnOurDisplay(host, ourId, ourMetrics, mainMetrics)
         if (onOurs == null) return Result.UNKNOWN_DISPLAY
-        if (onOurs) return Result.DONE
+        if (onOurs) {
+            clearUserFullscreen(pkg)
+            return Result.DONE
+        }
 
         // 平台支不支持 task 级搬法（AOSP 10+ 有；AOSP 9 只有搬栈）
         val taskApi = hasMethod("moveTaskToDisplay", 3)
@@ -471,6 +549,11 @@ object HostTaskMigration {
     /** 读一个 int 字段（隐藏字段用；读不到返回 null）。 */
     private fun readInt(obj: Any, name: String): Int? = runCatching {
         obj.javaClass.getField(name).getInt(obj)
+    }.getOrNull()
+
+    /** 读一个 long 字段（隐藏字段用；读不到返回 null）。 */
+    private fun readLong(obj: Any, name: String): Long? = runCatching {
+        obj.javaClass.getField(name).getLong(obj)
     }.getOrNull()
 
     /**
