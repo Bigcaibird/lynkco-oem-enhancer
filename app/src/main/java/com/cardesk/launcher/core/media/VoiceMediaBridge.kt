@@ -93,10 +93,20 @@ object VoiceMediaBridge {
             return parts.joinToString(" ")
         }
 
+        val isFavoritePlay: Boolean
+            get() = targetPlayType == 1 ||
+                    rawText.contains("喜欢") ||
+                    rawText.contains("收藏") ||
+                    song.contains("喜欢") ||
+                    song.contains("收藏")
+
         companion object {
             /** 小咔「打开/播放音乐」等泛指令的 rawText，不应拿去搜歌名。 */
             private val GENERIC_PLAY_TEXTS = setOf(
                 "播放音乐", "放首歌", "放歌", "听歌", "听音乐", "打开音乐", "音乐", "来首歌",
+                "播放我喜欢的音乐", "播放我收藏的音乐", "播放喜欢的音乐", "播放收藏的音乐",
+                "放我喜欢的音乐", "放我收藏的音乐", "放喜欢的歌", "放我喜欢的歌", "播放收藏", "播放我喜欢",
+                "听我喜欢的音乐", "听我收藏的音乐", "听喜欢的歌", "听我喜欢的歌",
             )
         }
     }

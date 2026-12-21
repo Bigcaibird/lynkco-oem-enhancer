@@ -696,9 +696,16 @@ class MusicSessionTracker private constructor() {
         main.postDelayed(periodicRescan, RESCAN_MS)
         // 按设置页开关决定要不要接原车 MediaCenter（默认关）
         startBridgeIfEnabled()
+        runCatching {
+            val filter = android.content.IntentFilter("com.cardesk.media.VOICE_CMD")
+            context.registerReceiver(voiceCommandReceiver, filter)
+        }
     }
 
     fun stop() {
+        runCatching {
+            appContext?.unregisterReceiver(voiceCommandReceiver)
+        }
         // 桥必须跟着 tracker 一起停 —— 否则后台线程还在拿 Binder 回调，
         // 用户关了「桥接」却仍被原车方控驱动（且会一直持有服务绑定）。
         if (bridgeEnabled) {
@@ -2136,21 +2143,23 @@ class MusicSessionTracker private constructor() {
             val ctx = appContext ?: return
             val kw = query.keyword()
             val target = voiceDefaultTarget(ctx)
+            val isFavorite = query.isFavoritePlay || query.targetPlayType == 1
             Logx.i(
                 LogTags.MEDIA, "语音播放意图",
-                "kw" to kw, "w" to query.targetPlayType, "target" to target,
+                "kw" to kw, "w" to query.targetPlayType, "isFav" to isFavorite, "target" to target,
             )
             if (PlayTarget.isQqTarget(target)) {
                 val wasCold = !isQqWarm()
                 val alreadyPlaying = isQqPlayingNow(target)
-                when (query.targetPlayType) {
-                    1 -> {
-                        val ok = QqBroadcast.sendPage(ctx, PAGE_MY_FAVORITE, directPlay = true)
-                        QqBroadcast.openSendDoor(ctx)
-                        if (ok && (wasCold || !alreadyPlaying)) {
-                            scheduleQqVoiceAutoPlay(ctx, target, page = PAGE_MY_FAVORITE, keyword = "", wasCold = wasCold)
-                        }
+                if (isFavorite) {
+                    val ok = QqBroadcast.sendPage(ctx, PAGE_MY_FAVORITE, directPlay = true)
+                    QqBroadcast.openSendDoor(ctx)
+                    if (ok && (wasCold || !alreadyPlaying)) {
+                        scheduleQqVoiceAutoPlay(ctx, target, page = PAGE_MY_FAVORITE, keyword = "", wasCold = wasCold)
                     }
+                    return
+                }
+                when (query.targetPlayType) {
                     2 -> {
                         val ok = QqBroadcast.sendPage(ctx, PAGE_MUSIC_HALL, directPlay = true)
                         QqBroadcast.openSendDoor(ctx)
@@ -2169,9 +2178,9 @@ class MusicSessionTracker private constructor() {
                     }
                 }
             } else if (JimuMediaSource.isPackage(target)) {
-                val searchQuery = when (query.targetPlayType) {
-                    1 -> JimuMediaSource.FAVORITE_SEARCH_QUERY
-                    2 -> ""
+                val searchQuery = when {
+                    isFavorite -> JimuMediaSource.FAVORITE_SEARCH_QUERY
+                    query.targetPlayType == 2 -> ""
                     else -> kw
                 }
                 val c = findLiveControllerForPackage(target)
@@ -2227,6 +2236,52 @@ class MusicSessionTracker private constructor() {
     /** QQ 音乐 `dispatcherThirdAction` 的页面索引：4=我喜欢，5=音乐馆。 */
     private val PAGE_MY_FAVORITE = 4
     private val PAGE_MUSIC_HALL = 5
+
+    private val voiceCommandReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null || intent.action != "com.cardesk.media.VOICE_CMD") return
+            val cmd = intent.getStringExtra("cmd") ?: return
+            val kw = intent.getStringExtra("keyword") ?: ""
+            val favorited = intent.getBooleanExtra("favorited", false)
+            Logx.i(LogTags.MEDIA, "收到外部语音媒体广播 com.cardesk.media.VOICE_CMD", "cmd" to cmd, "kw" to kw, "fav" to favorited)
+            when (cmd) {
+                "play_favorite" -> {
+                    voiceSink.onPlay(VoiceMediaBridge.Query(
+                        operation = 1,
+                        rawText = "播放我收藏的音乐",
+                        song = "",
+                        artist = "",
+                        album = "",
+                        sourceType = -2,
+                        targetPlayType = 1,
+                        category = "",
+                    ))
+                }
+                "play" -> voiceSink.onCtrl(0)
+                "previous" -> voiceSink.onCtrl(1)
+                "next" -> voiceSink.onCtrl(2)
+                "pause", "stop" -> voiceSink.onCtrl(3)
+                "collect" -> voiceSink.onCollect(true)
+                "uncollect" -> voiceSink.onCollect(false)
+                "search_play" -> {
+                    if (kw.isNotBlank()) {
+                        voiceSink.onPlay(VoiceMediaBridge.Query(
+                            operation = 1,
+                            rawText = kw,
+                            song = kw,
+                            artist = "",
+                            album = "",
+                            sourceType = -2,
+                            targetPlayType = -1,
+                            category = "",
+                        ))
+                    } else {
+                        voiceSink.onCtrl(0)
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * 语音点播/搜索的目标包：设置页的「默认媒体源」。
