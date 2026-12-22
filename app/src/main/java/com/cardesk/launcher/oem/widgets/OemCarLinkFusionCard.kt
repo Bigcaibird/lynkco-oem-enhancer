@@ -193,6 +193,9 @@ class OemCarLinkFusionCard(
     private fun refreshAsync() {
         ioExec.execute {
             val st = queryFusionState()
+            if (!st.connected && iconCache.isNotEmpty()) {
+                iconCache.clear()
+            }
             val apps = if (st.connected) queryFusionApps() else emptyList()
             mainHandler.post {
                 latestState = st
@@ -284,9 +287,10 @@ class OemCarLinkFusionCard(
         val cols = if (compact) 2 else 3
         val rows = if (compact) 2 else 3
         val maxItems = cols * rows
-        // Prioritize real apps (skip id=10 手机镜像 in the top grid unless few apps exist)
+        // Prioritize real apps (skip id=10 手机镜像 and id=12/carlauncher 智能车载 in the top grid;
+        // do NOT skip id=2 which is WeChat com.tencent.mm on Vivo)
         val displayApps = latestApps
-            .filter { it.appId != 10 && it.appId != 2 }
+            .filter { it.appId != 10 && it.appId != 12 && it.packageName != "com.vivo.carlauncher" }
             .ifEmpty { latestApps }
             .take(maxItems)
 
