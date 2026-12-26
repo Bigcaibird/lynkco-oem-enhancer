@@ -56,7 +56,7 @@ enum class OemWidgetKind(
     AMAP_PIP(
         providerPrefix = "com.cardesk.launcher.oem.widgets.OemAmapPipWidgetProvider",
         viewTag = "cardesk_oem_widget_amap_pip",
-        label = "高德画中画",
+        label = "应用画中画",
     ),
     CARLINK_FUSION(
         providerPrefix = "com.cardesk.launcher.oem.widgets.OemCarLinkFusionWidgetProvider",

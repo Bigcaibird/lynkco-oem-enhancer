@@ -45,6 +45,7 @@ import android.widget.Toast
 import com.cardesk.launcher.cluster.ClusterLyricsService
 import com.cardesk.launcher.core.AutomationEngine
 import com.cardesk.launcher.core.CustomWallpaper
+import com.cardesk.launcher.core.CardStyle
 import com.cardesk.launcher.core.Design
 import com.cardesk.launcher.core.DoorAlert
 import com.cardesk.launcher.core.HomeForeground
@@ -77,6 +78,7 @@ import com.cardesk.launcher.oem.widgets.OemCarLinkFusionCard
 import com.cardesk.launcher.oem.widgets.OemClockWeatherCard
 import com.cardesk.launcher.oem.widgets.OemEqBarsView
 import com.cardesk.launcher.oem.widgets.OemGlassPalette
+import com.cardesk.launcher.oem.widgets.OemThemeRefreshable
 import com.cardesk.launcher.oem.widgets.OemIcon
 import com.cardesk.launcher.oem.widgets.OemIconView
 import com.cardesk.launcher.oem.widgets.OemPillProgressBar
@@ -94,6 +96,7 @@ import com.cardesk.launcher.core.update.AppUpdate
 import com.cardesk.launcher.core.update.R2Release
 import com.cardesk.launcher.core.update.UpdateStartupCheck
 import com.cardesk.launcher.ui.OemKeyRegistry
+import com.cardesk.launcher.ui.dialogs.AppPickerDialog
 import com.cardesk.launcher.ui.dialogs.DoorAlertDialog
 import com.cardesk.launcher.ui.dialogs.UpdateAvailableDialog
 import com.cardesk.launcher.ui.dialogs.UpdateDialog
@@ -109,6 +112,7 @@ import com.cardesk.launcher.vehicle.VehicleController
 import com.cardesk.launcher.vehicle.VehicleInfo
 import com.cardesk.launcher.vehicle.VehicleSignalSampler
 import java.lang.ref.WeakReference
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -262,8 +266,12 @@ object OemCardEnhancer {
     private var initialDefaultPageApplied: Boolean = false
     /** 严格单实例表：每种自研卡片在工作区仅允许存在 1 个宿主实例。 */
     private val activeCustomHostByKind = HashMap<OemWidgetKind, WeakReference<AppWidgetHostView>>()
+    /** 已绑定的原车自带 AppWidget 宿主集合（用于跟随「桌面组件卡片透明度」热刷新）。 */
+    private val activeNativeWidgetHosts = CopyOnWriteArrayList<WeakReference<AppWidgetHostView>>()
     private const val PREF_FILE_OEM_WIDGET = "cardesk_oem_widget_prefs"
     private const val PREF_AMAP_PIP_SPAN_X = "oem_amap_pip_span_x"
+    private const val PREF_OEM_PIP_APP_PKG = "oem_pip_app_pkg"
+    private var activePipPickerRef: WeakReference<View>? = null
     private const val PREF_VEHICLE_SCREEN_SEEDED = "oem_vehicle_screen_seeded_v1"
     private const val PREF_VEHICLE_SCREEN_ID = "oem_vehicle_screen_id"
     private const val OEM_APPWIDGET_HOST_ID = 1024
@@ -310,6 +318,108 @@ object OemCardEnhancer {
                 .edit()
                 .putInt(PREF_AMAP_PIP_SPAN_X, clamped)
                 .apply()
+        }
+    }
+
+    /** 读取用户自由设置的画中画应用包名；未设置或已卸载时返回空串（不再默认捆绑高德）。 */
+    private fun readOemPipPkg(ctx: Context?): String {
+        val c = ctx ?: backendContext ?: launcherActivityRef?.get() ?: return ""
+        val saved = runCatching {
+            c.applicationContext.getSharedPreferences(PREF_FILE_OEM_WIDGET, Context.MODE_PRIVATE)
+                .getString(PREF_OEM_PIP_APP_PKG, "")
+                .orEmpty()
+                .trim()
+        }.getOrDefault("")
+        if (saved.isBlank() || saved == c.packageName) return ""
+        val launchable = runCatching {
+            c.packageManager.getLaunchIntentForPackage(saved) != null
+        }.getOrDefault(false)
+        return if (launchable) saved else ""
+    }
+
+    private fun saveOemPipPkg(ctx: Context, pkg: String) {
+        val raw = pkg.trim()
+        val clean = if (raw == ctx.packageName) "" else raw
+        activePipPkg = clean.ifBlank { null }
+        runCatching {
+            ctx.applicationContext.getSharedPreferences(PREF_FILE_OEM_WIDGET, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PREF_OEM_PIP_APP_PKG, clean)
+                .apply()
+        }
+    }
+
+    private fun resolvePipAppLabel(ctx: Context, pkg: String): String {
+        if (pkg.isBlank()) return "应用画中画"
+        return runCatching {
+            val pm = ctx.packageManager
+            val info = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(info)?.toString()?.takeIf { it.isNotBlank() } ?: pkg
+        }.getOrDefault(pkg)
+    }
+
+    private fun closePipAppPicker() {
+        val v = activePipPickerRef?.get()
+        if (v != null) {
+            (v.parent as? ViewGroup)?.removeView(v)
+        }
+        activePipPickerRef = null
+    }
+
+    /** 弹出画中画应用单选弹窗（复用 AppPickerDialog 搜索+4列网格，支持随时自由切换）。 */
+    private fun openPipAppPicker(ctx: Context, onPickedPkg: (String) -> Unit) {
+        val activity = launcherActivityRef?.get() ?: (ctx as? Activity) ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
+        val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        closePipAppPicker()
+        val currentPkg = readOemPipPkg(activity)
+        val pipCard = activeLibraryPipCardRef?.get()
+        val pip = activePipRef?.get()
+        // 弹窗期间暂隐 SurfaceView，避免虚拟屏内容穿透盖住选择器
+        pipCard?.setEditModeHidden(true)
+        pip?.setContentVisible(false)
+        runCatching {
+            val prefs = Prefs(activity.applicationContext)
+            val pal = resolveActivePalette(activity, prefs)
+            val preselected = if (currentPkg.isNotBlank()) setOf(currentPkg) else emptySet()
+            val dialog = AppPickerDialog(
+                context = activity,
+                pal = pal,
+                multiSelect = false,
+                preselected = preselected,
+                title = "选择画中画应用",
+                hintText = "点击任意应用即可在桌面画中画中运行",
+            ).apply {
+                onPicked = { pickedSet ->
+                    val chosen = pickedSet.firstOrNull().orEmpty().trim()
+                    closePipAppPicker()
+                    if (chosen.isNotBlank()) {
+                        saveOemPipPkg(activity, chosen)
+                        Logx.event(LogTags.HOME, "用户切换画中画应用", "pkg" to chosen)
+                        onPickedPkg(chosen)
+                    } else {
+                        pipCard?.setEditModeHidden(false)
+                        if (currentPkg.isNotBlank()) {
+                            pip?.setContentVisible(true)
+                            pip?.notifyLocationChanged()
+                        }
+                    }
+                }
+                onClose = {
+                    closePipAppPicker()
+                    pipCard?.setEditModeHidden(false)
+                    val latest = readOemPipPkg(activity)
+                    if (latest.isNotBlank()) {
+                        pip?.setContentVisible(true)
+                        pip?.notifyLocationChanged()
+                    }
+                }
+            }
+            mountDesignOverlay(content, dialog)
+            activePipPickerRef = WeakReference(dialog)
+        }.onFailure {
+            pipCard?.setEditModeHidden(false)
+            Logx.w(LogTags.HOME, "弹出画中画应用选择器失败", it)
         }
     }
     private var scrollHookedWorkspaceHash: Int = -1
@@ -510,6 +620,12 @@ object OemCardEnhancer {
                     applyWideHostViewSpan(widgetInfo, hostView, 2, "VEHICLE_STATUS")
                 }
                 attachCustomLibraryCard(hostView, hostCtx, activity, customKind, widgetInfo, compact1x1)
+                // 自研卡片内部已独立透明背景，宿主保持 1f 避免二次叠加变淡
+                hostView.alpha = 1f
+            } else {
+                // 原车自带卡片（媒体、地图、天气、车管家等）：跟随「桌面组件卡片透明度」
+                trackNativeWidgetHost(hostView)
+                applyNativeWidgetAlpha(hostView, hostCtx)
             }
             if (activity != null && activeScenePageRef?.get()?.isAttachedToWindow != true) {
                 scheduleMountWallpaperScenePage(activity)
@@ -571,9 +687,16 @@ object OemCardEnhancer {
 
     @JvmStatic
     fun onLauncherResume(activity: Activity) {
+        val returningFromBackground = !HomeForeground.isOnScreen
         launcherActivityRef = WeakReference(activity)
         HomeForeground.isOnScreen = true
         HomeForeground.isForeground = true
+        if (returningFromBackground) {
+            val pipPkg = (activePipPkg ?: readOemPipPkg(activity)).trim()
+            if (pipPkg.isNotBlank()) {
+                HostTaskMigration.clearUserFullscreen(pipPkg)
+            }
+        }
         restoreOemSystemBars(activity)
         ensureBackendStarted(activity.applicationContext)
         ensureWallpaperBackdrop(activity)
@@ -691,6 +814,92 @@ object OemCardEnhancer {
             activeWallpaperRef?.get()?.refresh()
             activeScenePageRef?.get()?.reloadStyleAndLayout(force = true)
             appDockBackdrop.invalidate()
+            val refreshed = HashSet<View>()
+            val customHosts = HashSet<View>()
+            activeCustomHostByKind.values.forEach { ref ->
+                ref.get()?.let {
+                    it.alpha = 1f
+                    customHosts.add(it)
+                    refreshThemeTree(it, refreshed)
+                }
+            }
+            val ctx = backendContext ?: launcherActivityRef?.get()
+            if (ctx != null) {
+                refreshNativeWidgetHosts(ctx)
+            }
+            launcherActivityRef?.get()?.findViewById<View>(android.R.id.content)?.let {
+                refreshThemeTree(it, refreshed)
+                if (ctx != null) {
+                    refreshNativeWidgetTree(it, ctx, customHosts)
+                }
+            }
+        }
+    }
+
+    private fun trackNativeWidgetHost(hostView: AppWidgetHostView) {
+        val stale = ArrayList<WeakReference<AppWidgetHostView>>()
+        var exists = false
+        for (ref in activeNativeWidgetHosts) {
+            val v = ref.get()
+            if (v == null) {
+                stale.add(ref)
+            } else if (v === hostView) {
+                exists = true
+            }
+        }
+        if (stale.isNotEmpty()) activeNativeWidgetHosts.removeAll(stale)
+        if (!exists) {
+            activeNativeWidgetHosts.add(WeakReference(hostView))
+        }
+    }
+
+    private fun applyNativeWidgetAlpha(hostView: AppWidgetHostView, ctx: Context) {
+        val provider = hostView.appWidgetInfo?.provider
+        if (provider != null && OemWidgetKind.fromComponent(provider) != null) {
+            hostView.alpha = 1f
+            return
+        }
+        val opacity = runCatching { Prefs(ctx.applicationContext).oemWidgetCardOpacity }
+            .getOrDefault(CardStyle.DEFAULT_OPACITY)
+        hostView.alpha = OemGlassPalette.nativeWidgetAlpha(opacity)
+    }
+
+    private fun refreshNativeWidgetHosts(ctx: Context) {
+        val stale = ArrayList<WeakReference<AppWidgetHostView>>()
+        for (ref in activeNativeWidgetHosts) {
+            val hv = ref.get()
+            if (hv == null) {
+                stale.add(ref)
+            } else {
+                applyNativeWidgetAlpha(hv, ctx)
+            }
+        }
+        if (stale.isNotEmpty()) activeNativeWidgetHosts.removeAll(stale)
+    }
+
+    private fun refreshNativeWidgetTree(view: View, ctx: Context, customVisited: Set<View>) {
+        if (view is AppWidgetHostView) {
+            if (!customVisited.contains(view)) {
+                applyNativeWidgetAlpha(view, ctx)
+            }
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                refreshNativeWidgetTree(view.getChildAt(i), ctx, customVisited)
+            }
+        }
+    }
+
+    private fun refreshThemeTree(view: View, visited: MutableSet<View>) {
+        if (!visited.add(view)) return
+        if (view is OemThemeRefreshable) {
+            runCatching { view.refreshOemTheme() }
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                refreshThemeTree(view.getChildAt(i), visited)
+            }
         }
     }
 
@@ -1308,15 +1517,25 @@ object OemCardEnhancer {
             schedulePipSceneRetry()
             return
         }
-        val target = activePipPkg ?: detectAmapPackage(pip.context)
+        val target = (activePipPkg ?: readOemPipPkg(pip.context)).trim()
+        if (target.isBlank()) {
+            pip.setContentVisible(false)
+            activeLibraryPipCardRef?.get()?.applyTargetApp("", launchNow = false)
+            return
+        }
+        val autoLaunch = Prefs(pip.context).oemPipAutoLaunch
+        val cardAwake = activeLibraryPipCardRef?.get()?.isUserAwake == true
         if (!pip.hasContent) {
-            if (target != null) {
-                Log.i(TAG, "lazy-launching Amap PIP on entering page-$pipPage: pkg=$target")
-                Logx.i(LogTags.HOME, "进入画中画页懒加载高德", "page" to pipPage, "pkg" to target)
-                pip.show(target, "高德地图")
-            } else {
-                pip.showPlaceholder("未检测到高德地图车机版")
+            if (!autoLaunch && !cardAwake) {
+                pip.setContentVisible(false)
+                activeLibraryPipCardRef?.get()?.showStandbyCover()
+                return
             }
+            val label = resolvePipAppLabel(pip.context, target)
+            activeLibraryPipCardRef?.get()?.markAwakeUi()
+            Log.i(TAG, "lazy-launching PIP on entering page-$pipPage: pkg=$target")
+            Logx.i(LogTags.HOME, "进入画中画页自动唤起应用", "page" to pipPage, "pkg" to target)
+            pip.show(target, label)
         } else if (HomeForeground.isForeground) {
             pip.onHostResumed()
         }
@@ -1445,11 +1664,15 @@ object OemCardEnhancer {
             }
             activePipRef?.get()?.let { pip ->
                 runCatching {
-                    pip.setContentVisible(true)
-                    pip.onHostResumed()
-                    val target = activePipPkg ?: detectAmapPackage(activity)
-                    if (!pip.hasContent && target != null) {
-                        pip.show(target, "高德地图")
+                    val target = (activePipPkg ?: readOemPipPkg(activity)).trim()
+                    if (target.isNotBlank()) {
+                        pip.setContentVisible(true)
+                        pip.onHostResumed()
+                        if (!pip.hasContent) {
+                            pip.show(target, resolvePipAppLabel(activity, target))
+                        }
+                    } else {
+                        pip.setContentVisible(false)
                     }
                 }.onFailure {
                     Log.w(TAG, "resume PipSurface failed", it)
@@ -1475,7 +1698,12 @@ object OemCardEnhancer {
         mainHandler.removeCallbacks(vehicleSignalTicker)
         mainHandler.removeCallbacks(wallpaperCarouselTicker)
         stopDockRowWatch()
-        runCatching { HostTaskMigration.cancelAll() }
+        // 严禁在此调用 HostTaskMigration.cancelAll()！
+        // 1) 上面刚刚通过 onHostActivityPaused() 排下的 +40ms/+120ms 实时逃逸复查会被立刻杀掉，
+        //    导致高德拿到焦点后逃逸到主屏无人拦截；
+        // 2) 用户点击「全屏」刚种下的 userFullscreen 标记会被清空，导致后续复查/看门狗又把高德抢回画中画，
+        //    形成「全屏 ↔ 画中画」来回跳。
+        // 真正的清理交由 onLauncherStop()（保留 userFullscreen）与 onLauncherDestroy()（全清）分别处理。
         HomeForeground.isForeground = false
         // 注意：不要在 onPause 里置 HomeForeground.isOnScreen = false 或调 pip.onHostStopped()！
         // Android 9 单 resumed 限制下，用户点击高德画中画或补一次 setFocusedStack 都会让桌面走 onPause，
@@ -1488,10 +1716,68 @@ object OemCardEnhancer {
     fun onLauncherStop(activity: Activity) {
         HomeForeground.isOnScreen = false
         HomeForeground.isForeground = false
+        runCatching { HostTaskMigration.onHostActivityStopped() }
         notifyPluginDockBgState(activity, homeForeground = false)
         activePipRef?.get()?.let { pip ->
             runCatching { pip.onHostStopped() }
                 .onFailure { Log.w(TAG, "stop PipSurface failed", it) }
+        }
+    }
+
+    @JvmStatic
+    fun onLauncherConfigChanged(activity: Activity, newConfig: Configuration?) {
+        runCatching {
+            val appCtx = activity.applicationContext
+            val nowNight = newConfig?.let {
+                (it.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            } ?: resolveNight(activity)
+            Logx.i(
+                LogTags.THEME,
+                "桌面原地响应日夜配置变化（不重建 Activity，保持高德分屏不断流）",
+                "night" to nowNight,
+                "activityHash" to System.identityHashCode(activity),
+            )
+            // 清除原厂 App.onConfigurationChanged 种下的 BaseActivity.isNeedReload 标记，
+            // 防止下次按 Home（onNewIntent）时仍触发 recreate() 导致高德分屏闪全屏。
+            clearBaseActivityNeedReload(activity)
+            // 原地刷新背景壁纸与底部 Dock 羽化，以及氛围灯日夜态；
+            // View 树内的场景页、增强卡片、Dock 羽化自身也会收到 View.onConfigurationChanged。
+            activeWallpaperRef?.get()?.refresh()
+            activeScenePageRef?.get()?.let { scene ->
+                runCatching { scene.dispatchConfigurationChanged(newConfig ?: activity.resources.configuration) }
+            }
+            runCatching { AmbientLightController.onDayNightChanged(appCtx, nowNight) }
+            // 通知画中画维持当前位置，不释放也不重建 VirtualDisplay
+            mainHandler.post {
+                clearBaseActivityNeedReload(activity)
+                activePipRef?.get()?.notifyLocationChanged()
+            }
+        }.onFailure {
+            Log.w(TAG, "onLauncherConfigChanged failed", it)
+        }
+    }
+
+    private fun clearBaseActivityNeedReload(activity: Activity) {
+        runCatching {
+            var cls: Class<*>? = activity.javaClass
+            while (cls != null && cls != Any::class.java) {
+                val cur = cls
+                val clearedByMethod = runCatching {
+                    val m = cur.getDeclaredMethod("setNeedReload", Boolean::class.javaPrimitiveType)
+                    m.isAccessible = true
+                    m.invoke(activity, false)
+                    true
+                }.getOrDefault(false)
+                if (clearedByMethod) return
+                val clearedByField = runCatching {
+                    val f = cur.getDeclaredField("isNeedReload")
+                    f.isAccessible = true
+                    f.setBoolean(activity, false)
+                    true
+                }.getOrDefault(false)
+                if (clearedByField) return
+                cls = cur.superclass
+            }
         }
     }
 
@@ -1653,8 +1939,11 @@ object OemCardEnhancer {
                 }.onFailure { Logx.w(LogTags.MEDIA, "启动后唤起媒体 App 失败", it) }
                 runCatching { ClusterLyricsService.apply(appCtx) }
                     .onFailure { Logx.w(LogTags.CLUSTER, "启动仪表歌词投射失败", it) }
+                runCatching { com.cardesk.launcher.cluster.ClusterThemeService.apply(appCtx) }
+                    .onFailure { Logx.w(LogTags.CLUSTER, "启动仪表主题服务失败", it) }
                 ensureNotificationListenerEnabled(appCtx)
                 ensureOemDockGlassOverlay(appCtx)
+                com.cardesk.launcher.core.media.WeCarFlowOptimizer.runAsyncOnce(appCtx)
                 Logx.i(LogTags.HOME, "OemCardEnhancer 后端初始化完成", "vehicleSource" to VehicleController.sourceLabel)
             }.onFailure {
                 Logx.e(LogTags.HOME, "OemCardEnhancer 后端后台阶段启动失败", it)
@@ -1980,7 +2269,7 @@ object OemCardEnhancer {
                     runCatching { dockHomeButton.release() }
                     runCatching { appDockBackdrop.hide() }
                 }
-                cleanupLegacy820aRro(appCtx)
+                val rroCleaned = cleanupLegacy820aRro(appCtx)
 
                 // 2) 检查当前已安装的 XCSystemUIPlugin 版本；仅在安装包内置了资产时静默升级，否则由「设置 → 插件安装」按需从云端下载
                 val installedVer = runCatching {
@@ -2047,17 +2336,29 @@ object OemCardEnhancer {
                 dockRroInstalled = false
                 dockRroEnabled = false
                 var sysUiReloaded = false
-                if (upgraded) {
+                if (upgraded || rroCleaned) {
+                    // 刚卸载旧 RRO 或刚升级 SystemUI 插件后必须安全重载 SystemUI，
+                    // 否则 E03 的 CarNavigationBar（Dock 空调与音量弹窗）在覆盖层变更后可能失去控件绑定。
                     sysUiReloaded = reloadSystemUiProcessSafely(appCtx)
                 }
                 mainHandler.post {
+                    OemDockMediaBridge.start(appCtx)
                     activeWallpaperRef?.get()?.refresh()
                     notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen)
                     if (upgraded) {
-                        // SystemUI 重载后约 1.5~4s 完成 NavigationBarView 挂载，补发同步桌面透明状态
-                        mainHandler.postDelayed({ notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen) }, 1500L)
-                        mainHandler.postDelayed({ notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen) }, 3500L)
-                        mainHandler.postDelayed({ notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen) }, 6000L)
+                        // SystemUI 重载后约 1.5~4s 完成 NavigationBarView 挂载，补发同步桌面透明状态与媒体状态
+                        mainHandler.postDelayed({
+                            notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen)
+                            OemDockMediaBridge.broadcastCurrentState(force = true)
+                        }, 1500L)
+                        mainHandler.postDelayed({
+                            notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen)
+                            OemDockMediaBridge.broadcastCurrentState(force = true)
+                        }, 3500L)
+                        mainHandler.postDelayed({
+                            notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen)
+                            OemDockMediaBridge.broadcastCurrentState(force = true)
+                        }, 6000L)
                         if (!sysUiReloaded) {
                             Toast.makeText(appCtx, "底栏插件已升级，重启车机后生效", Toast.LENGTH_LONG).show()
                         }
@@ -2078,7 +2379,7 @@ object OemCardEnhancer {
     }
 
     /** 清理并卸载旧版 820A RRO（`com.cardesk.oemdock.glass.overlay`）及遗留重启标记。 */
-    private fun cleanupLegacy820aRro(appCtx: Context) {
+    private fun cleanupLegacy820aRro(appCtx: Context): Boolean {
         runCatching {
             val sp = appCtx.getSharedPreferences(PREFS_OEM_DOCK, Context.MODE_PRIVATE)
             if (sp.contains(KEY_DOCK_RRO_PENDING_SYSUI_PID) || sp.contains(KEY_DOCK_HIDE_DRAWER_PENDING_TOKEN)) {
@@ -2094,6 +2395,7 @@ object OemCardEnhancer {
             val stub = Class.forName("android.content.om.IOverlayManager\$Stub")
             stub.getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)
         }.getOrNull()
+        var cleanedAny = false
         for (rroPkg in LEGACY_820A_RRO_PKGS) {
             if (!isPackageInstalled(appCtx.packageManager, rroPkg)) continue
             runCatching {
@@ -2105,8 +2407,10 @@ object OemCardEnhancer {
                 )?.invoke(om, rroPkg, false, 0)
             }
             val uninstalled = runCatching { SystemOps.uninstallPackage(appCtx, rroPkg) }.getOrDefault(false)
+            if (uninstalled) cleanedAny = true
             Logx.i(LogTags.HOME, "清理旧版820A Dock RRO", "pkg" to rroPkg, "uninstalled" to uninstalled)
         }
+        return cleanedAny
     }
 
     /**
@@ -2402,17 +2706,35 @@ object OemCardEnhancer {
             background = roundRect(0x9910151C.toInt(), dp(ctx, 18))
         }
         val title = TextView(ctx).apply {
-            text = "高德画中画"
+            val savedPkg = readOemPipPkg(ctx)
+            text = if (savedPkg.isNotBlank()) resolvePipAppLabel(ctx, savedPkg) else "应用画中画"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, spPx(ctx, 13f))
             typeface = Typeface.DEFAULT_BOLD
         }
         topBar.addView(title)
 
+        val pickBtn = pillAction(ctx, "切换") {
+            openPipAppPicker(ctx) { picked ->
+                val label = resolvePipAppLabel(ctx, picked)
+                title.text = label
+                pip.setContentVisible(true)
+                pip.show(picked, label)
+            }
+        }
+        topBar.addView(pickBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 8) })
+
         val refreshBtn = pillAction(ctx, "刷新") {
-            val pkg = activePipPkg ?: detectAmapPackage(ctx)
-            if (pkg != null) {
-                pip.manualRefresh(pkg, "高德地图")
+            val pkg = (activePipPkg ?: readOemPipPkg(ctx)).trim()
+            if (pkg.isNotBlank()) {
+                pip.manualRefresh(pkg, resolvePipAppLabel(ctx, pkg))
+            } else {
+                openPipAppPicker(ctx) { picked ->
+                    val label = resolvePipAppLabel(ctx, picked)
+                    title.text = label
+                    pip.setContentVisible(true)
+                    pip.show(picked, label)
+                }
             }
         }
         topBar.addView(refreshBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpInt(ctx, 10) })
@@ -2434,11 +2756,18 @@ object OemCardEnhancer {
             background = roundRect(0xFF00B8A0.toInt(), dp(ctx, 14))
             isClickable = true
             setOnClickListener {
-                val pkg = activePipPkg ?: detectAmapPackage(ctx)
-                if (pkg != null) {
+                val pkg = (activePipPkg ?: readOemPipPkg(ctx)).trim()
+                if (pkg.isNotBlank()) {
                     if (!pip.moveHostToMainDisplayForFullscreen()) {
                         pip.notifyUserOpenedFullscreen()
                         launchFullscreen(ctx, pkg)
+                    }
+                } else {
+                    openPipAppPicker(ctx) { picked ->
+                        val label = resolvePipAppLabel(ctx, picked)
+                        title.text = label
+                        pip.setContentVisible(true)
+                        pip.show(picked, label)
                     }
                 }
             }
@@ -2468,8 +2797,8 @@ object OemCardEnhancer {
             gestureEnabled = true
             ratioProvider = { currentRatio }
             onSingleTap = {
-                val pkg = activePipPkg ?: detectAmapPackage(ctx)
-                if (pkg != null) {
+                val pkg = (activePipPkg ?: readOemPipPkg(ctx)).trim()
+                if (pkg.isNotBlank()) {
                     if (!pip.moveHostToMainDisplayForFullscreen()) {
                         pip.notifyUserOpenedFullscreen()
                         launchFullscreen(ctx, pkg)
@@ -2561,10 +2890,10 @@ object OemCardEnhancer {
         activeMediaCardRef?.get()?.detach()
         activeMediaCardRef = WeakReference(mediaCard)
 
-        val amapPkg = detectAmapPackage(ctx)
-        activePipPkg = amapPkg
-        if (amapPkg == null) {
-            pip.showPlaceholder("未检测到高德地图车机版")
+        val savedPipPkg = readOemPipPkg(ctx)
+        activePipPkg = savedPipPkg.ifBlank { null }
+        if (savedPipPkg.isBlank()) {
+            pip.showPlaceholder("点击右上角「切换」自由选择画中画应用")
         }
         // 不在此处提前定时启动高德；等 ensureWallpaperScenePage() 将第 1 页壁纸页挂载完毕并注册
         // hookWorkspaceScrollForPip() 后，由 syncPipWithWorkspace() 在用户进入第 2 页时按真实屏内坐标懒加载。
@@ -2823,7 +3152,8 @@ object OemCardEnhancer {
         private val compact: Boolean = false,
     ) : LinearLayout(context),
         MusicController.Listener,
-        MusicController.ActionStateListener {
+        MusicController.ActionStateListener,
+        OemThemeRefreshable {
 
         private var night: Boolean = initialNight
         private var headerTitle: TextView
@@ -3149,7 +3479,12 @@ object OemCardEnhancer {
             }
         }
 
-        private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+        private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+        override fun refreshOemTheme() {
+            night = oemIsNight(context)
+            applyTheme()
+        }
 
         private fun applyTheme() {
             val p = pal()
@@ -3284,6 +3619,7 @@ object OemCardEnhancer {
             val fallbackPkg = listOfNotNull(
                 prefs?.musicSource?.let { MediaSources.PRIMARY_PACKAGES[it] },
                 prefs?.defaultMusicSource?.let { MediaSources.PRIMARY_PACKAGES[it] },
+                com.cardesk.launcher.core.media.SonoraMediaSource.PACKAGE,
                 "com.tencent.qqmusiccar",
             ).firstOrNull { p ->
                 runCatching { context.packageManager.getLaunchIntentForPackage(p) != null }.getOrDefault(false)
@@ -3293,6 +3629,7 @@ object OemCardEnhancer {
         }
 
         private fun labelForPkg(pkg: String): String = when {
+            pkg.contains("sonora", ignoreCase = true) -> "Sonora"
             pkg.contains("qqmusic", ignoreCase = true) -> "QQ 音乐"
             pkg.contains("netease", ignoreCase = true) -> "网易云"
             pkg.contains("luna", ignoreCase = true) -> "汽水音乐"
@@ -3363,17 +3700,22 @@ object OemCardEnhancer {
                     openVehicleDetail(activity ?: ctx)
                 }
                 OemWidgetKind.AMAP_PIP -> {
-                    val pkg = detectAmapPackage(ctx) ?: "com.autonavi.amapauto"
+                    val pkg = readOemPipPkg(ctx)
                     val initSpanX = readAmapPipSpanX(ctx)
                     OemAmapPipCard(ctx, pkg, night, initialSpanX = initSpanX).also { pipCard ->
                         activeLibraryPipCardRef = WeakReference(pipCard)
                         activePipRef = WeakReference(pipCard.pipSurface)
-                        activePipPkg = pkg
+                        activePipPkg = pkg.ifBlank { null }
+                        pipCard.onPickApp = {
+                            openPipAppPicker(ctx) { picked ->
+                                pipCard.applyTargetApp(picked, launchNow = true)
+                            }
+                        }
                         pipCard.onToggleSpan = { nextSpanX ->
                             saveAmapPipSpanX(ctx, nextSpanX)
                             applyWideHostViewSpan(widgetInfo, hostView, nextSpanX, "AMAP_PIP")
                             pipCard.postDelayed({ pipCard.pipSurface.notifyLocationChanged() }, 150L)
-                            Logx.i(LogTags.HOME, "切换高德画中画卡片尺寸", "span" to "${nextSpanX}x2")
+                            Logx.i(LogTags.HOME, "切换应用画中画卡片尺寸", "span" to "${nextSpanX}x2")
                         }
                         pipCard.onDetachedCallback = { surface ->
                             if (activePipRef?.get() === surface) {

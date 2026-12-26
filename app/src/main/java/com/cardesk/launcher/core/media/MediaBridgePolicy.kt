@@ -49,6 +49,7 @@ object MediaBridgePolicy {
         "com.tencent.qqmusiccar",
         "com.tencent.qqmusic",
         "com.luna.music.car",
+        SonoraMediaSource.PACKAGE,
     )
 
     /**
@@ -488,6 +489,7 @@ object MediaBridgePolicy {
         "nativeSourcePlaying",
         "callbackCount",
         "lastCallback",
+        "e03MediaKeyListener",
         "reason",
     )
 
@@ -509,6 +511,7 @@ object MediaBridgePolicy {
         "nativeSourcePlaying" -> "车机自带音源正在放"
         "callbackCount" -> "方控/仪表回调次数"
         "lastCallback" -> "最近一次回调"
+        "e03MediaKeyListener" -> "E03系统媒体键监听"
         "reason" -> "当前状态说明"
         else -> key
     }

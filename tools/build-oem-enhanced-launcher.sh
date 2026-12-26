@@ -325,6 +325,7 @@ existing_perms = {
 extra_perms = [
     "android.permission.QUERY_ALL_PACKAGES",
     "android.permission.MEDIA_CONTENT_CONTROL",
+    "android.permission.SET_MEDIA_KEY_LISTENER",
     "android.permission.BLUETOOTH",
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.ACCESS_FINE_LOCATION",
@@ -409,6 +410,11 @@ extra_components_xml = """
 
     <service
         android:name="com.cardesk.launcher.cluster.ClusterLyricsService"
+        android:exported="false"
+        android:label="LynkScape增强设置" />
+
+    <service
+        android:name="com.cardesk.launcher.cluster.ClusterThemeService"
         android:exported="false"
         android:label="LynkScape增强设置" />
 
@@ -615,7 +621,7 @@ extra_components_xml = """
     <receiver
         android:name="com.cardesk.launcher.oem.widgets.OemAmapPipWidgetProvider1x2"
         android:exported="true"
-        android:label="高德画中画">
+        android:label="应用画中画">
         <intent-filter>
             <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
         </intent-filter>
@@ -959,6 +965,25 @@ if screen_order_m:
 else:
     print("    WARN: updateWorkspaceScreenOrder not found in LauncherModel.smali, virtual screen ids may leak into OEM DB")
 
+# --- 3e. Hook BaseActivity.onConfigurationChanged(Configuration)，让日夜切换原地刷新不重建 Activity（避免高德分屏闪全屏） ---
+base_activity_smali = os.path.join(smali_dir, "BaseActivity.smali")
+if os.path.isfile(base_activity_smali):
+    with open(base_activity_smali, "r", encoding="utf-8") as f:
+        ba_text = f.read()
+    cfg_re = re.compile(
+        r"(\.method public onConfigurationChanged\(Landroid/content/res/Configuration;\)V[\s\S]*?"
+        r"invoke-super \{p0, p1\}, [^;]+;->onConfigurationChanged\(Landroid/content/res/Configuration;\)V\n)"
+    )
+    assert cfg_re.search(ba_text), "onConfigurationChanged super call not found in BaseActivity.smali"
+    ba_text = cfg_re.sub(
+        r"\1\n    invoke-static {p0, p1}, Lcom/cardesk/launcher/oem/OemCardEnhancer;->onLauncherConfigChanged(Landroid/app/Activity;Landroid/content/res/Configuration;)V\n",
+        ba_text,
+        count=1,
+    )
+    with open(base_activity_smali, "w", encoding="utf-8") as f:
+        f.write(ba_text)
+    print("    Hooked BaseActivity.onConfigurationChanged (in-place day/night without recreate)")
+
 # --- 4. 更新 apktool.yml 与 AndroidManifest.xml 的 versionCode / versionName ---
 yml_path = os.path.join(oem_dir, "apktool.yml")
 with open(yml_path, "r", encoding="utf-8") as f:
@@ -975,6 +1000,17 @@ root_v.set(f"{{{ANDROID_NS}}}versionCode", str(ver_code))
 root_v.set(f"{{{ANDROID_NS}}}versionName", str(ver_name))
 app_v = root_v.find("application")
 if app_v is not None:
+    # 为主桌面 ecarx.launcher3.Launcher 追加 uiMode 到 android:configChanges，
+    # 防止日夜切换触发 Activity recreate() 导致主页闪屏与高德画中画 VirtualDisplay 销毁闪全屏。
+    for act in app_v.findall("activity"):
+        if act.get(f"{{{ANDROID_NS}}}name") == "ecarx.launcher3.Launcher":
+            cc = act.get(f"{{{ANDROID_NS}}}configChanges", "")
+            parts = [p.strip() for p in cc.split("|") if p.strip()]
+            if "uiMode" not in parts:
+                parts.append("uiMode")
+            act.set(f"{{{ANDROID_NS}}}configChanges", "|".join(parts))
+            print(f"    Patched Launcher android:configChanges={act.get(f'{{{ANDROID_NS}}}configChanges')}")
+            break
     for md in list(app_v.findall("meta-data")):
         if md.get(f"{{{ANDROID_NS}}}name") == "com.cardesk.oem.target":
             app_v.remove(md)

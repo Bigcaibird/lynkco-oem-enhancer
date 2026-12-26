@@ -38,7 +38,7 @@ class OemCarLinkFusionCard(
     context: Context,
     initialNight: Boolean,
     private val compact: Boolean = false,
-) : LinearLayout(context) {
+) : LinearLayout(context), OemThemeRefreshable {
 
     data class FusionState(
         val installed: Boolean = false,
@@ -174,7 +174,12 @@ class OemCarLinkFusionCard(
         }
     }
 
-    private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+    private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+    override fun refreshOemTheme() {
+        night = oemIsNight(context)
+        applyTheme()
+    }
 
     private fun applyTheme() {
         val p = pal()

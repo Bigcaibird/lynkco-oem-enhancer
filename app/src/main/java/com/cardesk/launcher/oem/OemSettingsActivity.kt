@@ -606,6 +606,7 @@ class OemSettingsActivity : Activity() {
     private fun applyLiveSettings() {
         runCatching {
             ClusterLyricsService.refresh(applicationContext)
+            com.cardesk.launcher.cluster.ClusterThemeService.refresh(applicationContext)
         }
     }
 

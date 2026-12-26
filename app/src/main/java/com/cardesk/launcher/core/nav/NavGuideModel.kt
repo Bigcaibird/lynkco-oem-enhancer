@@ -1,11 +1,18 @@
 package com.cardesk.launcher.core.nav
 
+import android.graphics.Bitmap
 import kotlin.math.max
+
+/** 首页导航引导卡数据来源。 */
+enum class NavSource {
+    AMAP,
+    CARLINK,
+}
 
 /**
  * 首页引导卡的**渲染模型**。
  *
- * 把「高德原始数据」+「格式化规则」算成一份 UI 直接能画的东西
+ * 把「高德原始数据 / CarLink 推送的 TBT 数据」+「格式化规则」算成一份 UI 直接能画的东西
  * 这样 UI 层只负责画，不重复实现格式化（格式化规则见 [NavGuideText]）。
  */
 data class DesktopGuide(
@@ -45,12 +52,25 @@ data class DesktopGuide(
      * 导航卡不使用这个字段（导航卡用 [trafficLight] 的单枚信号）。
      */
     val cruiseLights: List<AmapTrafficLight.DirectionLight> = emptyList(),
+    /**
+     * 外部推送的转向图标位图（如 CarLink ICCOA `directionIcon` PNG）。
+     * 非空且未回收时优先绘制，否则回落到自绘 [icon]。
+     */
+    val customIcon: Bitmap? = null,
+    /**
+     * 底部汇总文案（当外部协议不提供结构化 `remainKm`/`remainTime` 时使用，如 CarLink `title1 · title2`）。
+     */
+    val summaryText: String = "",
+    /** 引导数据来源（用于点击引导卡时智能拉起对应应用）。 */
+    val source: NavSource = NavSource.AMAP,
 )
 
 /**
  * 引导模型构建器。
  */
 object NavGuideModel {
+
+    private val INLINE_DIST_RE = Regex("^([0-9]+(?:\\.[0-9]+)?)\\s*(.+)$")
 
     /**
      * 由原始数据构建渲染模型。
@@ -79,7 +99,90 @@ object NavGuideModel {
         icon = NavGuideText.guideIcon(icon),
         lanes = DriveWay.parse(lanesRaw).orEmpty(),
         trafficLight = trafficLight,
+        source = NavSource.AMAP,
     )
+
+    /**
+     * 由 CarLink 推送的 ICCOA `NotifyNavigationInfo` 构建引导卡渲染模型。
+     */
+    fun buildCarLink(
+        distance: String,
+        distanceUnit: String,
+        operation: String,
+        where: String,
+        title1: String,
+        title2: String,
+        directionIcon: Bitmap? = null,
+    ): DesktopGuide {
+        val rawDist = distance.trim()
+        val rawUnit = distanceUnit.trim()
+        val op = operation.trim()
+        val w = where.trim()
+        val t1 = title1.trim()
+        val t2 = title2.trim()
+
+        val (segText, segUnit) = when {
+            rawDist.isNotEmpty() && rawUnit.isNotEmpty() -> rawDist to rawUnit
+            rawDist.isNotEmpty() -> {
+                val m = INLINE_DIST_RE.matchEntire(rawDist)
+                if (m != null) m.groupValues[1] to m.groupValues[2].trim() else rawDist to ""
+            }
+            op.isNotEmpty() -> op to ""
+            else -> "导航中" to ""
+        }
+
+        val road = when {
+            w.isNotEmpty() -> {
+                val hasPrefix = w.startsWith("进入") || w.startsWith("驶入") ||
+                    w.startsWith("沿") || w.startsWith("前往") || w.startsWith("朝")
+                val includeOp = op.isNotEmpty() && segText != op && !w.contains(op)
+                when {
+                    includeOp && hasPrefix -> "$op $w"
+                    includeOp -> "$op 进入 $w"
+                    hasPrefix -> w
+                    else -> "进入 $w"
+                }
+            }
+            op.isNotEmpty() && segText != op -> op
+            else -> "沿当前道路行驶"
+        }
+
+        val summary = when {
+            t1.isNotEmpty() && t2.isNotEmpty() && t1 != t2 -> "$t1 · $t2"
+            t1.isNotEmpty() -> t1
+            t2.isNotEmpty() -> t2
+            else -> "CarLink 导航中"
+        }
+
+        val fallbackIcon = inferGuideIcon(op, w)
+
+        return DesktopGuide(
+            segmentText = segText,
+            segmentUnit = segUnit,
+            road = road,
+            remainKm = "",
+            remainTime = "",
+            etaTime = "",
+            icon = fallbackIcon,
+            lanes = emptyList(),
+            trafficLight = null,
+            cruise = false,
+            cruiseLights = emptyList(),
+            customIcon = directionIcon?.takeIf { !it.isRecycled },
+            summaryText = summary,
+            source = NavSource.CARLINK,
+        )
+    }
+
+    internal fun inferGuideIcon(operation: String, where: String = ""): NavGuideText.GuideIcon {
+        val text = "$operation $where"
+        return when {
+            text.contains("掉头") || text.contains("调头") -> NavGuideText.GuideIcon.UTURN
+            text.contains("左") -> NavGuideText.GuideIcon.LEFT
+            text.contains("右") -> NavGuideText.GuideIcon.RIGHT
+            else -> NavGuideText.GuideIcon.STRAIGHT
+        }
+    }
 
     /**
      * 构建**巡航卡**模型。
@@ -106,6 +209,7 @@ object NavGuideModel {
         trafficLight = null,
         cruise = true,
         cruiseLights = lights,
+        source = NavSource.AMAP,
     )
 
     /** 巡航态拿不到道路名时的兜底文案。 */

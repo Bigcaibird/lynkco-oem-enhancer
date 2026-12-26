@@ -1,5 +1,8 @@
 package com.cardesk.launcher.core.nav
 
+import android.app.ActivityManager
+import android.content.Context
+
 /**
  * 高德车机版的「日夜模式」协议。
  *
@@ -88,6 +91,45 @@ object AmapDayNight {
         STATE_DAY -> false
         STATE_NIGHT -> true
         else -> null
+    }
+
+    /**
+     * 检查目标包名的任意进程是否已在运行。
+     *
+     * 用途：向高德发送显式静态广播前先检查，若高德未启动则跳过发送，
+     * 避免桌面开机、切日夜或查天气时在后台把未打开的高德冷启动拉起来。
+     */
+    @Suppress("DEPRECATION")
+    fun isPackageRunning(context: Context, pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        return runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return@runCatching false
+            val procs = am.runningAppProcesses
+            if (procs != null && procs.any { info ->
+                    info.processName == pkg ||
+                        info.processName.startsWith("$pkg:") ||
+                        (info.pkgList != null && info.pkgList.contains(pkg))
+                }
+            ) {
+                return@runCatching true
+            }
+            // 820A（Android 9）上 runningAppProcesses 常被系统裁剪看不到三方进程，
+            // 回退检查 runningTasks（必须 numRunning > 0，排除进程已退出的最近任务残留）与 runningServices。
+            val tasks = runCatching { am.getRunningTasks(16) }.getOrNull()
+            if (tasks != null && tasks.any { t ->
+                    t.numRunning > 0 && (
+                        t.topActivity?.packageName == pkg || t.baseActivity?.packageName == pkg
+                    )
+                }
+            ) {
+                return@runCatching true
+            }
+            val services = runCatching { am.getRunningServices(64) }.getOrNull()
+            services != null && services.any { s ->
+                s.service?.packageName == pkg || s.process == pkg || s.process?.startsWith("$pkg:") == true
+            }
+        }.getOrDefault(false)
     }
 
     /**

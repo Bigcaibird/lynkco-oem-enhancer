@@ -586,6 +586,8 @@ class MainActivity : Activity() {
         // 注意：桌面**不在**时不能清 —— `runPendingReadyActions` 会把队列清空，
         // 而队列里的动作要求桌面存在，清了就等于把动作丢了。
         if (launcher != null) runPendingReadyActions()
+        // 桌面首帧就绪后异步执行原厂爱趣听无损精简（仅禁 11 个绿灯冗余组件，不阻塞冷启动）。
+        com.cardesk.launcher.core.media.WeCarFlowOptimizer.runAsyncOnce(this)
     }
 
     /**

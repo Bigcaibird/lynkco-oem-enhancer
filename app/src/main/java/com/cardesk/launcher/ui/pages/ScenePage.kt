@@ -2931,14 +2931,24 @@ class ScenePage(context: Context) : View(context) {
             strokeWidth = 1.4f
         })
 
-        // —— 行1 左：88×88 圆角底（= #243d7bff）+ 转向箭头（ACCENT）——
+        // —— 行1 左：88×88 圆角底（= #243d7bff）+ 转向箭头（CarLink 真实图标优先，否则自绘 ACCENT）——
         val iconCx = x + pad + 44f
         val iconCy = rowTop + (rowH - 88f) / 2f + 44f
         canvas.drawRoundRect(
             RectF(iconCx - 44f, iconCy - 44f, iconCx + 44f, iconCy + 44f), 26f, 26f,
             Paint(fill).apply { color = Skin.ACCENT_SOFT },
         )
-        drawGuideIcon(canvas, guide.icon, iconCx, iconCy)
+        val customIcon = guide.customIcon?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        if (customIcon != null) {
+            val maxSide = 64f
+            val scale = minOf(maxSide / customIcon.width, maxSide / customIcon.height)
+            val dw = customIcon.width * scale
+            val dh = customIcon.height * scale
+            val dst = RectF(iconCx - dw / 2f, iconCy - dh / 2f, iconCx + dw / 2f, iconCy + dh / 2f)
+            canvas.drawBitmap(customIcon, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        } else {
+            drawGuideIcon(canvas, guide.icon, iconCx, iconCy)
+        }
 
         // —— 行1 右：距离（70px）+ 单位（24px，间距 6）——
         text.color = cardTextInk
@@ -2968,75 +2978,86 @@ class ScenePage(context: Context) : View(context) {
         // —— 行1 右下：道路（24px，marginTop 6）——
         text.textSize = 24f
         text.color = cardTextInk
-        canvas.drawText(guide.road, tx, rowTop + 70f + 6f + 24f, text)
+        val roadMaxW = (x + w - pad - tx).coerceAtLeast(120f)
+        canvas.drawText(fitCruiseText(guide.road, roadMaxW), tx, rowTop + 70f + 6f + 24f, text)
 
         // —— 行2：车道线 chip（最多 8 条）——
         if (hasLanes) {
             drawGuideLanes(canvas, guide, x + pad, lanesTop, w - pad * 2f, 70f)
         }
 
-        // —— 行3：剩余 X 公里 · Y 分 …… 预计到达 ——
-        // 这一行整体调大（弱标签 18→20、数值 21→25、到达 18→20/21→25）。
-        // 极端长文案（里程 + 小时级剩余）放不下时按比例收一点，避免和右侧 ETA 撞上。
-        val dimLabel = "剩余 "
-        val midLabel = " 公里 · "
-        val labelSize = 20f
-        val valueSize = 25f
-        val etaSuffixSize = 20f
-        val etaTimeSize = 25f
-        var leftW = 0f
-        text.typeface = Typeface.DEFAULT
-        text.textSize = labelSize
-        leftW += text.measureText(dimLabel)
-        text.textSize = valueSize
-        leftW += text.measureText(guide.remainKm)
-        text.textSize = labelSize
-        leftW += text.measureText(midLabel)
-        text.textSize = valueSize
-        leftW += text.measureText(guide.remainTime)
-        var etaW = 0f
-        if (guide.etaTime.isNotEmpty()) {
+        // —— 行3：剩余 X 公里 · Y 分 …… 预计到达（CarLink 无结构化字段时直接画 summaryText）——
+        val hasStructuredRemain = guide.remainKm.isNotEmpty() || guide.remainTime.isNotEmpty()
+        if (hasStructuredRemain) {
+            // 这一行整体调大（弱标签 18→20、数值 21→25、到达 18→20/21→25）。
+            // 极端长文案（里程 + 小时级剩余）放不下时按比例收一点，避免和右侧 ETA 撞上。
+            val dimLabel = "剩余 "
+            val midLabel = " 公里 · "
+            val labelSize = 20f
+            val valueSize = 25f
+            val etaSuffixSize = 20f
+            val etaTimeSize = 25f
+            var leftW = 0f
             text.typeface = Typeface.DEFAULT
-            text.textSize = etaTimeSize
-            etaW += text.measureText(guide.etaTime)
-            text.textSize = etaSuffixSize
-            etaW += text.measureText(NavGuideText.ETA_SUFFIX)
-        }
-        val avail = w - pad * 2f
-        val fit = if (leftW + 16f + etaW > avail) (avail / (leftW + 16f + etaW)).coerceIn(0.86f, 1f) else 1f
-        val ls = labelSize * fit
-        val vs = valueSize * fit
-        text.textSize = ls
-        text.color = cardTextInk
-        text.textAlign = Paint.Align.LEFT
-        canvas.drawText(dimLabel, x + pad, bottomBaseline, text)
-        var cx2 = x + pad + text.measureText(dimLabel)
-        text.textSize = vs
-        text.color = cardTextInk
-        canvas.drawText(guide.remainKm, cx2, bottomBaseline, text)
-        cx2 += text.measureText(guide.remainKm)
-        text.textSize = ls
-        text.color = cardTextInk
-        canvas.drawText(midLabel, cx2, bottomBaseline, text)
-        cx2 += text.measureText(midLabel)
-        text.textSize = vs
-        text.color = cardTextInk
-        canvas.drawText(guide.remainTime, cx2, bottomBaseline, text)
+            text.textSize = labelSize
+            leftW += text.measureText(dimLabel)
+            text.textSize = valueSize
+            leftW += text.measureText(guide.remainKm)
+            text.textSize = labelSize
+            leftW += text.measureText(midLabel)
+            text.textSize = valueSize
+            leftW += text.measureText(guide.remainTime)
+            var etaW = 0f
+            if (guide.etaTime.isNotEmpty()) {
+                text.typeface = Typeface.DEFAULT
+                text.textSize = etaTimeSize
+                etaW += text.measureText(guide.etaTime)
+                text.textSize = etaSuffixSize
+                etaW += text.measureText(NavGuideText.ETA_SUFFIX)
+            }
+            val avail = w - pad * 2f
+            val fit = if (leftW + 16f + etaW > avail) (avail / (leftW + 16f + etaW)).coerceIn(0.86f, 1f) else 1f
+            val ls = labelSize * fit
+            val vs = valueSize * fit
+            text.textSize = ls
+            text.color = cardTextInk
+            text.textAlign = Paint.Align.LEFT
+            canvas.drawText(dimLabel, x + pad, bottomBaseline, text)
+            var cx2 = x + pad + text.measureText(dimLabel)
+            text.textSize = vs
+            text.color = cardTextInk
+            canvas.drawText(guide.remainKm, cx2, bottomBaseline, text)
+            cx2 += text.measureText(guide.remainKm)
+            text.textSize = ls
+            text.color = cardTextInk
+            canvas.drawText(midLabel, cx2, bottomBaseline, text)
+            cx2 += text.measureText(midLabel)
+            text.textSize = vs
+            text.color = cardTextInk
+            canvas.drawText(guide.remainTime, cx2, bottomBaseline, text)
 
-        // 右侧 ETA：时间 + 「到达」，右对齐（分段着色）
-        if (guide.etaTime.isNotEmpty()) {
-            val suffix = NavGuideText.ETA_SUFFIX
-            text.textSize = etaSuffixSize * fit
+            // 右侧 ETA：时间 + 「到达」，右对齐（分段着色）
+            if (guide.etaTime.isNotEmpty()) {
+                val suffix = NavGuideText.ETA_SUFFIX
+                text.textSize = etaSuffixSize * fit
+                text.color = cardTextInk
+                text.textAlign = Paint.Align.RIGHT
+                canvas.drawText(suffix, x + w - pad, bottomBaseline, text)
+                text.textAlign = Paint.Align.LEFT
+                val suffixW = text.measureText(suffix)
+                text.textSize = etaTimeSize * fit
+                text.color = cardTextInk
+                text.textAlign = Paint.Align.RIGHT
+                canvas.drawText(guide.etaTime, x + w - pad - suffixW, bottomBaseline, text)
+                text.textAlign = Paint.Align.LEFT
+            }
+        } else if (guide.summaryText.isNotEmpty()) {
+            text.typeface = Typeface.DEFAULT
+            text.textSize = 22f
             text.color = cardTextInk
-            text.textAlign = Paint.Align.RIGHT
-            canvas.drawText(suffix, x + w - pad, bottomBaseline, text)
             text.textAlign = Paint.Align.LEFT
-            val suffixW = text.measureText(suffix)
-            text.textSize = etaTimeSize * fit
-            text.color = cardTextInk
-            text.textAlign = Paint.Align.RIGHT
-            canvas.drawText(guide.etaTime, x + w - pad - suffixW, bottomBaseline, text)
-            text.textAlign = Paint.Align.LEFT
+            val avail = w - pad * 2f
+            canvas.drawText(fitCruiseText(guide.summaryText, avail), x + pad, bottomBaseline, text)
         }
 
         if (navPressed) canvas.restore()

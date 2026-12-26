@@ -216,7 +216,8 @@ object VoiceMediaBridge {
                 if (!running || binder !== service) return@execute
                 runCatching { service.linkToDeath(deathRecipient, 0) }
                 declare(service)
-                registerCollect(service)
+                // OfficialMediaBridge 已升级为直通 AIDL IMusicClient 并主动声明可收藏类型，
+                // 不再由此处以同包名重复注册空壳 collectClient，避免覆盖方控 onPlay/onNext/onPrevious 回调。
             }
         }
 
@@ -394,12 +395,15 @@ object VoiceMediaBridge {
     private fun bind() {
         val ctx = appContext ?: return
         if (!running || binder != null) return
-        runCatching {
+        val ok = runCatching {
             val intent = Intent(SVC_ACTION)
                 .setComponent(ComponentName(SVC_PACKAGE, SVC_CLASS))
             ctx.bindService(intent, conn, Context.BIND_AUTO_CREATE)
         }.onFailure {
             Logx.w(LogTags.MEDIA, "语音媒体桥：绑定 mediacenter 失败", it)
+        }.getOrDefault(false)
+        if (!ok) {
+            scheduleReconnect()
         }
     }
 

@@ -646,6 +646,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
 
     /** 导航引导数据源。 */
     private var navGuideSource: com.cardesk.launcher.core.nav.AmapDesktopGuide? = null
+    private var carLinkNavGuide: com.cardesk.launcher.core.nav.CarLinkNavGuide? = null
 
     /** 车机 Input 通道的 Home 键接管；null = 未启动。 */
     private var homeKeyInterceptor: com.cardesk.launcher.vehicle.HomeKeyInterceptor? = null
@@ -1254,6 +1255,17 @@ class LauncherView(context: Context) : FrameLayout(context) {
             // 否则交给 onAttachedToWindow()。
             if (isAttachedToWindow) navGuideSource?.start()
         }.onFailure { Logx.w(LogTags.NAV_UI, "启动导航引导数据源失败", it) }
+        runCatching {
+            carLinkNavGuide = com.cardesk.launcher.core.nav.CarLinkNavGuide(
+                context.applicationContext,
+                object : com.cardesk.launcher.core.nav.CarLinkNavGuide.Listener {
+                    override fun onChanged(snapshot: com.cardesk.launcher.core.nav.CarLinkNavGuide.Snapshot?) {
+                        post { applyNavGuide() }
+                    }
+                },
+            )
+            if (isAttachedToWindow) carLinkNavGuide?.start()
+        }.onFailure { Logx.w(LogTags.NAV_UI, "启动 CarLink 导航引导数据源失败", it) }
         mark("svc:navGuide")
 
         // 「向高德索要区域信息」**挪到 [startDeferredAmapActions]**——
@@ -1489,6 +1501,11 @@ class LauncherView(context: Context) : FrameLayout(context) {
                     trafficLight = light,
                 ),
             )
+            return
+        }
+        val carLinkGuide = carLinkNavGuide?.toDesktopGuide()
+        if (carLinkGuide != null) {
+            scenePage.setGuide(carLinkGuide)
             return
         }
         // 没有导航时，如果高德在巡航（收到了巡航红绿灯帧），
@@ -7485,6 +7502,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 收藏态 / 播放模式变了也要刷（用户可能在播放器自己的界面里收藏了）。
         MusicController.get().addActionStateListener(actionStateListener)
         navGuideSource?.start()
+        carLinkNavGuide?.start()
         // 窗口重新 attach：海拔采集在 detach 时停掉了，这里恢复（start 幂等）。
         if (servicesStarted) {
             runCatching { com.cardesk.launcher.core.AltitudeDesk.start(context.applicationContext) }
@@ -7543,6 +7561,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         handler.removeCallbacks(carouselTicker)
         weatherDesk?.stop()
         navGuideSource?.stop()
+        carLinkNavGuide?.stop()
         com.cardesk.launcher.core.AltitudeDesk.onChanged = null
         com.cardesk.launcher.core.AltitudeDesk.stop()
         com.cardesk.launcher.core.car3d.CarModelAutoSync.onUpdated = null

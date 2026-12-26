@@ -144,7 +144,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             val navH = resolveNavHeightPx()
-            val night = Skin.isNight
+            val night = lastAppliedNight ?: isNightMode()
 
             val backdrop = Glass.backdrop
             if (backdrop != null && !backdrop.isRecycled && backdrop.width > 0 && backdrop.height > 0) {
@@ -235,6 +235,11 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
         requestApplyInsets()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        refreshIfModeChanged()
+    }
+
     /** 原厂底栏实际高度（px），供应用内 Dock 底板对齐。 */
     fun navHeightPx(): Int = (resolveNavHeightPx() + 0.5f).toInt()
 
@@ -251,13 +256,9 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
     private fun resolveFeatherHeightPx(navH: Float): Float {
         if (navH <= 0f || !OemCardEnhancer.isDockGlassOverlayEnabled()) return 0f
         val designScale = (resources.displayMetrics.widthPixels / Design.W).coerceIn(0.6f, 1.5f)
-        // E03 原厂底栏本身已有 137px（91dp@240dpi），若再叠 0.85×navH（116px）羽化带会拉高到 253px，
-        // 视觉上让 Dock 栏异常变大并侵入底部卡片区；E03 收窄羽化带至 32px（总高 ~169px，与 820A 视觉一致）。
-        if (OemTargetProfile.targetId == "e03") {
-            return (32f * designScale).coerceAtLeast(20f)
-        }
-        val maxFeather = 96f * designScale
-        return minOf(maxFeather, navH * 0.85f).coerceAtLeast(32f)
+        // 820A（136px）与 E03（137px）统一收窄顶部羽化带至 ~32px（总高 ~168px），
+        // 严格停留在分页圆点下方，避免遮罩向上侵入页面指示器与底部卡片区。
+        return (32f * designScale).coerceAtLeast(20f)
     }
 
     private fun syncDockGlassStripLayout() {
@@ -329,6 +330,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             releasePlayer()
             bgView.videoPassthrough = false
         }
+        dockGlassStrip.recycleCache()
         if (bgView.width > 0 && bgView.height > 0) {
             bgView.refreshBackdrop()
         }
@@ -339,6 +341,7 @@ class OemWallpaperHost(context: Context) : FrameLayout(context) {
             if ((bdNow == null || bdNow.isRecycled) && bgView.width > 0 && bgView.height > 0) {
                 bgView.refreshBackdrop()
             }
+            dockGlassStrip.recycleCache()
             syncDockGlassStripLayout()
             val bd = Glass.backdrop
             Logx.i(

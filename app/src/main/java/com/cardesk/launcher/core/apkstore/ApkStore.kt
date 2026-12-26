@@ -164,5 +164,5 @@ object ApkStore {
      * 「文件是否是个能解析的 APK」仍然会查。
      */
     fun install(context: Context, apk: File): AppUpdate.InstallResult =
-        AppUpdate.installExternal(context, apk)
+        AppUpdate.installExternal(context, apk, allowDowngrade = true)
 }

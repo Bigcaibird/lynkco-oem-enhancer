@@ -344,10 +344,19 @@ fun currentVehicleInfo(): VehicleInfo {
                 ?: battVoltage?.takeIf { it > 0f }?.let { v ->
                     if (v >= 11.8f) BatteryVoltageProbe.ENERGY_LEVEL_HIGH else BatteryVoltageProbe.ENERGY_LEVEL_LOW
                 }
+            val speedKmhVal = AdaptapiSensors.carSpeedKmh().takeIf { it >= 0 } ?: 0
+            // 仅采信真实硬件档位通道（E03 支持 ISensor.SENSOR_TYPE_GEAR；820A HAL 未透传档位，
+            // VHAL 0x11400400/0x11400401 恒返回默认桩值 4，不予采信，置空交由 UI 改显示真实点火/车速状态）
+            val resolvedGear = (
+                AdaptapiSensors.gearChar()
+                    ?: if (signalsReady) EcarxSignals.gear() else null
+                )?.toString()
+                ?: ""
             VehicleInfo(
                 rangeKm = range,
                 odometerKm = odometer,
-                speedKmh = AdaptapiSensors.carSpeedKmh().takeIf { it >= 0 } ?: 0,
+                speedKmh = speedKmhVal,
+                gear = resolvedGear,
                 ambientTemp = gw.ambientTempC() ?: CarBodySignals.readOutsideTempC() ?: Float.NaN,
                 driveModeLabel = driveMode,
                 driveModeRaw = driveModeRaw,

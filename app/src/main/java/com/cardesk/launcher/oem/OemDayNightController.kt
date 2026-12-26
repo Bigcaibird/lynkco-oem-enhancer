@@ -388,11 +388,17 @@ object OemDayNightController {
 
     private fun sendDayNightToAmap(context: Context, prefs: Prefs, night: Boolean) {
         val mode = AmapDayNight.dayNightModeFor(night)
-        for (pkg in amapTargetPackages(context, prefs)) {
+        val runningTargets = amapTargetPackages(context, prefs).filter {
+            AmapDayNight.isPackageRunning(context, it)
+        }
+        if (runningTargets.isEmpty()) {
+            Logx.d(LogTags.THEME, "跳过同步日夜模式给高德（高德未运行，不主动唤醒）", "night" to night)
+            return
+        }
+        for (pkg in runningTargets) {
             val intent = Intent(AmapDayNight.ACTION_RECV).apply {
                 setPackage(pkg)
                 setClassName(pkg, AmapDayNight.AMAP_RECEIVER)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(AmapDayNight.KEY_TYPE, AmapDayNight.KEY_TYPE_SET_DAY_NIGHT)
                 putExtra(AmapDayNight.EXTRA_DAY_NIGHT_MODE, mode)
             }
@@ -401,11 +407,17 @@ object OemDayNightController {
     }
 
     private fun queryAmapDayNight(context: Context, prefs: Prefs) {
-        for (pkg in amapTargetPackages(context, prefs)) {
+        val runningTargets = amapTargetPackages(context, prefs).filter {
+            AmapDayNight.isPackageRunning(context, it)
+        }
+        if (runningTargets.isEmpty()) {
+            Logx.d(LogTags.THEME, "跳过查询高德日夜状态（高德未运行，不主动唤醒）")
+            return
+        }
+        for (pkg in runningTargets) {
             val intent = Intent(AmapDayNight.ACTION_RECV).apply {
                 setPackage(pkg)
                 setClassName(pkg, AmapDayNight.AMAP_RECEIVER)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(AmapDayNight.KEY_TYPE, AmapDayNight.KEY_TYPE_QUERY_DAY_NIGHT)
             }
             sendBroadcastSafe(context, intent)

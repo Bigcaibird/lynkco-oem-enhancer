@@ -40,7 +40,9 @@ import com.cardesk.launcher.core.media.MusicController
 import com.cardesk.launcher.core.media.TrackInfo
 import com.cardesk.launcher.core.nav.AmapDesktopGuide
 import com.cardesk.launcher.core.nav.AmapTrafficLight
+import com.cardesk.launcher.core.nav.CarLinkNavGuide
 import com.cardesk.launcher.core.nav.NavGuideModel
+import com.cardesk.launcher.core.nav.NavSource
 import com.cardesk.launcher.ui.pages.ScenePage
 import com.cardesk.launcher.vehicle.DriveMode
 import com.cardesk.launcher.vehicle.HvacIds
@@ -75,6 +77,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     private var navGuideSource: AmapDesktopGuide? = null
     private var navGuideRaw: AmapDesktopGuide.Guide? = null
     private var navLanesRaw: String? = null
+    private var carLinkNavGuide: CarLinkNavGuide? = null
     private var weatherDesk: WeatherDesk? = null
     private var lastFitKey: String = ""
 
@@ -82,7 +85,9 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         override fun run() {
             if (!attached || !pageVisible) return
             if (com.cardesk.launcher.core.HomeForeground.isOnScreen) {
-                val hasNav = navGuideSource?.isNavigating() == true || navGuideSource?.cruise() != null
+                val hasNav = navGuideSource?.isNavigating() == true ||
+                    carLinkNavGuide?.isNavigating() == true ||
+                    navGuideSource?.cruise() != null
                 if (hasNav) {
                     applyNavGuide()
                 }
@@ -299,6 +304,24 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
                 Logx.w(LogTags.HOME, "首页导航引导卡启动失败", it)
             }
         }
+        // 1.5) CarLink 手机投屏导航 TBT 数据源（车机高德未导航时作为引导卡兜底）
+        if (carLinkNavGuide == null) {
+            runCatching {
+                val cl = CarLinkNavGuide(
+                    context.applicationContext,
+                    object : CarLinkNavGuide.Listener {
+                        override fun onChanged(snapshot: CarLinkNavGuide.Snapshot?) {
+                            post { applyNavGuide() }
+                        }
+                    },
+                )
+                cl.start()
+                carLinkNavGuide = cl
+                Logx.i(LogTags.HOME, "首页 CarLink 导航 TBT 监听已启动")
+            }.onFailure {
+                Logx.w(LogTags.HOME, "首页 CarLink 导航 TBT 启动失败", it)
+            }
+        }
         // 2) 右上角天气数据源
         runCatching {
             val sp = context.applicationContext.getSharedPreferences(WEATHER_PREFS_NAME, Context.MODE_PRIVATE)
@@ -336,6 +359,8 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     private fun stopNavGuideAndWeather() {
         runCatching { navGuideSource?.stop() }
         navGuideSource = null
+        runCatching { carLinkNavGuide?.stop() }
+        carLinkNavGuide = null
         runCatching { weatherDesk?.stop() }
         weatherDesk = null
     }
@@ -358,6 +383,11 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
                     trafficLight = light,
                 ),
             )
+            return
+        }
+        val carLinkGuide = carLinkNavGuide?.toDesktopGuide()
+        if (carLinkGuide != null) {
+            scenePage.setGuide(carLinkGuide)
             return
         }
         val cruise = navGuideSource?.cruise()
@@ -411,7 +441,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         val vState = runCatching { VehicleController.state }.getOrNull()
             ?: com.cardesk.launcher.vehicle.HvacState()
         scenePage.bind(latestVehicleInfo, vState, prefs.wallpaper)
-        bottomCardsRow.applyTheme(night)
+        bottomCardsRow.applyTheme(night, force = true)
         bottomCardsRow.refreshOrder()
         bottomCardsRow.refreshControls(force = true)
         bottomCardsRow.refreshApps(force = true)
@@ -517,11 +547,20 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
             }
         }
         scenePage.onOpenNav = {
-            val pkgs = listOf("com.autonavi.amapautp.yh", "com.autonavi.amapauto", "com.autonavi.amapautolite")
-            val hit = pkgs.firstOrNull { p ->
-                runCatching { context.packageManager.getLaunchIntentForPackage(p) != null }.getOrDefault(false)
+            if (scenePage.navGuide?.source == NavSource.CARLINK) {
+                val hasCarLink = runCatching {
+                    context.packageManager.getLaunchIntentForPackage(CarLinkNavGuide.CARLINK_PKG) != null
+                }.getOrDefault(false)
+                if (hasCarLink) {
+                    launchApp(CarLinkNavGuide.CARLINK_PKG)
+                }
+            } else {
+                val pkgs = listOf("com.autonavi.amapautp.yh", "com.autonavi.amapauto", "com.autonavi.amapautolite")
+                val hit = pkgs.firstOrNull { p ->
+                    runCatching { context.packageManager.getLaunchIntentForPackage(p) != null }.getOrDefault(false)
+                }
+                if (hit != null) launchApp(hit)
             }
-            if (hit != null) launchApp(hit)
         }
         scenePage.onOpenMusic = { openMusicApp() }
         scenePage.onPlayPause = { MusicController.get().playPause("壁纸卡片页") }
@@ -721,6 +760,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
         val fallbackPkg = listOfNotNull(
             MediaSources.PRIMARY_PACKAGES[prefs.musicSource],
             MediaSources.PRIMARY_PACKAGES[prefs.defaultMusicSource],
+            com.cardesk.launcher.core.media.SonoraMediaSource.PACKAGE,
             "com.tencent.qqmusiccar",
         ).firstOrNull { p ->
             runCatching { context.packageManager.getLaunchIntentForPackage(p) != null }.getOrDefault(false)

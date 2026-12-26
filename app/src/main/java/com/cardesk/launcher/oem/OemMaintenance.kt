@@ -114,6 +114,7 @@ object OemMaintenance {
         runCatching { SystemOps.applyPolicyControl(appCtx, "null") }
         runCatching { SystemOps.setStatusBarDisabled(appCtx, 0) }
         runCatching { appCtx.stopService(Intent(appCtx, ClusterLyricsService::class.java)) }
+        runCatching { com.cardesk.launcher.cluster.ClusterThemeService.stop(appCtx) }
         runCatching { appCtx.stopService(Intent(appCtx, OemKeepAliveService::class.java)) }
         runCatching { LanTransferServer.stop() }
         runCatching { OemCardEnhancer.releaseOverlaysForUninstall() }

@@ -264,7 +264,7 @@ class OemLyricBottomCardsRow(
     }
 
     private fun setCardDragVisual(id: String, card: View, lifted: Boolean) {
-        val p = OemGlassPalette.of(night)
+        val p = OemGlassPalette.forLyricCard(context, night)
         card.animate().cancel()
         if (lifted) {
             card.translationZ = dragLiftZ
@@ -286,7 +286,8 @@ class OemLyricBottomCardsRow(
                 .setInterpolator(DecelerateInterpolator())
                 .withEndAction {
                     card.translationZ = 0f
-                    card.background = oemCardBg(context, OemGlassPalette.of(night).cardBg, OemGlassPalette.of(night).border, oemDp(context, 16))
+                    val rest = OemGlassPalette.forLyricCard(context, night)
+                    card.background = oemCardBg(context, rest.cardBg, rest.border, oemDp(context, 16))
                 }
                 .start()
         }
@@ -370,7 +371,7 @@ class OemLyricBottomCardsRow(
     fun applyTheme(isNight: Boolean, force: Boolean = false) {
         if (!force && night == isNight) return
         night = isNight
-        val p = OemGlassPalette.of(isNight)
+        val p = OemGlassPalette.forLyricCard(context, isNight)
         mediaCard.applyPalette(p)
         controlCard.applyPalette(p)
         rangeCard.applyPalette(p)
@@ -447,7 +448,7 @@ class OemLyricBottomCardsRow(
         private val nextBtn = FrameLayout(ctx)
         private val nextIcon = OemIconView(ctx, OemIcon.NEXT)
 
-        private var lastPalette: OemGlassPalette = OemGlassPalette.of(night)
+        private var lastPalette: OemGlassPalette = OemGlassPalette.forLyricCard(context, night)
         private var lastTitle: String? = null
         private var lastArtist: String? = null
         private var lastSource: String? = null
@@ -684,7 +685,7 @@ class OemLyricBottomCardsRow(
             orientation = VERTICAL
         }
 
-        private var lastPalette: OemGlassPalette = OemGlassPalette.of(night)
+        private var lastPalette: OemGlassPalette = OemGlassPalette.forLyricCard(context, night)
         private var lastState: HvacState = HvacState()
         private var lastVehicleInfo: VehicleInfo = VehicleInfo()
         private var lastIssOn: Boolean? = null
@@ -1064,7 +1065,7 @@ class OemLyricBottomCardsRow(
             ellipsize = TextUtils.TruncateAt.END
         }
 
-        private var lastPalette: OemGlassPalette = OemGlassPalette.of(night)
+        private var lastPalette: OemGlassPalette = OemGlassPalette.forLyricCard(context, night)
         private var lastInfo: VehicleInfo = VehicleInfo()
         private var lastRenderKey: String = ""
 
@@ -1230,7 +1231,7 @@ class OemLyricBottomCardsRow(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        private var lastPalette: OemGlassPalette = OemGlassPalette.of(night)
+        private var lastPalette: OemGlassPalette = OemGlassPalette.forLyricCard(context, night)
         private var lastSlots: List<String> = emptyList()
 
         init {
@@ -1400,6 +1401,7 @@ class OemLyricBottomCardsRow(
             val preferred = listOf(
                 "com.autonavi.amapauto",
                 "com.autonavi.amapautp.yh",
+                "com.sonora.car",
                 "com.tencent.qqmusiccar",
                 "com.netease.cloudmusic.iot",
                 "com.uestcit.jimu.music",
