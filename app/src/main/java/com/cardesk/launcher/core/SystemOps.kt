@@ -527,11 +527,17 @@ object SystemOps {
                 return
             }
             val ok = status == PackageInstaller.STATUS_SUCCESS
+            val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME).orEmpty()
             // 排障场景：静默安装到底成没成，回执状态码在这里
             if (ok) {
-                Logx.i(LogTags.SYS, "安装回执：成功", "status" to status)
+                Logx.i(LogTags.SYS, "安装回执：成功", "status" to status, "pkg" to pkg)
+                if (pkg == "com.ecarx.systemui.plugin") {
+                    runCatching {
+                        com.cardesk.launcher.oem.OemPluginInstaller.onDockPluginInstalledExternally(context)
+                    }
+                }
             } else {
-                Logx.w(LogTags.SYS, "安装回执：失败", "status" to status, "message" to message)
+                Logx.w(LogTags.SYS, "安装回执：失败", "status" to status, "pkg" to pkg, "message" to message)
             }
             android.widget.Toast.makeText(
                 context,

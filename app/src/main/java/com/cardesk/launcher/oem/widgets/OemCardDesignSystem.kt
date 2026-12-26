@@ -14,10 +14,13 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.cardesk.launcher.core.CardStyle
 import com.cardesk.launcher.core.Design
+import com.cardesk.launcher.core.Prefs
 import java.util.Calendar
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -94,7 +97,59 @@ data class OemGlassPalette(
         )
 
         fun of(night: Boolean): OemGlassPalette = if (night) NIGHT else DAY
+
+        /**
+         * 按透明度百分比（0..100，100 = 主题默认磨砂不透明度，0 = 全透明仅留 1px 描边与前景内容）
+         * 缩放卡片底色（[cardBg]）与内嵌子块底色（[softBg]）的 alpha 通道。
+         */
+        fun of(night: Boolean, opacityPct: Int): OemGlassPalette {
+            val base = of(night)
+            val clamped = CardStyle.clampOpacity(opacityPct)
+            if (clamped >= CardStyle.MAX_OPACITY) return base
+            val scale = clamped / 100f
+            return base.copy(
+                cardBg = scaleColorAlpha(base.cardBg, scale),
+                softBg = scaleColorAlpha(base.softBg, scale),
+            )
+        }
+
+        /** 歌词页底部卡片专用配色（读取 [Prefs.oemLyricCardOpacity]）。 */
+        fun forLyricCard(ctx: Context, night: Boolean): OemGlassPalette {
+            val opacity = runCatching { Prefs(ctx.applicationContext).oemLyricCardOpacity }
+                .getOrDefault(CardStyle.DEFAULT_OPACITY)
+            return of(night, opacity)
+        }
+
+        /** 其他桌面组件类型卡片专用配色（读取 [Prefs.oemWidgetCardOpacity]）。 */
+        fun forWidgetCard(ctx: Context, night: Boolean): OemGlassPalette {
+            val opacity = runCatching { Prefs(ctx.applicationContext).oemWidgetCardOpacity }
+                .getOrDefault(CardStyle.DEFAULT_OPACITY)
+            return of(night, opacity)
+        }
+
+        /** 纯位运算缩放 ARGB alpha，避免依赖 Android Color，便于 JVM 单测。 */
+        fun scaleColorAlpha(color: Int, scale: Float): Int {
+            val a = ((color ushr 24) * scale).roundToInt().coerceIn(0, 255)
+            return (a shl 24) or (color and 0x00FFFFFF)
+        }
+
+        /**
+         * 原车自带卡片（RemoteViews 宿主 `AppWidgetHostView`）的整体透明度映射。
+         *
+         * 原车卡片无法像自研卡片一样仅透明背景而保留前景文字，因此通过宿主 `View.alpha` 调节，
+         * 并将 0..100% 线性映射到 0.20f..1.00f，避免调到 0% 时卡片彻底隐形无法操作。
+         */
+        fun nativeWidgetAlpha(opacityPct: Int): Float {
+            val clamped = CardStyle.clampOpacity(opacityPct)
+            if (clamped >= CardStyle.MAX_OPACITY) return 1f
+            return 0.20f + 0.80f * (clamped / 100f)
+        }
     }
+}
+
+/** 支持设置变更后热刷新主题与透明度的桌面卡片标记接口。 */
+interface OemThemeRefreshable {
+    fun refreshOemTheme()
 }
 
 fun oemIsNight(ctx: Context): Boolean =

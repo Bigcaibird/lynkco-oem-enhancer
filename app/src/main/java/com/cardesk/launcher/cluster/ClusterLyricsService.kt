@@ -556,6 +556,11 @@ class ClusterLyricsService : Service() {
             shutdownNow("pump-disabled")
             return
         }
+        // 仪表主题在高德投屏期间激活时自动隐去独立歌词窗，避免与主题自带媒体区重叠
+        panel?.let { p ->
+            val wantVis = if (ClusterThemeService.isThemeOverlayActive) android.view.View.GONE else android.view.View.VISIBLE
+            if (p.visibility != wantVis) p.visibility = wantVis
+        }
         val snapshot = readSnapshot()
         // 日夜态变了 → 换一套配色。
         //
@@ -752,6 +757,8 @@ class ClusterLyricsService : Service() {
             params.height = height
             params.x = origin[0]
             params.y = origin[1]
+            val wantVis = if (ClusterThemeService.isThemeOverlayActive) android.view.View.GONE else android.view.View.VISIBLE
+            if (view.visibility != wantVis) view.visibility = wantVis
             windows.updateViewLayout(view, params)
             view.invalidate()
             lastReport = "已投射 · " + display.name + " · ID " + display.displayId

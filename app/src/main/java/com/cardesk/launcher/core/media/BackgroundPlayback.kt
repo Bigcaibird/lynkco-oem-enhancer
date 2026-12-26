@@ -58,6 +58,9 @@ object BackgroundPlayback {
     /** 汽水音乐车机版的浏览器服务类名（实测 1.1.27 / 101027）。 */
     const val SODA_BROWSER_SERVICE = "com.luna.player.impl.playerservice.MediaBrowserPlayerService"
 
+    /** Sonora 车机版的浏览器服务相对类名（Media3 `MediaSessionService`）。 */
+    const val SONORA_BROWSER_SERVICE = "player.SonoraPlaybackService"
+
     /** QQ 音乐车机版：没有浏览器服务，只能拉前台。 */
     const val QQ_PACKAGE = "com.tencent.qqmusiccar"
 
@@ -101,6 +104,10 @@ object BackgroundPlayback {
         SodaMediaSource.PACKAGE to Channel(
             packageName = SodaMediaSource.PACKAGE,
             browserService = SODA_BROWSER_SERVICE,
+        ),
+        SonoraMediaSource.PACKAGE to Channel(
+            packageName = SonoraMediaSource.PACKAGE,
+            browserService = SONORA_BROWSER_SERVICE,
         ),
         QQ_PACKAGE to Channel(
             packageName = QQ_PACKAGE,

@@ -100,6 +100,16 @@ object StandardMediaActions {
      */
     fun sendPlayMode(context: Context, controller: MediaController?, mode: MediaActions.PlayMode): Boolean {
         val c = controller ?: return false
+        // 优先走 MediaSessionCompat extraBinder（爱趣听等 AndroidX MediaSessionCompat 播放器）：
+        // 仅当会话已暴露 extraBinder 或属于 MediaSessionCompat 通道时直接下发；
+        // 同时对不认 extraBinder 的播放器回退到标准 customAction。
+        val compatBinder = SessionCompatProxy.peekOrRequest(c)
+        if (compatBinder != null ||
+            c.packageName == MediaActions.WECARFLOW_PACKAGE ||
+            SonoraMediaSource.isPackage(c.packageName)
+        ) {
+            if (SessionCompatProxy.sendPlayMode(context, c, mode)) return true
+        }
         val extras = Bundle().apply {
             putInt(EXTRA_PLAY_MODE, genericPlayModeCode(mode))
             putInt(EXTRA_REPEAT_MODE, androidRepeatMode(mode))
@@ -142,7 +152,14 @@ object StandardMediaActions {
      * @param state 当前会话的播放状态（null = 没有会话）
      * @return `PlaybackState.REPEAT_MODE_*`；读不到返回 [MediaActions.RepeatMode.NONE]
      */
-    fun repeatModeOf(state: PlaybackState?): Int {
+    fun repeatModeOf(state: PlaybackState?): Int = repeatModeOf(null, state)
+
+    /**
+     * 读取会话的**重复模式**：优先走 `MediaSessionCompat` extraBinder，
+     * 拿不到时再回退 `PlaybackState` 反射。
+     */
+    fun repeatModeOf(controller: MediaController?, state: PlaybackState?): Int {
+        SessionCompatProxy.getRepeatMode(controller)?.let { return it }
         val s = state ?: return MediaActions.RepeatMode.NONE
         val v = runCatching {
             PlaybackState::class.java.getMethod("getRepeatMode").invoke(s) as? Int
@@ -156,7 +173,14 @@ object StandardMediaActions {
      * @param state 当前会话的播放状态（null = 没有会话）
      * @return `PlaybackState.SHUFFLE_MODE_*`；读不到返回 [MediaActions.ShuffleMode.NONE]
      */
-    fun shuffleModeOf(state: PlaybackState?): Int {
+    fun shuffleModeOf(state: PlaybackState?): Int = shuffleModeOf(null, state)
+
+    /**
+     * 读取会话的**随机模式**：优先走 `MediaSessionCompat` extraBinder，
+     * 拿不到时再回退 `PlaybackState` 反射。
+     */
+    fun shuffleModeOf(controller: MediaController?, state: PlaybackState?): Int {
+        SessionCompatProxy.getShuffleMode(controller)?.let { return it }
         val s = state ?: return MediaActions.ShuffleMode.NONE
         val v = runCatching {
             PlaybackState::class.java.getMethod("getShuffleMode").invoke(s) as? Int
@@ -167,14 +191,18 @@ object StandardMediaActions {
     /**
      * 从会话元数据里读**收藏态**（标准通道，纯逻辑，可单测）。
      *
-     * 播放器把收藏态放在 `METADATA_KEY_USER_RATING` 的**心形评分**里。
+     * 优先读 `METADATA_KEY_USER_RATING`（网易云 / 汽水 / 积木），
+     * 读不到时回退读 `METADATA_KEY_RATING`（爱趣听 `MediaPlaybackService` 写在此字段）。
      *
      * @param metadata 当前会话的元数据（null = 没有会话）
      * @return true = 已收藏；false = 未收藏；**null = 不知道**
      *   （没有这个评分项，或者评分类型不是心形）
      */
     fun favoriteHeart(metadata: MediaMetadata?): Boolean? {
-        val rating = metadata?.getRating(MediaMetadata.METADATA_KEY_USER_RATING) ?: return null
+        if (metadata == null) return null
+        val rating = metadata.getRating(MediaMetadata.METADATA_KEY_USER_RATING)
+            ?: metadata.getRating(MediaMetadata.METADATA_KEY_RATING)
+            ?: return null
         if (rating.ratingStyle != Rating.RATING_HEART) return null
         return rating.hasHeart()
     }

@@ -304,9 +304,15 @@ object MediaActions {
      *
      * 表里没有的包 → 走 [capsOf] 的**运行时探测**（通用兜底）。
      */
+    /** 车机原版爱趣听包名。 */
+    const val WECARFLOW_PACKAGE = "com.tencent.wecarflow"
+
     private val CAPS: Map<String, Caps> = mapOf(
         // QQ 音乐车机版：第三方 URI 协议（`qqmusiccar://?action=20&m0=…`）。
         QqBroadcast.PACKAGE to Caps(favorite = true, playMode = true),
+        // 爱趣听车机版：标准 MediaSessionCompat —— `onSetRating`（METADATA_KEY_RATING 心形评分）+
+        // `onSetRepeatMode(1/2)` / `onSetShuffleMode(1)`（通过 extraBinder 读写）。
+        WECARFLOW_PACKAGE to Caps(favorite = true, playMode = true),
         // 网易云车机版：**标准 MediaSession** —— 会话回调里的
         // `onSetRating`（心形评分 → 收藏）与 `onCustomAction`
         // （`"play_mode_action"` → 播放模式）。详见本文件的 KDoc。
@@ -335,6 +341,9 @@ object MediaActions {
         // 播放模式仅在内置的 ecarx JimuMusicClient.onLoopModeChange 里实现，MediaSession 无对外入口，
         // 卡片隐藏模式按钮（语音/原车切模式由积木音乐自身 MediaCenter 客户端承接）。
         JimuMediaSource.PACKAGE to Caps(favorite = true, playMode = false),
+        // Sonora 车机音乐：标准 Media3 MediaSession —— `onSetRating`（METADATA_KEY_USER_RATING 心形收藏）+
+        // `MediaSessionCompat` extraBinder（`setRepeatMode`/`setShuffleMode`）与 `ACTION_SET_PLAY_MODE` 均支持。
+        SonoraMediaSource.PACKAGE to Caps(favorite = true, playMode = true),
     )
 
     /**

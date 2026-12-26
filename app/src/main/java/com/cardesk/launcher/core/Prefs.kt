@@ -33,6 +33,15 @@ class Prefs(context: Context) {
         set(v) = setFlag("daynight_enabled", v)
 
     /**
+     * 画中画卡片自动唤起开关（`oem_pip_auto_launch`，默认 **关闭**）。
+     * - `true`：进入画中画页面时自动唤起已配置应用；
+     * - `false`：未启动时显示占位封面（展示应用图标、名称与「点击唤醒」按钮），用户点击后再唤醒。
+     */
+    var oemPipAutoLaunch: Boolean
+        get() = flag("oem_pip_auto_launch", false)
+        set(v) = setFlag("oem_pip_auto_launch", v)
+
+    /**
      * 日夜模式来源（`daynight_mode`）
      * - 0 = 跟随高德（`MODE_FOLLOW_AMAP`，**默认**）
      * - 1 = 跟随时间（`MODE_FOLLOW_TIME`）
@@ -614,6 +623,25 @@ class Prefs(context: Context) {
         set(value) = setIntValue("card_opacity", CardStyle.clampOpacity(value))
 
     /**
+     * 原厂增强桌面：歌词页底部卡片透明度（0..100，默认 100 = 保持主题默认磨砂不透明度；0 = 全透明只留描边）。
+     *
+     * 与 [oemWidgetCardOpacity] 独立，仅作用于歌词页（-1 页）底部的 4 张紧凑磨砂卡片。
+     */
+    var oemLyricCardOpacity: Int
+        get() = CardStyle.clampOpacity(intValue("oem_lyric_card_opacity", CardStyle.DEFAULT_OPACITY))
+        set(value) = setIntValue("oem_lyric_card_opacity", CardStyle.clampOpacity(value))
+
+    /**
+     * 原厂增强桌面：其他桌面组件类型卡片透明度（0..100，默认 100 = 保持主题默认磨砂不透明度；0 = 全透明只留描边）。
+     *
+     * 与 [oemLyricCardOpacity] 独立，作用于车辆状态、续航与能耗、车内环境与车控、快捷车控、
+     * 时钟天气、快捷应用、手机融合、音乐歌词等工作区独立组件卡片。
+     */
+    var oemWidgetCardOpacity: Int
+        get() = CardStyle.clampOpacity(intValue("oem_widget_card_opacity", CardStyle.DEFAULT_OPACITY))
+        set(value) = setIntValue("oem_widget_card_opacity", CardStyle.clampOpacity(value))
+
+    /**
      * Dock 栏透明度（0..100，默认 100 = 主题默认；0 = 全透明）。
      *
      * 作用范围：桌面底栏 Dock、全局悬浮 Dock 与导航槽位条。
@@ -1128,6 +1156,21 @@ class Prefs(context: Context) {
     var clusterOverlayEnabled: Boolean
         get() = flag("desk_cluster_overlay", false)
         set(v) = setFlag("desk_cluster_overlay", v)
+
+    /** 820A 仪表主题开关（`desk_cluster_theme_enabled`，默认关闭；仅高德投屏仪表时显示）。 */
+    var clusterThemeEnabled: Boolean
+        get() = flag("desk_cluster_theme_enabled", false)
+        set(v) = setFlag("desk_cluster_theme_enabled", v)
+
+    /** 820A 仪表主题风格（`desk_cluster_theme_name`，默认 `FIGHTER_HUD`）。 */
+    var clusterThemeName: String
+        get() = stringValue("desk_cluster_theme_name", "FIGHTER_HUD")
+        set(v) = setStringValue("desk_cluster_theme_name", v)
+
+    /** 820A 仪表主题地图边缘暗角过渡（`desk_cluster_theme_vignette`，默认开）。 */
+    var clusterThemeVignette: Boolean
+        get() = flag("desk_cluster_theme_vignette", true)
+        set(v) = setFlag("desk_cluster_theme_vignette", v)
 
     /**
      * Overlay 模块宽度百分比（`desk_overlay_w`，默认 100，范围 **10..100**）。

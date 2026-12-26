@@ -364,6 +364,9 @@ class AppPickerDialog(
         return pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
             .mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+                if (!multiSelect && (pkg == context.packageName || pkg == "com.android.systemui")) {
+                    return@mapNotNull null
+                }
                 pkg to info.loadLabel(pm).toString()
             }
             .distinctBy { it.first }

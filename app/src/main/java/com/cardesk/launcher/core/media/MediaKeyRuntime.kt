@@ -142,6 +142,7 @@ object MediaKeyRuntime {
      * `MediaSessionService` 的主线程处理，立刻重新激活会抢在它前面。
      */
     fun withSessionYielded(block: () -> Unit) {
+        OfficialMediaBridge.suppressMediaKeyInterception(YIELD_MS)
         val s = session
         if (s == null || !s.isActive) {
             block()

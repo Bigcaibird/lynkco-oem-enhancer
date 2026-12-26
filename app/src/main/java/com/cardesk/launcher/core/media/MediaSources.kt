@@ -53,6 +53,7 @@ object MediaSources {
         Source("kuwo", "酷我音乐", 0xFFFFB020.toInt()),
         Source("soda", "汽水音乐", 0xFF00B8D9.toInt()),
         Source("jimu", "积木音乐", 0xFFEBC26C.toInt()),
+        Source("sonora", SonoraMediaSource.DISPLAY_NAME, SonoraMediaSource.BRAND_COLOR),
         Source("local", "多媒体", 0xFFA855F7.toInt()),
         Source("generic", "通用音乐", 0xFFEC4899.toInt()),
         Source("bluetooth", "蓝牙音乐", 0xFF2F7BFF.toInt()),
@@ -85,6 +86,7 @@ object MediaSources {
         "kuwo" to listOf("cn.kuwo.kwmusiccarclone", "cn.kuwo.kwmusiccar"),
         "soda" to listOf("com.luna.music.car"),
         "jimu" to listOf(JimuMediaSource.PACKAGE),
+        "sonora" to listOf(SonoraMediaSource.PACKAGE),
     )
 
     /** 每个来源 id 的首选包（会话追踪按包名反查来源时用）。 */
@@ -95,6 +97,7 @@ object MediaSources {
         "kuwo" to "cn.kuwo.kwmusiccar",
         "soda" to "com.luna.music.car",
         "jimu" to JimuMediaSource.PACKAGE,
+        "sonora" to SonoraMediaSource.PACKAGE,
     )
 
     /**
@@ -110,6 +113,7 @@ object MediaSources {
      * `kwmusiccarclone` 在后，两处都，别混用。
      */
     val DEFAULT_MUSIC_PACKAGES: List<String> = listOf(
+        SonoraMediaSource.PACKAGE,
         "com.tencent.qqmusiccar",
         "com.tencent.wecarflow",
         "cn.kuwo.kwmusiccar",
@@ -169,6 +173,7 @@ object MediaSources {
         label.startsWith("酷我") -> FIXED_CANDIDATES.getValue("kuwo")
         label.startsWith("汽水") -> FIXED_CANDIDATES.getValue("soda")
         label.startsWith("积木") -> FIXED_CANDIDATES.getValue("jimu")
+        label.startsWith("Sonora", ignoreCase = true) -> FIXED_CANDIDATES.getValue("sonora")
         label.startsWith("多媒体") -> MULTIMEDIA_CANDIDATES
         label.startsWith("蓝牙") || label.startsWith("USB") -> MEDIA_CANDIDATES
         else -> emptyList() // 通用音乐：不锁定包
@@ -228,6 +233,7 @@ object MediaSources {
         "kuwo" -> FIXED_CANDIDATES.getValue("kuwo")
         "soda" -> FIXED_CANDIDATES.getValue("soda")
         "jimu" -> FIXED_CANDIDATES.getValue("jimu")
+        "sonora" -> FIXED_CANDIDATES.getValue("sonora")
         "local" -> MULTIMEDIA_CANDIDATES
         else -> emptyList()
     }
@@ -285,6 +291,7 @@ object MediaSources {
                 lower.contains("kuwo") -> "酷我音乐"
                 lower.contains("luna") || lower.contains("qishui") || lower.contains("soda") -> "汽水音乐"
                 lower.contains("jimu") -> "积木音乐"
+                lower.contains("sonora") -> SonoraMediaSource.DISPLAY_NAME
                 lower.contains("wecarflow") || lower.contains("ecarx.multimedia") -> "多媒体"
                 lower.contains("bluetooth") || lower.contains("btmusic") -> "蓝牙音乐"
                 lower.contains("usb") || lower.contains("localmusic") -> "USB音乐"
@@ -309,6 +316,7 @@ object MediaSources {
                 lower.contains("kuwo") -> "kuwo"
                 lower.contains("luna") || lower.contains("qishui") || lower.contains("soda") -> "soda"
                 lower.contains("jimu") -> "jimu"
+                lower.contains("sonora") -> "sonora"
                 lower.contains("wecarflow") || lower.contains("ecarx.multimedia") -> "local"
                 lower.contains("bluetooth") || lower.contains("btmusic") -> "bluetooth"
                 lower.contains("usb") || lower.contains("localmusic") -> "usb"

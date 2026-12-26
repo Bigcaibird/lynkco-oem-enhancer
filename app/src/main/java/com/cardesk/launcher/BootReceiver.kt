@@ -145,9 +145,14 @@ class BootReceiver : BroadcastReceiver() {
      */
     private fun applyClusterLyricsStart(context: Context) {
         val app = context.applicationContext
-        if (!Prefs(app).clusterOverlayEnabled) return
-        runCatching { com.cardesk.launcher.cluster.ClusterLyricsService.apply(app) }
-            .onFailure { Logx.w(LogTags.CLUSTER, "开机启动仪表歌词投射失败", it) }
+        if (Prefs(app).clusterOverlayEnabled) {
+            runCatching { com.cardesk.launcher.cluster.ClusterLyricsService.apply(app) }
+                .onFailure { Logx.w(LogTags.CLUSTER, "开机启动仪表歌词投射失败", it) }
+        }
+        if (Prefs(app).clusterThemeEnabled) {
+            runCatching { com.cardesk.launcher.cluster.ClusterThemeService.apply(app) }
+                .onFailure { Logx.w(LogTags.CLUSTER, "开机启动仪表主题服务失败", it) }
+        }
     }
 
     /**

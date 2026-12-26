@@ -30,6 +30,7 @@ import com.cardesk.launcher.core.AdbDebug
 import com.cardesk.launcher.core.AdbDiagnostics
 import com.cardesk.launcher.core.AdbOutcome
 import com.cardesk.launcher.core.DayNight
+import com.cardesk.launcher.core.CardStyle
 import com.cardesk.launcher.core.Design
 import com.cardesk.launcher.core.GlassDrawable
 import com.cardesk.launcher.core.NavSlots
@@ -391,6 +392,7 @@ class SettingsOverlay(
                 NavItem("daynight", "日夜模式"),
                 NavItem("wallpaper", "壁纸"),
                 NavItem("lyric", "歌词"),
+                NavItem("oem_cards", "桌面卡片"),
                 NavItem("dualpip", "双画中画"),
                 NavItem("dock", "Dock 与导航栏"),
                 NavItem("overlays", "弹窗与浮层"),
@@ -819,8 +821,9 @@ class SettingsOverlay(
             return mergedGroups.mapNotNull { g ->
                 val kept = g.items.filter { item ->
                     val hiddenByOem = oemEnhancedMode && (item.key in OEM_HIDDEN_KEYS)
+                    val hiddenByNonOem = !oemEnhancedMode && (item.key == "oem_cards")
                     val hiddenByXiaoka = (item.key == "xiaoka_ai") && !hasPatchedXiaoka
-                    !hiddenByOem && !hiddenByXiaoka
+                    !hiddenByOem && !hiddenByNonOem && !hiddenByXiaoka
                 }
                 if (kept.isEmpty()) null else g.copy(items = kept)
             }
@@ -836,7 +839,7 @@ class SettingsOverlay(
         "daynight" -> OemIcon.SUN_MOON
         "wallpaper" -> OemIcon.MOUNTAIN
         "lyric", "desktoplyric", "clusterlyric" -> OemIcon.PLAY
-        "dualpip", "dock", "quickapps", "overlays", "apkstore", "plugins" -> OemIcon.APPS_GRID
+        "oem_cards", "dualpip", "dock", "quickapps", "overlays", "apkstore", "plugins" -> OemIcon.APPS_GRID
         "lan" -> OemIcon.REFRESH
         "update" -> OemIcon.WINDOW_UP
         "ambient" -> OemIcon.DROPLET
@@ -1010,6 +1013,7 @@ class SettingsOverlay(
             "oemsettings" -> pageOemSettings()
             "native" -> pageNativeSettings()
             "lyric" -> pageLyric()
+            "oem_cards" -> pageOemCards()
             "media" -> pageMedia()
             "xiaoka_ai" -> pageXiaokaAi()
             "diagnostics" -> pageDiagnostics()
@@ -2336,6 +2340,59 @@ class SettingsOverlay(
         // 画板 s03 开关下面有一行说明（验收报告 P2-6：实现里缺了这行）。
         // 走 noteRaw 是因为说明文案不在 SettingsCopyTest 的白名单里。
         noteRaw("关闭后 CarDesk 不再接收方控按键，全部交还车机原厂逻辑。")
+
+        if (com.cardesk.launcher.cluster.ClusterThemeService.isSupported()) {
+            section("仪表主题（仅车机高德投屏时显示）")
+            val themeBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            fun renderThemeOptions() {
+                themeBox.removeAllViews()
+                if (!prefs.clusterThemeEnabled) {
+                    themeBox.visibility = View.GONE
+                    return
+                }
+                themeBox.visibility = View.VISIBLE
+                val prevHost = columnHost
+                columnHost = themeBox
+                try {
+                    val statusText = com.cardesk.launcher.cluster.ClusterThemeService.status(context)
+                    kvRow(
+                        "当前状态",
+                        statusText,
+                        ok = com.cardesk.launcher.cluster.ClusterThemeService.isThemeOverlayActive ||
+                            statusText.startsWith("待机中"),
+                    )
+                    val themes = com.cardesk.launcher.cluster.ClusterTheme.values()
+                    val currentTheme = com.cardesk.launcher.cluster.ClusterTheme.fromName(prefs.clusterThemeName)
+                    val selectedIdx = themes.indexOf(currentTheme).coerceAtLeast(0)
+                    chipRow("主题风格", themes.map { it.label }, selectedIdx) { idx ->
+                        val picked = themes.getOrNull(idx) ?: return@chipRow
+                        val from = prefs.clusterThemeName
+                        prefs.clusterThemeName = picked.name
+                        logSetting("desk_cluster_theme_name", "仪表主题风格", from, picked.name)
+                        com.cardesk.launcher.cluster.ClusterThemeService.refresh(context)
+                        renderThemeOptions()
+                    }
+                    switchRow("地图边缘暗角过渡", prefs.clusterThemeVignette) { on ->
+                        val from = prefs.clusterThemeVignette
+                        prefs.clusterThemeVignette = on
+                        logSetting("desk_cluster_theme_vignette", "仪表主题暗角过渡", from, on)
+                        com.cardesk.launcher.cluster.ClusterThemeService.refresh(context)
+                    }
+                } finally {
+                    columnHost = prevHost
+                }
+            }
+            switchRow("高德投屏仪表主题", prefs.clusterThemeEnabled) { on ->
+                val from = prefs.clusterThemeEnabled
+                prefs.clusterThemeEnabled = on
+                logSetting("desk_cluster_theme_enabled", "高德投屏仪表主题", from, on)
+                com.cardesk.launcher.cluster.ClusterThemeService.apply(context)
+                renderThemeOptions()
+            }
+            noteRaw("仅在车机高德开始向仪表投屏时自动显示主题（中央透明透出高德实时地图），未投屏或 CarLink 投屏时自动隐藏。")
+            hostCol.addView(themeBox, LinearLayout.LayoutParams(-1, -2))
+            renderThemeOptions()
+        }
     }
 
     /** 按键增强。 */
@@ -2759,6 +2816,17 @@ class SettingsOverlay(
         if (oemEnhancedMode) {
             section("驾驶模式")
             bootBody()
+            section("应用画中画")
+            switchRow(
+                "自动唤起画中画应用",
+                prefs.oemPipAutoLaunch,
+                subtitle = "开启时进入画中画页面自动唤起已配置应用；关闭时显示占位封面，点击后再唤醒",
+            ) {
+                val from = prefs.oemPipAutoLaunch
+                prefs.oemPipAutoLaunch = it
+                logSetting("oem_pip_auto_launch", "自动唤起画中画应用", from, it)
+                onApply?.invoke()
+            }
             return
         }
         // 画板 s01 只有**一个**「开机自启」组标题（以前「启动后」是正文区上方
@@ -5037,6 +5105,146 @@ class SettingsOverlay(
     }
 
     /**
+     * 原厂增强桌面：桌面卡片透明度独立设置页。
+     *
+     * 将「歌词页底部卡片」与「其他桌面组件类型卡片」区分开分别调节，
+     * 拖动滑块实时预览并即时热刷新桌面卡片背景不透明度。
+     */
+    private fun pageOemCards() {
+        fun buildPreviewCard(
+            sampleTitle: String,
+            sampleSub: String,
+            initialOpacity: Int,
+        ): Pair<View, (Int) -> Unit> {
+            val backdrop = FrameLayout(context).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    if (pal.night) {
+                        intArrayOf(0xFF10253A.toInt(), 0xFF1D4E5F.toInt(), 0xFF2B2340.toInt())
+                    } else {
+                        intArrayOf(0xFF3B82A6.toInt(), 0xFF5FA8A0.toInt(), 0xFF8FB8DE.toInt())
+                    },
+                ).apply { cornerRadius = 16f }
+                setPadding(24, 18, 24, 18)
+            }
+            val cardBox = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(20, 14, 20, 14)
+            }
+            val titleTv = Ui.text(context, sampleTitle, 17f, glassPal.textMain, bold = true)
+            val subChip = Ui.text(context, sampleSub, 13f, glassPal.textSub).apply {
+                setPadding(12, 6, 12, 6)
+            }
+            cardBox.addView(titleTv)
+            cardBox.addView(
+                subChip,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = 8 },
+            )
+            backdrop.addView(
+                cardBox,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            val updater: (Int) -> Unit = { pct ->
+                val p = OemGlassPalette.of(pal.night, pct)
+                cardBox.background = oemCardBg(context, p.cardBg, p.border, 14f)
+                subChip.background = oemCardBg(context, p.softBg, p.border, 10f)
+                titleTv.setTextColor(p.textMain)
+                subChip.setTextColor(p.textSub)
+            }
+            updater(initialOpacity)
+            return backdrop to updater
+        }
+
+        section("歌词页卡片透明度")
+        note("仅作用于歌词页（负一屏）底部的 4 张卡片：媒体播放、快捷车控、续航与车况、快捷应用。100% 为默认磨砂不透明度，0% 为全透明仅留边框与内容。")
+        val (lyricPreview, updateLyricPreview) = buildPreviewCard(
+            "歌词页 · 媒体播放 / 快捷车控",
+            "内嵌控件随不透明度等比透出壁纸",
+            prefs.oemLyricCardOpacity,
+        )
+        hostCol.addView(
+            lyricPreview,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = 8; bottomMargin = 10 },
+        )
+        sliderRow(
+            "歌词页卡片不透明度",
+            prefs.oemLyricCardOpacity,
+            CardStyle.MIN_OPACITY,
+            CardStyle.MAX_OPACITY,
+            "%",
+            step = 5,
+        ) { v ->
+            val from = prefs.oemLyricCardOpacity
+            prefs.oemLyricCardOpacity = v
+            updateLyricPreview(v)
+            logSetting("oem_lyric_card_opacity", "歌词页卡片不透明度", from, v)
+            onApply?.invoke()
+        }
+
+        section("桌面组件卡片透明度")
+        note("作用于工作区所有自研组件卡片（车辆状态、续航与能耗、车内环境与车控、快捷车控、时钟天气、快捷应用、手机融合、音乐歌词）及原车自带卡片（媒体、地图、天气等，整体保留最低 20% 可见度），与歌词页独立生效。")
+        val (widgetPreview, updateWidgetPreview) = buildPreviewCard(
+            "桌面组件 · 车辆状态 / 续航与能耗 / 手机融合",
+            "工作区独立组件卡片独立调节",
+            prefs.oemWidgetCardOpacity,
+        )
+        hostCol.addView(
+            widgetPreview,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = 8; bottomMargin = 10 },
+        )
+        sliderRow(
+            "桌面组件卡片不透明度",
+            prefs.oemWidgetCardOpacity,
+            CardStyle.MIN_OPACITY,
+            CardStyle.MAX_OPACITY,
+            "%",
+            step = 5,
+        ) { v ->
+            val from = prefs.oemWidgetCardOpacity
+            prefs.oemWidgetCardOpacity = v
+            updateWidgetPreview(v)
+            logSetting("oem_widget_card_opacity", "桌面组件卡片不透明度", from, v)
+            onApply?.invoke()
+        }
+
+        val resetBtn = Ui.text(context, "恢复默认不透明度（100%）", 15f, glassPal.accent, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = oemCardBg(context, glassPal.accentSoft, glassPal.accentBorder, 12f)
+            setPadding(24, 14, 24, 14)
+            isClickable = true
+            setOnClickListener {
+                val fromLyric = prefs.oemLyricCardOpacity
+                val fromWidget = prefs.oemWidgetCardOpacity
+                prefs.oemLyricCardOpacity = CardStyle.DEFAULT_OPACITY
+                prefs.oemWidgetCardOpacity = CardStyle.DEFAULT_OPACITY
+                logSetting("oem_lyric_card_opacity", "歌词页卡片不透明度", fromLyric, CardStyle.DEFAULT_OPACITY)
+                logSetting("oem_widget_card_opacity", "桌面组件卡片不透明度", fromWidget, CardStyle.DEFAULT_OPACITY)
+                onApply?.invoke()
+                select("oem_cards")
+            }
+        }
+        hostCol.addView(
+            resetBtn,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = 18 },
+        )
+    }
+
+    /**
      * 重建「投射目标」的屏幕列表。
      *
      * 列表项就是这台车机**真正暴露给应用**的屏 ——
@@ -6075,7 +6283,7 @@ class SettingsOverlay(
         // 画板 s05：说明（415..428）之后直接是「媒体来源（固定 9 个）」（462..473），
         // 中间不再插 40px 占位 —— 那会让整段下移。
         hostCol.addView(View(context), LinearLayout.LayoutParams(1, 30))
-        section("媒体来源（固定 9 个）")
+        section("媒体来源（共 ${sources.size} 个）")
         // 先把每张卡的「名字 + 胶囊文案 + 胶囊色」算好，两列共用同一份。
         val statuses = sources.map { source ->
             val candidates = com.cardesk.launcher.core.media.MediaSources.packageCandidates(source.label)

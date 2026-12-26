@@ -51,7 +51,7 @@ class OemQuickControlCard(
     context: Context,
     initialNight: Boolean,
     private val compact: Boolean = false,
-) : LinearLayout(context) {
+) : LinearLayout(context), OemThemeRefreshable {
 
     private var night: Boolean = initialNight
     private var latestState: HvacState = runCatching { VehicleController.state }.getOrDefault(HvacState())
@@ -207,7 +207,12 @@ class OemQuickControlCard(
         }
     }
 
-    private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+    private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+    override fun refreshOemTheme() {
+        night = oemIsNight(context)
+        applyTheme()
+    }
 
     private fun applyTheme() {
         val p = pal()
@@ -433,7 +438,7 @@ class OemQuickAppsCard(
     context: Context,
     initialNight: Boolean,
     private val compact: Boolean = false,
-) : LinearLayout(context) {
+) : LinearLayout(context), OemThemeRefreshable {
 
     private var night: Boolean = initialNight
     private val headerBadge: OemHeaderBadge
@@ -479,7 +484,12 @@ class OemQuickAppsCard(
         }
     }
 
-    private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+    private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+    override fun refreshOemTheme() {
+        night = oemIsNight(context)
+        applyTheme()
+    }
 
     private fun applyTheme() {
         val p = pal()
@@ -506,6 +516,7 @@ class OemQuickAppsCard(
         val preferred = listOf(
             "com.autonavi.amapauto",
             "com.autonavi.amapautp.yh",
+            "com.sonora.car",
             "com.tencent.qqmusiccar",
             "com.netease.cloudmusic.iot",
             "com.uestcit.jimu.music",
@@ -616,7 +627,7 @@ class OemClockWeatherCard(
     context: Context,
     initialNight: Boolean,
     private val compact: Boolean = false,
-) : LinearLayout(context) {
+) : LinearLayout(context), OemThemeRefreshable {
 
     private var night: Boolean = initialNight
     private val pinIcon: OemIconView
@@ -875,7 +886,12 @@ class OemClockWeatherCard(
         }
     }
 
-    private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+    private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+    override fun refreshOemTheme() {
+        night = oemIsNight(context)
+        applyTheme()
+    }
 
     private fun applyTheme() {
         val p = pal()
@@ -990,21 +1006,37 @@ class OemClockWeatherCard(
 }
 
 // ==================================================================
-// 4. 高德画中画卡片（保持原有逻辑不变）
+// 4. 应用画中画卡片（支持自由选择与切换任意车机应用，不再默认捆绑高德）
 // ==================================================================
 
 class OemAmapPipCard(
     context: Context,
-    private val amapPkg: String,
+    initialPkg: String,
     private val night: Boolean,
     initialSpanX: Int = 2,
 ) : FrameLayout(context) {
 
+    private var currentPkg: String = initialPkg.trim()
+    private var currentLabel: String = resolveAppLabel(context, currentPkg)
     private var currentSpanX: Int = if (initialSpanX == 1) 1 else 2
+    private var isAwake: Boolean = false
+    val isUserAwake: Boolean get() = isAwake
+
+    private val titleTv: TextView
+    private val pickBtn: TextView
+    private val refreshBtn: TextView
     private val sizeToggleBtn: TextView
+    private val fullBtn: TextView
+    private val emptyOverlay: LinearLayout
+    private val standbyOverlay: LinearLayout
+    private val standbyIconView: ImageView
+    private val standbyTitleTv: TextView
 
     /** 切换 1×2 ↔ 2×2 尺寸的回调（由 OemCardEnhancer 更新 CellLayout 跨度并持久化）。 */
     var onToggleSpan: ((wantSpanX: Int) -> Unit)? = null
+
+    /** 点击「选择 / 切换」打开画中画应用选择器的回调。 */
+    var onPickApp: (() -> Unit)? = null
 
     val pipSurface = PipSurface(context, if (night) Palettes.night else Palettes.day).apply {
         role = PipSurface.ROLE_MAIN
@@ -1013,7 +1045,7 @@ class OemAmapPipCard(
         setContentVisible(false)
         disableHeaderOverlay()
         onOpenFullscreen = { pkg ->
-            if (!moveHostToMainDisplayForFullscreen()) {
+            if (pkg.isNotBlank() && !moveHostToMainDisplayForFullscreen()) {
                 val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -1043,27 +1075,141 @@ class OemAmapPipCard(
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
 
+        // 未绑定应用时的优雅引导空态（不自动拉起高德）
+        emptyOverlay = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(oemDpInt(context, 24), oemDpInt(context, 24), oemDpInt(context, 24), oemDpInt(context, 24))
+            setOnClickListener { onPickApp?.invoke() }
+            addView(
+                TextView(context).apply {
+                    text = "应用画中画"
+                    setTextColor(if (night) 0xFFF2F5FA.toInt() else 0xFF14181F.toInt())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                },
+            )
+            addView(
+                TextView(context).apply {
+                    text = "可自由选择任意车机应用在此运行"
+                    setTextColor(if (night) 0x99F2F5FA.toInt() else 0x9914181F.toInt())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    gravity = Gravity.CENTER
+                    setPadding(0, oemDpInt(context, 8), 0, oemDpInt(context, 18))
+                },
+            )
+            addView(
+                TextView(context).apply {
+                    text = "选择应用"
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    background = oemPillBg(0xFF00C2A8.toInt(), oemDp(context, 20))
+                    setPadding(oemDpInt(context, 26), oemDpInt(context, 10), oemDpInt(context, 26), oemDpInt(context, 10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                    setOnClickListener { onPickApp?.invoke() }
+                },
+            )
+        }
+        addView(
+            emptyOverlay,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+
+        // 已绑定应用但关闭自动唤起时的占位封面（点击后再唤醒）
+        standbyIconView = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(oemDpInt(context, 64), oemDpInt(context, 64)).apply {
+                bottomMargin = oemDpInt(context, 14)
+            }
+        }
+        standbyTitleTv = TextView(context).apply {
+            setTextColor(if (night) 0xFFF2F5FA.toInt() else 0xFF14181F.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        standbyOverlay = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(oemDpInt(context, 24), oemDpInt(context, 24), oemDpInt(context, 24), oemDpInt(context, 24))
+            setOnClickListener { wakeNow() }
+            addView(standbyIconView)
+            addView(standbyTitleTv)
+            addView(
+                TextView(context).apply {
+                    text = "画中画待机中 · 点击唤醒应用"
+                    setTextColor(if (night) 0x99F2F5FA.toInt() else 0x9914181F.toInt())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    gravity = Gravity.CENTER
+                    setPadding(0, oemDpInt(context, 6), 0, oemDpInt(context, 18))
+                },
+            )
+            addView(
+                TextView(context).apply {
+                    text = "点击唤醒"
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    background = oemPillBg(0xFF00C2A8.toInt(), oemDp(context, 20))
+                    setPadding(oemDpInt(context, 26), oemDpInt(context, 10), oemDpInt(context, 26), oemDpInt(context, 10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                    setOnClickListener { wakeNow() }
+                },
+            )
+        }
+        addView(
+            standbyOverlay,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = oemPillBg(0xCC12161E.toInt(), oemDp(context, 12))
             setPadding(oemDpInt(context, 8), oemDpInt(context, 4), oemDpInt(context, 8), oemDpInt(context, 4))
         }
-        bar.addView(
-            TextView(context).apply {
-                text = "高德画中画"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(oemDpInt(context, 4), 0, oemDpInt(context, 6), 0)
-            },
-        )
-        bar.addView(
-            makePill("刷新", 0xFF334155.toInt()) {
-                Logx.i(LogTags.HOME, "独立画中画卡片点击刷新", "pkg" to amapPkg)
-                pipSurface.manualRefresh(amapPkg, "高德地图")
-            },
-        )
+        titleTv = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = oemDpInt(context, 110)
+            setPadding(oemDpInt(context, 4), 0, oemDpInt(context, 6), 0)
+        }
+        bar.addView(titleTv)
+
+        pickBtn = makePill("切换", 0xFF2563EB.toInt()) {
+            onPickApp?.invoke()
+        }
+        bar.addView(pickBtn)
+
+        refreshBtn = makePill("刷新", 0xFF334155.toInt()) {
+            if (currentPkg.isNotBlank()) {
+                if (!isAwake) {
+                    wakeNow()
+                } else {
+                    Logx.i(LogTags.HOME, "独立画中画卡片点击刷新", "pkg" to currentPkg)
+                    pipSurface.manualRefresh(currentPkg, currentLabel)
+                }
+            }
+        }.apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = oemDpInt(context, 6)
+        }
+        bar.addView(refreshBtn)
+
         sizeToggleBtn = makePill(if (currentSpanX == 2) "1×2" else "2×2", 0xFF334155.toInt()) {
             val next = if (currentSpanX == 2) 1 else 2
             updateSpanLabel(next)
@@ -1072,22 +1218,28 @@ class OemAmapPipCard(
             (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = oemDpInt(context, 6)
         }
         bar.addView(sizeToggleBtn)
-        bar.addView(
-            makePill("全屏", 0xFF00C2A8.toInt()) {
-                runCatching {
-                    if (pipSurface.moveHostToMainDisplayForFullscreen()) return@runCatching
-                    val launch = context.packageManager.getLaunchIntentForPackage(amapPkg)?.apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    if (launch != null) {
-                        pipSurface.notifyUserOpenedFullscreen()
-                        context.startActivity(launch)
-                    }
+
+        fullBtn = makePill("全屏", 0xFF00C2A8.toInt()) {
+            val pkg = currentPkg
+            if (pkg.isBlank()) {
+                onPickApp?.invoke()
+                return@makePill
+            }
+            runCatching {
+                if (pipSurface.moveHostToMainDisplayForFullscreen()) return@runCatching
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-            }.apply {
-                (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = oemDpInt(context, 6)
-            },
-        )
+                if (launch != null) {
+                    pipSurface.notifyUserOpenedFullscreen()
+                    context.startActivity(launch)
+                }
+            }
+        }.apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = oemDpInt(context, 6)
+        }
+        bar.addView(fullBtn)
+
         addView(
             bar,
             LayoutParams(
@@ -1099,6 +1251,88 @@ class OemAmapPipCard(
                 rightMargin = oemDpInt(context, 10)
             },
         )
+
+        syncUiForCurrentApp()
+    }
+
+    private fun resolveAppLabel(ctx: Context, pkg: String): String {
+        if (pkg.isBlank()) return "应用画中画"
+        return runCatching {
+            val pm = ctx.packageManager
+            val info = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(info)?.toString()?.takeIf { it.isNotBlank() } ?: pkg
+        }.getOrDefault(pkg)
+    }
+
+    private fun syncUiForCurrentApp() {
+        val hasApp = currentPkg.isNotBlank()
+        val showLive = hasApp && isAwake
+        titleTv.text = if (hasApp) currentLabel else "应用画中画"
+        pickBtn.text = if (hasApp) "切换" else "选择"
+        refreshBtn.visibility = if (hasApp) View.VISIBLE else View.GONE
+        fullBtn.visibility = if (hasApp) View.VISIBLE else View.GONE
+        emptyOverlay.visibility = if (!hasApp) View.VISIBLE else View.GONE
+        standbyOverlay.visibility = if (hasApp && !isAwake) View.VISIBLE else View.GONE
+        pipSurface.visibility = if (showLive) View.VISIBLE else View.INVISIBLE
+        if (hasApp && !isAwake) {
+            standbyTitleTv.text = currentLabel
+            val icon = runCatching { context.packageManager.getApplicationIcon(currentPkg) }.getOrNull()
+            if (icon != null) {
+                standbyIconView.setImageDrawable(icon)
+                standbyIconView.visibility = View.VISIBLE
+            } else {
+                standbyIconView.visibility = View.GONE
+            }
+        }
+    }
+
+    /** 手动点击占位封面唤醒画中画应用。 */
+    fun wakeNow() {
+        if (currentPkg.isBlank()) {
+            onPickApp?.invoke()
+            return
+        }
+        isAwake = true
+        syncUiForCurrentApp()
+        Logx.i(LogTags.HOME, "用户手动点击唤醒画中画应用", "pkg" to currentPkg)
+        pipSurface.setContentVisible(true)
+        pipSurface.show(currentPkg, currentLabel)
+        postDelayed({ pipSurface.notifyLocationChanged() }, 160L)
+    }
+
+    /** 供 OemCardEnhancer 在自动唤起开启时同步 UI 为运行态。 */
+    fun markAwakeUi() {
+        if (!isAwake) {
+            isAwake = true
+            syncUiForCurrentApp()
+        }
+    }
+
+    /** 供 OemCardEnhancer 在自动唤起关闭时显示待机占位封面。 */
+    fun showStandbyCover() {
+        if (isAwake || standbyOverlay.visibility != View.VISIBLE) {
+            isAwake = false
+            syncUiForCurrentApp()
+        }
+    }
+
+    fun applyTargetApp(pkg: String, launchNow: Boolean = true) {
+        currentPkg = pkg.trim()
+        currentLabel = resolveAppLabel(context, currentPkg)
+        if (currentPkg.isBlank()) {
+            isAwake = false
+            syncUiForCurrentApp()
+            runCatching { pipSurface.release("oem_pip_cleared") }
+            pipSurface.setContentVisible(false)
+            return
+        }
+        if (launchNow) {
+            wakeNow()
+        } else {
+            isAwake = false
+            syncUiForCurrentApp()
+            pipSurface.setContentVisible(false)
+        }
     }
 
     private fun makePill(label: String, bg: Int, onClick: () -> Unit): TextView = TextView(context).apply {
@@ -1130,8 +1364,11 @@ class OemAmapPipCard(
             pipSurface.visibility = View.INVISIBLE
             pipSurface.setContentVisible(false)
         } else {
-            pipSurface.visibility = View.VISIBLE
-            post { pipSurface.notifyLocationChanged() }
+            val showLive = currentPkg.isNotBlank() && isAwake
+            pipSurface.visibility = if (showLive) View.VISIBLE else View.INVISIBLE
+            if (showLive) {
+                post { pipSurface.notifyLocationChanged() }
+            }
         }
     }
 }

@@ -330,9 +330,10 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         if (ev.actionMasked == MotionEvent.ACTION_DOWN && ready && packageName.isNotBlank()) {
             val v = content
             if (v != null && !HostTaskMigration.userFullscreenActive(packageName)) {
-                // 用户点击画中画内部地图/搜索/按钮时提前挂 6s 逃逸守护，
-                // 防止高德响应点击拉起不带 launchDisplayId 的子页面直接全屏盖住桌面。
-                HostTaskMigration.armEscapeGuard(v, packageName, 6_000L)
+                // 用户点击画中画内部地图/搜索/按钮时挂 1.8s 短逃逸守护：
+                // 既能拦住高德响应点击瞬间拉起的不带 launchDisplayId 子页面（通常 50~400ms），
+                // 又不会在用户随后转点 Dock 高德图标打开全屏时把全屏高德抢回画中画。
+                HostTaskMigration.armEscapeGuard(v, packageName, 1_800L)
             }
         }
         return super.dispatchTouchEvent(ev)
@@ -1125,13 +1126,10 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
             "widths" to info.taskWidthsDp.joinToString(","),
         )
         HostTaskMigration.schedule(v, pkg)
-        if (wake) {
-            // 搬完补一次 onResume：任务从后台屏切回来时 Activity 可能停在 pause 态。
+        if (wake && surfaceWasDestroyed && HomeForeground.isOnScreen) {
+            // 仅在承载面确实经历过销毁重建时补一次唤醒，避免每次搬移都强行抢焦点诱发来回跳。
             needsResumeWake = true
-            surfaceWasDestroyed = true
-            if (HomeForeground.isOnScreen) {
-                scheduleResumeWake("承载任务搬回", RESUME_WAKE_REBUILD_DELAY_MS, WakeKind.SURFACE_REBUILD)
-            }
+            scheduleResumeWake("承载任务搬回", RESUME_WAKE_REBUILD_DELAY_MS, WakeKind.SURFACE_REBUILD)
         }
     }
 
@@ -1377,6 +1375,17 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         // 一帧都没画（AVD 实测永久黑屏），而启动本身是离散事件（进导航页 / 刷新 / 自愈重拉），
         // 不会自维持成循环。
         if (kind == WakeKind.SURFACE_REBUILD) {
+            if (HostTaskMigration.recentlyEscaped(packageName, ESCAPE_WAKE_SUPPRESS_MS)) {
+                needsResumeWake = true
+                Logx.i(
+                    LogTags.NAV_UI,
+                    "承载应用刚发生逃逸拦回，暂缓重建唤醒（防焦点震荡）",
+                    "pkg" to packageName,
+                    "role" to role,
+                    "tag" to tag,
+                )
+                return
+            }
             val now = SystemClock.elapsedRealtime()
             val sinceWake = if (lastWakeAtMs == 0L) Long.MAX_VALUE else now - lastWakeAtMs
             if (sinceWake < SURFACE_REBUILD_WAKE_COOLDOWN_MS) {
@@ -1393,6 +1402,18 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
             }
         }
         if (kind == WakeKind.AUTO) {
+            if (HostTaskMigration.recentlyEscaped(packageName, ESCAPE_WAKE_SUPPRESS_MS)) {
+                needsResumeWake = true
+                cancelPendingAutoWake()
+                Logx.i(
+                    LogTags.NAV_UI,
+                    "承载应用刚发生逃逸拦回，暂缓自动唤醒（防焦点震荡）",
+                    "pkg" to packageName,
+                    "role" to role,
+                    "tag" to tag,
+                )
+                return
+            }
             val now = SystemClock.elapsedRealtime()
             val sinceWake = if (lastWakeAtMs == 0L) Long.MAX_VALUE else now - lastWakeAtMs
             val sinceResume = if (hostResumeAtMs == 0L) Long.MAX_VALUE else now - hostResumeAtMs
@@ -2641,7 +2662,10 @@ class PipSurface(context: Context, private var pal: Palette) : FrameLayout(conte
         const val RESUME_WAKE_MAX_RETRIES = 2
 
         /** 两次承载面重建唤醒之间的冷却（避免实车承载面频繁重建时反复抢焦点诱发高德弹全屏）。 */
-        const val SURFACE_REBUILD_WAKE_COOLDOWN_MS = 2_000L
+        const val SURFACE_REBUILD_WAKE_COOLDOWN_MS = 10_000L
+
+        /** 刚拦回一次逃逸后的焦点唤醒静默期（避免 搬回 → 立刻抢焦点 → 再次逃逸 的来回跳循环）。 */
+        const val ESCAPE_WAKE_SUPPRESS_MS = 15_000L
 
         /**
          * 两次**自动**唤醒（抢焦点）之间的最小间隔。

@@ -113,7 +113,7 @@ object OemPluginInstaller {
                 id = "systemui_dock",
                 type = PluginType.SYSTEMUI_DOCK_PLUGIN,
                 title = "系统 Dock 栏修改插件（XCSystemUIPlugin）",
-                description = "原生透明/磨砂底栏、左侧 [Home | 抽屉] 按键、第三方应用 Dock 解锁与空调中轴对齐（820A 专用）",
+                description = "原生透明/磨砂底栏、Flyme Auto 极简风格、媒体小卡与第三方应用 Dock 解锁（${OemTargetProfile.displayName} 专用）",
                 pkg = OemTargetProfile.systemUiPluginPkg,
                 fallbackAssetName = OemTargetProfile.systemUiPluginAsset,
                 targetVersion = OemTargetProfile.systemUiPluginVersion,
@@ -136,7 +136,7 @@ object OemPluginInstaller {
                 id = "mediacenter",
                 type = PluginType.MEDIACENTER_PATCH,
                 title = "媒体中心修改插件（MediaCenter）",
-                description = "支持「嗨领克」语音点歌、收藏与切歌直接接管 QQ/网易云/汽水/积木等第三方音乐（${OemTargetProfile.displayName} 专用）",
+                description = "支持「嗨领克」语音点歌、收藏与切歌直接接管 Sonora/QQ/网易云/汽水/积木等第三方音乐（${OemTargetProfile.displayName} 专用）",
                 pkg = OemTargetProfile.mediaCenterPkg,
                 fallbackAssetName = OemTargetProfile.mediaCenterAsset,
                 targetVersion = OemTargetProfile.mediaCenterVersion,
@@ -562,6 +562,18 @@ object OemPluginInstaller {
             Int::class.javaPrimitiveType,
         ).invoke(om, pkg, enabled, 0) as? Boolean) ?: true
     }.getOrDefault(false)
+
+    /** 云端应用安装 `com.ecarx.systemui.plugin` 成功后，自动清理旧 RRO 并安全重载 SystemUI 使新 Dock 立刻生效。 */
+    fun onDockPluginInstalledExternally(context: Context) {
+        val appCtx = context.applicationContext
+        Thread({
+            runCatching {
+                cleanupLegacyRro(appCtx)
+                OemCardEnhancer.refreshDockOverlayState(appCtx)
+                killAppProcessSafely(appCtx, "com.android.systemui")
+            }
+        }, "cardesk-dock-plugin-reload").start()
+    }
 
     private fun cleanupLegacyRro(appCtx: Context) {
         val legacyPkg = "com.cardesk.oemdock.glass.overlay"

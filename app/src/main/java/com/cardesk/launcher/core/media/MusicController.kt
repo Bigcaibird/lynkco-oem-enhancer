@@ -451,8 +451,8 @@ class MusicController private constructor() {
             val state = runCatching { c.playbackState }.getOrNull()
             return MediaActions.Probe(
                 favoriteHeart = StandardMediaActions.favoriteHeart(metadata),
-                repeatMode = StandardMediaActions.repeatModeOf(state),
-                shuffleMode = StandardMediaActions.shuffleModeOf(state),
+                repeatMode = StandardMediaActions.repeatModeOf(c, state),
+                shuffleMode = StandardMediaActions.shuffleModeOf(c, state),
             )
         }
 
@@ -475,11 +475,29 @@ class MusicController private constructor() {
         // 同上：只认当前曲目那个包的会话
         val cur = track?.pkg
         if (cur != null && c.packageName != cur) return
-        val heart = StandardMediaActions.favoriteHeart(runCatching { c.metadata }.getOrNull()) ?: return
-        setFavoriteState(
-            if (heart) MediaActions.FavoriteState.FAVORITED
-            else MediaActions.FavoriteState.NOT_FAVORITED,
-        )
+        val heart = StandardMediaActions.favoriteHeart(runCatching { c.metadata }.getOrNull())
+        if (heart != null) {
+            setFavoriteState(
+                if (heart) MediaActions.FavoriteState.FAVORITED
+                else MediaActions.FavoriteState.NOT_FAVORITED,
+            )
+        }
+        // 同步通过 MediaSessionCompat extraBinder 读取当前播放模式（爱趣听等）
+        syncPlayModeFromCompat(c)
+    }
+
+    private fun syncPlayModeFromCompat(c: android.media.session.MediaController) {
+        val pkg = c.packageName ?: return
+        if (pkg == QqBroadcast.PACKAGE || pkg == MediaButtonTransport.NETEASE_PACKAGE) return
+        SessionCompatProxy.ensureBinder(c) { binder ->
+            if (track?.pkg != pkg) return@ensureBinder
+            val repeat = SessionCompatProxy.getRepeatMode(binder) ?: MediaActions.RepeatMode.NONE
+            val shuffle = SessionCompatProxy.getShuffleMode(binder) ?: MediaActions.ShuffleMode.NONE
+            val mode = MediaActions.playModeFromState(repeat, shuffle)
+            if (mode != null) {
+                setPlayModeState(MediaActions.PlayModeState(mode))
+            }
+        }
     }
 
     /**
@@ -765,6 +783,8 @@ class MusicController private constructor() {
      * 只有本来就是它给的才清，否则会把联网查来的好歌词误伤。
      */
     private var lyricFromSession = false
+    /** 当前显示的歌词是否由播放器通过 metadata 自供（优先级高于在线盲搜）。 */
+    private var lyricFromPlayer = false
     private var tickerRunning = false
 
     /**
@@ -1034,10 +1054,21 @@ class MusicController private constructor() {
                     }
                 }
                 onTrackReset(t)
-            } else if (t.pkg == QqBroadcast.PACKAGE && !favoriteState.known && t.title.isNotEmpty()) {
-                // 冷启动或后台接续播放时若收藏态仍未知，先查预到达缓存，未命中则静默向 QQ 要一次快照
-                if (!applyRecentQqFavoriteIfPresent(t.title)) {
-                    requestQqFavoriteSnapshot(t.title)
+            } else {
+                if (t.pkg == QqBroadcast.PACKAGE && !favoriteState.known && t.title.isNotEmpty()) {
+                    // 冷启动或后台接续播放时若收藏态仍未知，先查预到达缓存，未命中则静默向 QQ 要一次快照
+                    if (!applyRecentQqFavoriteIfPresent(t.title)) {
+                        requestQqFavoriteSnapshot(t.title)
+                    }
+                }
+                // 同步 MediaSessionCompat 播放器的最新播放模式（例如用户在 Sonora/爱趣听内切换了循环/随机）
+                MusicSessionTracker.get().boundController()?.let { ctrl ->
+                    if (ctrl.packageName == t.pkg) syncPlayModeFromCompat(ctrl)
+                }
+                // 播放器自供歌词晚于切歌 metadata 到达时（如 Sonora 异步拉完原版 LRC 后回写 metadata），
+                // 立即覆盖任何在线盲搜结果，并阻止在飞的在线竞速回头覆盖。
+                if (t.playerLyric.isNotEmpty() && (!lyricFromPlayer || t.playerLyric != prev?.playerLyric)) {
+                    applyPlayerSelfLyric(t)
                 }
             }
             // 歌词版本复核（把触发条件补齐）
@@ -1525,6 +1556,7 @@ class MusicController private constructor() {
             lyricState = LYRIC_NONE
             lyricNotFound = false
             lyricFromSession = false
+            lyricFromPlayer = false
             lyricSourceDurationMs = 0L
             lastLyricSongKey = key
             return
@@ -1543,6 +1575,7 @@ class MusicController private constructor() {
         lyricWipe = 0f
         lyricLiveText = ""
         lyricSourceDurationMs = 0L
+        lyricFromPlayer = false
         if (!sameSong) {
             lastLyricSongKey = key
             lyricNotFound = false
@@ -1590,26 +1623,8 @@ class MusicController private constructor() {
         // 这是**播放器自己那份**，跟播放的是同一首歌，比联网查更准 ——
         // 有就用它，不联网。没有这条通道，属于增强。
         val playerLrc = t.playerLyric
-        if (playerLrc.isNotEmpty()) {
-            // 诊断：这条歌词是**播放器自供**的（网易云走的就是 metadata 里的
-            // `android.media.metadata.LYRIC`；见 [NeteaseSessionLyric]）
-            sessionLyricSource = "netease-metadata"
-            val playerTimeline = LrcParser.parse(playerLrc)
-            sessionLyricLines = playerTimeline.lines.size
-            if (!playerTimeline.isEmpty) {
-                lyric = playerTimeline
-                lyricState = ""
-                lyricNotFound = false
-                lyricSourceDurationMs = 0L
-                lyricFromSession = false
-                Logx.i(
-                    LogTags.MEDIA, "使用播放器自供歌词",
-                    "key" to key, "lines" to playerTimeline.lines.size,
-                    "title" to t.title, "artist" to t.artist,
-                )
-                recomputeLyric()
-                return
-            }
+        if (playerLrc.isNotEmpty() && applyPlayerSelfLyric(t)) {
+            return
         }
         // 2) 失败冷却 60s —— 只冷却「同一首歌」
         if (lyricNotFound && key == lastFailKey &&
@@ -1636,11 +1651,11 @@ class MusicController private constructor() {
             "durationMs" to t.durationMs, "key" to key,
         )
         OnlineLyricCatalog.load(t.title, t.artist, t.durationMs, pkg, t.mediaId) { result ->
-            if (key != lastLyricSongKey) {
-                // 过期结果丢弃（切歌后旧歌的歌词回来了）
+            if (key != lastLyricSongKey || lyricFromPlayer) {
+                // 过期结果丢弃（切歌后旧歌的歌词回来了，或播放器自供精准歌词已到位）
                 // 顺手清掉**自己**的在飞标记（新一轮请求用的是别的 key，不受影响）
                 if (lyricFetchInFlightKey == key) lyricFetchInFlightKey = null
-                Logx.d(LogTags.MEDIA, "丢弃过期歌词结果", "key" to key, "current" to lastLyricSongKey)
+                Logx.d(LogTags.MEDIA, "丢弃过期或低优先级在线歌词结果", "key" to key, "current" to lastLyricSongKey, "fromPlayer" to lyricFromPlayer)
                 return@load
             }
             if (result != null && !result.timeline.isEmpty) {
@@ -1726,11 +1741,11 @@ class MusicController private constructor() {
             return
         }
         KugouLyricFetcher.fetch(query.title, query.artist) { lines ->
-            // 过期结果丢弃
-            if (key != lastLyricSongKey) {
+            // 过期结果丢弃（切歌或播放器自供精准歌词已到位）
+            if (key != lastLyricSongKey || lyricFromPlayer) {
                 // 同上：只清自己 key 的在飞标记（新一轮请求用的是别的 key，不受影响）
                 if (lyricFetchInFlightKey == key) lyricFetchInFlightKey = null
-                Logx.d(LogTags.MEDIA, "丢弃过期酷狗兜底结果", "key" to key)
+                Logx.d(LogTags.MEDIA, "丢弃过期或低优先级酷狗兜底结果", "key" to key, "fromPlayer" to lyricFromPlayer)
                 return@fetch
             }
             if (lines == null || lines.isEmpty() || !LyricMatch.isUsableLyric(lines)) {
@@ -1779,6 +1794,41 @@ class MusicController private constructor() {
             lyricState = LYRIC_NONE
             listeners.forEach { it.onLyricChanged(null, -1, 0f) }
         }, LYRIC_LOADING_TIMEOUT_MS)
+    }
+
+    /**
+     * 采纳播放器通过 `MediaMetadata` 自供的精准 LRC 歌词（网易云 / Sonora 等）。
+     *
+     * @return true = 解析出有效歌词并已立即应用；false = 文本为空或不是有效 LRC
+     */
+    private fun applyPlayerSelfLyric(t: TrackInfo): Boolean {
+        val raw = t.playerLyric
+        if (raw.isEmpty()) return false
+        val playerTimeline = LrcParser.parse(raw)
+        if (playerTimeline.isEmpty) return false
+        val key = lyricKey(t)
+        sessionLyricSource = if (SonoraMediaSource.isPackage(t.pkg)) "sonora-metadata" else "netease-metadata"
+        sessionLyricLines = playerTimeline.lines.size
+        lyricFetchInFlightKey = null
+        lyricLoadingGeneration++
+        OnlineLyricCatalog.invalidate()
+        lyric = playerTimeline
+        lyricIndex = -1
+        lyricWipe = 0f
+        lyricLiveText = ""
+        lyricState = ""
+        lyricNotFound = false
+        lyricSourceDurationMs = 0L
+        lyricFromSession = false
+        lyricFromPlayer = true
+        lastLyricSongKey = key
+        Logx.i(
+            LogTags.MEDIA, "使用播放器自供歌词",
+            "key" to key, "lines" to playerTimeline.lines.size,
+            "title" to t.title, "artist" to t.artist, "pkg" to t.pkg,
+        )
+        recomputeLyric()
+        return true
     }
 
     /**

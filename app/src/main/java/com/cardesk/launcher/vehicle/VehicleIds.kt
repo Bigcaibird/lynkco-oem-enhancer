@@ -99,7 +99,10 @@ object VehicleIds {
     /** 车外环境温度（**ECARX 厂商扩展** `ENV_OUTSIDE_TEMPERATURE`）；单位 ℃。 */
     const val ENV_OUTSIDE_TEMPERATURE = 291505923
 
-    /** 当前档位（**ECARX 厂商扩展** `CURRENT_GEAR`）。 */
+    /** 选定档位（标准 VHAL `GEAR_SELECTION` = `0x11400400`）。 */
+    const val GEAR_SELECTION = 289408000
+
+    /** 当前档位（标准 VHAL `CURRENT_GEAR` = `0x11400401`）。 */
     const val CURRENT_GEAR = 289408001
 
     // ================================================================ 区域（areaId）

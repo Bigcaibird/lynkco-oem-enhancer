@@ -182,12 +182,13 @@ object AmapAreaInfo {
      * @return 广播是否发出成功
      */
     fun request(context: Context, pkg: String, lat: Double = 0.0, lon: Double = 0.0): Boolean {
+        if (!com.cardesk.launcher.core.nav.AmapDayNight.isPackageRunning(context, pkg)) {
+            Logx.d(LogTags.WEATHER, "跳过向高德索要区域信息（高德未运行，不主动唤醒）", "pkg" to pkg)
+            return false
+        }
         return try {
             val intent = Intent(ACTION_AMAP_RECV)
             intent.setComponent(ComponentName(pkg, RECEIVER_CLASS))
-            // 高德没在运行时（stopped 状态）默认收不到广播 ——
-            // 带上这个 flag 才能把高德顺带拉起来（显式广播本来就允许唤起被停的包）。
-            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             intent.putExtra(EXTRA_KEY_TYPE, KEY_TYPE_REQUEST)
             intent.putExtra(EXTRA_LAT, lat)
             intent.putExtra(EXTRA_LON, lon)

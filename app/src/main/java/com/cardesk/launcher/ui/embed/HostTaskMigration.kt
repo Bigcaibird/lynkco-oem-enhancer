@@ -66,6 +66,15 @@ object HostTaskMigration {
     /** 「用户全屏」标记最长认多久（ms）—— 超过就当标记丢了，免得读不到 task 时永久不搬。 */
     private const val USER_FULLSCREEN_MAX_MS = 30 * 60_000L
 
+    /**
+     * 刚标记「用户全屏」后的宽限期（ms）。
+     *
+     * `moveStackToDisplay` / `startActivity` 落地并刷新 AMS `lastActiveTime` 需要数百毫秒；
+     * 若没有这段宽限期，标记后几毫秒内任意一次 `userFullscreenActive` 查到 `newestPkg == ecarx.launcher3`
+     * 就会立刻把 `userFullscreen` 清掉，导致高德刚切全屏又被抢回画中画。
+     */
+    private const val USER_FULLSCREEN_GRACE_MS = 2_500L
+
     /** 宿主 onPause 后的快速复查时间点（ms）：赶在冷启动跳板 Activity 出窗前拦截。 */
     private val PAUSE_FAST_CHECK_DELAYS_MS = longArrayOf(40L, 120L)
 
@@ -88,6 +97,9 @@ object HostTaskMigration {
 
     /** 用户显式把承载应用全屏拉出去的标记（包名 → 标记时刻）。 */
     private val userFullscreen = HashMap<String, Long>()
+
+    /** 最近一次拦回逃逸任务的时刻（包名 → elapsedRealtime），用于抑制短时间内反复 setFocusedStack 震荡。 */
+    private val lastEscapeAtMs = HashMap<String, Long>()
 
     /** 读 task 列表用的 Context（标记时记下，弱引用）。 */
     private var contextRef: java.lang.ref.WeakReference<Context>? = null
@@ -116,10 +128,13 @@ object HostTaskMigration {
         val target = pkg ?: return false
         if (target.isBlank()) return false
         val markedAt = synchronized(inFlight) { userFullscreen[target] } ?: return false
-        if (SystemClock.elapsedRealtime() - markedAt > USER_FULLSCREEN_MAX_MS) {
+        val elapsed = SystemClock.elapsedRealtime() - markedAt
+        if (elapsed > USER_FULLSCREEN_MAX_MS) {
             clearUserFullscreen(target)
             return false
         }
+        // 宽限期内无条件放行，避免全屏切换动画/AMS lastActiveTime 尚未刷新时被误判回桌面并抢回画中画。
+        if (elapsed < USER_FULLSCREEN_GRACE_MS) return true
         val ctx = synchronized(inFlight) { contextRef?.get() } ?: return false
         val tasks = runCatching {
             (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
@@ -132,6 +147,32 @@ object HostTaskMigration {
         if (newestPkg == target) return true
         clearUserFullscreen(target)
         return false
+    }
+
+    /** 最近 [windowMs] 内该包是否刚发生过一次「逃逸主屏被拦回」事件。 */
+    fun recentlyEscaped(pkg: String?, windowMs: Long = 15_000L): Boolean {
+        val target = pkg ?: return false
+        if (target.isBlank()) return false
+        val at = synchronized(inFlight) { lastEscapeAtMs[target] } ?: return false
+        return SystemClock.elapsedRealtime() - at < windowMs
+    }
+
+    /**
+     * 宿主桌面真正退到后台不可见（`onStop`）时调用：
+     * 取消正在进行中的搬移/逃逸定时器，但**保留** [userFullscreen] 与 [passiveViews]，
+     * 避免用户主动全屏打开高德时被清空标记或回到桌面后被动守护丢失。
+     */
+    fun onHostActivityStopped() {
+        synchronized(inFlight) {
+            val all = pending.values.toList()
+            val allPause = pauseChecks.values.flatten()
+            pending.clear()
+            pauseChecks.clear()
+            activeViews.clear()
+            inFlight.clear()
+            all.forEach { handler.removeCallbacks(it) }
+            allPause.forEach { handler.removeCallbacks(it) }
+        }
     }
 
     /** 清掉「用户全屏」标记（承载应用回到虚拟屏 / 用户已离开全屏）。 */
@@ -490,13 +531,24 @@ object HostTaskMigration {
             }
         }
         for ((pkg, view) in passiveSnapshot) {
+            val list = ArrayList<Runnable>(2)
             for (delay in PAUSE_FAST_CHECK_DELAYS_MS) {
-                handler.postDelayed({ runPassiveEscapeCheck(view, pkg) }, delay)
+                val r = Runnable { runPassiveEscapeCheck(view, pkg) }
+                list += r
+                handler.postDelayed(r, delay)
+            }
+            synchronized(inFlight) {
+                if (!userFullscreen.containsKey(pkg)) {
+                    pauseChecks.remove(pkg)?.forEach { handler.removeCallbacks(it) }
+                    pauseChecks[pkg] = list
+                } else {
+                    list.forEach { handler.removeCallbacks(it) }
+                }
             }
         }
     }
 
-    /** 长时运行期间（守护窗到期后）的轻量被动逃逸检查：仅拦多任务分裂或子 Activity 跳板抢屏。 */
+    /** 长时运行期间（守护窗到期后）的轻量被动逃逸检查：仅拦多任务分裂逃逸，绝不干扰单任务手动全屏打开。 */
     private fun runPassiveEscapeCheck(view: View, pkg: String) {
         if (!view.isAttachedToWindow || userFullscreenActive(pkg)) return
         val ourId = ActivityEmbed.virtualDisplayIdOf(view) ?: return
@@ -530,17 +582,16 @@ object HostTaskMigration {
         }
         val escaped = escapedMainTask ?: return
         val topCls = escaped.topActivity?.className.orEmpty()
-        val isSplitMultiTask = hasOnOurDisplay
-        val isSubActivityEscape = topCls.isNotBlank() &&
-            !topCls.endsWith(".MainMapActivity") &&
-            !topCls.endsWith(".SplashActivity")
-        if (!isSplitMultiTask && !isSubActivityEscape) return
+        // 仅拦截「虚拟屏上仍有原任务、同时主屏又分裂出第二个任务」的异常多任务逃逸；
+        // 当用户从 Dock / 应用抽屉 / 语音直接全屏拉起高德时，虚拟屏上已无原任务（hasOnOurDisplay=false），
+        // 即使此时顶层是搜索/路线等子 Activity，也属于正常全屏使用，绝不能抢回虚拟屏。
+        if (!hasOnOurDisplay) return
 
         Logx.w(
             LogTags.NAV_UI,
-            "长时运行检测到高德异常逃逸至主屏，立即拦回虚拟屏",
+            "长时运行检测到高德异常分裂逃逸至主屏，立即拦回虚拟屏",
             "pkg" to pkg,
-            "split" to isSplitMultiTask,
+            "split" to true,
             "top" to topCls,
         )
         armEscapeGuard(view, pkg, 6_000L)
@@ -556,6 +607,7 @@ object HostTaskMigration {
             return
         }
         if (r == Result.MOVED) {
+            synchronized(inFlight) { lastEscapeAtMs[pkg] = SystemClock.elapsedRealtime() }
             Logx.i(LogTags.NAV_UI, "承载任务抢主屏（onPause 实时拦截），已立刻搬回虚拟屏", "pkg" to pkg)
             startVerify(view, pkg, 0, "onPause 实时拦回", moves = 1)
         }
@@ -655,6 +707,7 @@ object HostTaskMigration {
             passiveViews.clear()
             inFlight.clear()
             userFullscreen.clear()
+            lastEscapeAtMs.clear()
             all.forEach { handler.removeCallbacks(it) }
             allPause.forEach { handler.removeCallbacks(it) }
         }
@@ -763,8 +816,11 @@ object HostTaskMigration {
             Result.DONE -> startVerify(view, pkg, round + 1, "还在我们的虚拟屏上", moves)
             Result.USER_FULLSCREEN ->
                 finish(pkg, moved = false, reason = "用户正在主屏全屏使用承载应用，不搬回")
-            // 刚被打回主屏、又搬回来了 —— 守护窗口从头再数一遍
-            Result.MOVED -> startVerify(view, pkg, 0, "又被拉到别的屏，已搬回", moves + 1)
+            // 刚被打回主屏、又搬回来了 —— 守护窗口从头再数一遍，并记下逃逸时间戳抑制后续焦点震荡
+            Result.MOVED -> {
+                synchronized(inFlight) { lastEscapeAtMs[pkg] = SystemClock.elapsedRealtime() }
+                startVerify(view, pkg, 0, "又被拉到别的屏，已搬回", moves + 1)
+            }
             // 判据不可用 / task 暂时不在 → 回到搬移流程（它还会再试几轮）
             else -> {
                 Logx.d(LogTags.NAV_UI, "承载任务守护：判据不可用，回到搬移流程", "pkg" to pkg)

@@ -225,18 +225,23 @@ object AltitudeDesk {
             }.onFailure { Logx.w(LogTags.ALT, "NMEA 监听注册异常", it) }
         }
 
-        // 5) 网络定位：粗/精任一权限可用；没有 network provider 的机型会在下面安静失败。
-        val network = newListener("network")
-        networkListener = network
-        runCatching {
-            lm.requestLocationUpdates(
-                LocationManager.NETWORK_PROVIDER,
-                NETWORK_INTERVAL_MS,
-                NETWORK_MIN_DISTANCE_M,
-                network,
-                mainHandler.looper,
-            )
-        }.onFailure { Logx.w(LogTags.ALT, "订阅网络定位失败", it) }
+        // 5) 网络定位：粗/精任一权限可用；先检查固件是否提供 network provider，避免 E03 等无该 provider 机型重复刷 IllegalArgumentException。
+        val hasNetworkProvider = runCatching {
+            lm.allProviders.contains(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+        if (hasNetworkProvider) {
+            val network = newListener("network")
+            networkListener = network
+            runCatching {
+                lm.requestLocationUpdates(
+                    LocationManager.NETWORK_PROVIDER,
+                    NETWORK_INTERVAL_MS,
+                    NETWORK_MIN_DISTANCE_M,
+                    network,
+                    mainHandler.looper,
+                )
+            }.onFailure { Logx.w(LogTags.ALT, "订阅网络定位失败", it) }
+        }
 
         // 6) 看门狗
         mainHandler.postDelayed(watchdog, WATCHDOG_TICK_MS)

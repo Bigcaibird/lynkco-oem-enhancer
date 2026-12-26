@@ -1040,8 +1040,19 @@ class MusicSessionTracker private constructor() {
      * 由桥转报给仪表（见 [MediaBridgePolicy.isBridgeable]）。
      */
     private fun syncControlTarget(ctx: Context) {
-        val id = runCatching { Prefs(ctx).musicSource }.getOrNull().orEmpty()
-        val pkg = MediaSources.PRIMARY_PACKAGES[id].orEmpty()
+        val prefs = runCatching { Prefs(ctx) }.getOrNull()
+        val id = prefs?.musicSource.orEmpty()
+        var pkg = MediaSources.PRIMARY_PACKAGES[id].orEmpty()
+        if (pkg.isEmpty()) {
+            // 通用媒体源（generic）下回退到当前已选会话或上次记住的第三方播放器包名，
+            // 避免 controlTarget 被清空后失去方控兜底目标。
+            val currentPkg = selectedTokenKey?.let { records[it]?.controller?.packageName }.orEmpty().trim()
+            val lastPkg = runCatching { LastTrackStore(ctx).load().packageName }.getOrNull().orEmpty().trim()
+            val candidate = currentPkg.ifEmpty { lastPkg }
+            if (MediaBridgePolicy.isBridgeable(candidate)) {
+                pkg = candidate
+            }
+        }
         OfficialMediaBridge.setControlTarget(pkg)
         // 把「车机自带音源（爱趣听一类）正在放」告诉桥。
         //
@@ -1355,9 +1366,10 @@ class MusicSessionTracker private constructor() {
             descriptionTitle = desc?.title?.toString().orEmpty(),
             mediaId = meta.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty(),
             durationMs = meta.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
-            // 封面 URI：DISPLAY_ICON_URI → ART_URI
+            // 封面 URI：DISPLAY_ICON_URI → ART_URI → ALBUM_ART_URI（Media3 setArtworkUri 兼容）
             artworkUri = meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI).orEmpty()
-                .ifEmpty { meta.getString(MediaMetadata.METADATA_KEY_ART_URI).orEmpty() },
+                .ifEmpty { meta.getString(MediaMetadata.METADATA_KEY_ART_URI).orEmpty() }
+                .ifEmpty { meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI).orEmpty() },
             // 播放器自带的歌词：metadata 自定义 key / description extras
             playerLyric = playerLyricOf(meta, desc),
         )
@@ -2002,6 +2014,9 @@ class MusicSessionTracker private constructor() {
             val c = controllableController()
             if (c != null && c.packageName == source) {
                 return when (action) {
+                    MediaButtonTransport.ACTION_TOGGLE_PLAY -> {
+                        playPauseFromMediaKey("OEM方控"); true
+                    }
                     MediaButtonTransport.ACTION_PLAY -> setPlaying(true)
                     MediaButtonTransport.ACTION_PAUSE, "stop" -> setPlaying(false)
                     MediaButtonTransport.ACTION_NEXT -> {
@@ -2022,10 +2037,15 @@ class MusicSessionTracker private constructor() {
             if (sourceAlive && PlayTarget.isQqTarget(source)) {
                 val ctx = appContext
                 if (ctx != null) {
-                    val ok = QqBroadcast.sendControlBroadcast(ctx, action)
+                    val qqAction = if (action == MediaButtonTransport.ACTION_TOGGLE_PLAY) {
+                        if (current?.playing == true) MediaButtonTransport.ACTION_PAUSE else MediaButtonTransport.ACTION_PLAY
+                    } else {
+                        action
+                    }
+                    val ok = QqBroadcast.sendControlBroadcast(ctx, qqAction)
                     Logx.i(
                         LogTags.MEDIA, "OEM 回调 → QQ 后台广播控制",
-                        "action" to action, "source" to source, "ok" to ok,
+                        "action" to qqAction, "source" to source, "ok" to ok,
                     )
                     if (ok) return true
                 }
@@ -2129,6 +2149,10 @@ class MusicSessionTracker private constructor() {
             )
             if (PlayTarget.isQqTarget(target) && kw.isNotBlank()) {
                 QqBroadcast.sendSearch(ctx, kw, directPlay = false)
+            } else if (SonoraMediaSource.isPackage(target) && kw.isNotBlank()) {
+                if (!SonoraMediaSource.openSearch(ctx, kw)) {
+                    launchMusicApp(target)
+                }
             } else if (JimuMediaSource.isPackage(target) && kw.isNotBlank()) {
                 if (!JimuMediaSource.openSearch(ctx, kw)) {
                     launchMusicApp(target)
@@ -2144,6 +2168,14 @@ class MusicSessionTracker private constructor() {
             val kw = query.keyword()
             val target = voiceDefaultTarget(ctx)
             val isFavorite = query.isFavoritePlay || query.targetPlayType == 1
+            val dedupKey = "$target|$isFavorite|${query.targetPlayType}|$kw"
+            val nowMs = SystemClock.elapsedRealtime()
+            if (dedupKey == lastVoicePlayKey && nowMs - lastVoicePlayAtMs in 0..800L) {
+                Logx.i(LogTags.MEDIA, "语音播放意图短时重复，已忽略", "key" to dedupKey)
+                return
+            }
+            lastVoicePlayKey = dedupKey
+            lastVoicePlayAtMs = nowMs
             Logx.i(
                 LogTags.MEDIA, "语音播放意图",
                 "kw" to kw, "w" to query.targetPlayType, "isFav" to isFavorite, "target" to target,
@@ -2176,6 +2208,16 @@ class MusicSessionTracker private constructor() {
                     } else {
                         voiceTransport(MediaButtonTransport.ACTION_PLAY, target)
                     }
+                }
+            } else if (SonoraMediaSource.isPackage(target)) {
+                val ok = when {
+                    isFavorite -> SonoraMediaSource.voicePlay(ctx, favorite = true)
+                    query.targetPlayType == 2 -> SonoraMediaSource.voicePlay(ctx)
+                    kw.isNotBlank() -> SonoraMediaSource.voicePlay(ctx, query = kw)
+                    else -> SonoraMediaSource.voicePlay(ctx)
+                }
+                if (!ok) {
+                    coldStartAndPlay(ctx, target, "语音播放意图(Sonora兜底)")
                 }
             } else if (JimuMediaSource.isPackage(target)) {
                 val searchQuery = when {
@@ -2237,12 +2279,18 @@ class MusicSessionTracker private constructor() {
     private val PAGE_MY_FAVORITE = 4
     private val PAGE_MUSIC_HALL = 5
 
+    private var lastVoicePlayKey: String = ""
+    private var lastVoicePlayAtMs: Long = 0L
+
     private val voiceCommandReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent == null || intent.action != "com.cardesk.media.VOICE_CMD") return
             val cmd = intent.getStringExtra("cmd") ?: return
             val kw = intent.getStringExtra("keyword") ?: ""
             val favorited = intent.getBooleanExtra("favorited", false)
+            if (isOrderedBroadcast) {
+                resultCode = android.app.Activity.RESULT_OK
+            }
             Logx.i(LogTags.MEDIA, "收到外部语音媒体广播 com.cardesk.media.VOICE_CMD", "cmd" to cmd, "kw" to kw, "fav" to favorited)
             when (cmd) {
                 "play_favorite" -> {

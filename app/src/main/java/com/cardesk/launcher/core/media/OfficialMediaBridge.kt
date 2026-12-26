@@ -5,10 +5,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Binder
@@ -18,8 +20,10 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.Parcelable
 import android.os.SystemClock
+import android.view.KeyEvent
 import com.cardesk.launcher.core.log.LogTags
 import com.cardesk.launcher.core.log.Logx
+import com.cardesk.launcher.oem.OemTargetProfile
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -261,6 +265,10 @@ object OfficialMediaBridge {
     @Volatile
     private var selfBridgedFocusOwner: String = ""
 
+    /** 当前已通过 onMediaCenterFocusChanged 接管焦点的外部原厂音源（如无 MediaSession 的 FM/USB）。 */
+    @Volatile
+    private var foreignFocusOwner: String = ""
+
     /** 代数号：`stop()` 时 +1，让在飞的旧回调 / 旧代理全部失效。 */
     @Volatile
     private var generation = 0
@@ -356,6 +364,7 @@ object OfficialMediaBridge {
     private var playbackType: Class<*>? = null
     private var token: Any? = null
     private var connection: ServiceConnection? = null
+    @Volatile
     private var initialized = false
     private var lastSource = ""
     private var lastPlaying = false
@@ -410,7 +419,12 @@ object OfficialMediaBridge {
         this.commands = commands
         this.changed = changed
         this.reason = "正在连接原车媒体中心"
+        this.rebindAttempt = 0
+        this.rebindPending = false
+        this.foreignFocusOwner = ""
+        main.removeCallbacks(rebindRunnable)
         this.running = true
+        registerE03MediaKeyListener(app)
         Logx.i(LogTags.MEDIA, "OEM 媒体桥启动", "sdk" to SDK_PACKAGE)
         worker.execute {
             // 兜底：initialize()/publish() 内部已各有一层 catch(Exception|LinkageError)，
@@ -430,8 +444,13 @@ object OfficialMediaBridge {
         generation++
         cancelEmptySource()
         runCatching { main.removeCallbacks(recoverFromNative) }
+        runCatching { main.removeCallbacks(rebindRunnable) }
+        rebindAttempt = 0
+        rebindPending = false
+        unregisterE03MediaKeyListener()
         nativeYieldCooldownUntil = 0L
         selfBridgedFocusOwner = ""
+        foreignFocusOwner = ""
         waitingForSource = false
         sample = Sample.EMPTY
         sessionSample = Sample.EMPTY
@@ -797,6 +816,7 @@ object OfficialMediaBridge {
         "nativeSourcePlaying" to nativeSourcePlaying,
         "callbackCount" to callbackCount,
         "lastCallback" to lastCallback,
+        "e03MediaKeyListener" to e03MediaKeyListenerStatus,
         "reason" to reason,
     )
 
@@ -910,6 +930,9 @@ object OfficialMediaBridge {
                                 .getMethod("asInterface", IBinder::class.java)
                                 .invoke(null, binder)
                             apiReady = api != null
+                            rebindAttempt = 0
+                            rebindPending = false
+                            main.removeCallbacks(rebindRunnable)
                             register()
                             publish(sample)
                         } catch (e: Exception) {
@@ -927,8 +950,12 @@ object OfficialMediaBridge {
                     playbackAccepted = false
                     playClaimed = false
                     token = null
-                    reason = "原车媒体服务已断开"
+                    bound = false
+                    rebindPending = true
+                    initialized = false
+                    reason = "原车媒体服务已断开，准备重连"
                     notifyChanged()
+                    scheduleRebind(session, "服务断开")
                 }
             }
             connection = conn
@@ -939,9 +966,11 @@ object OfficialMediaBridge {
                 Context.BIND_AUTO_CREATE,
             )
             if (!bound) {
-                reason = "原车媒体中心未接受服务绑定"
-                Logx.w(LogTags.MEDIA, "OEM 媒体桥：服务绑定失败", "component" to "$SERVICE_PACKAGE/$SERVICE_CLASS")
+                initialized = false
+                reason = "原车媒体中心未接受服务绑定，稍后重试"
+                Logx.w(LogTags.MEDIA, "OEM 媒体桥：服务绑定失败（将自动重试）", "component" to "$SERVICE_PACKAGE/$SERVICE_CLASS")
                 notifyChanged()
+                scheduleRebind(session, "绑定返回false")
             } else {
                 Logx.i(LogTags.MEDIA, "OEM 媒体桥：已请求绑定", "component" to "$SERVICE_PACKAGE/$SERVICE_CLASS")
             }
@@ -950,6 +979,217 @@ object OfficialMediaBridge {
         } catch (e: LinkageError) {
             onInitFailed(e)
         }
+    }
+
+    private val rebindDelaysMs = longArrayOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
+    @Volatile
+    private var rebindAttempt: Int = 0
+    @Volatile
+    private var rebindSession: Int = 0
+    @Volatile
+    private var rebindPending: Boolean = false
+
+    // ---- E03 系统级媒体键监听（Android 10 下网易云等三方 Session 开播后会抢走 Media button session，
+    //      而 mediacenter 的 registerMediaButtonEventReceiver 无法抢回，导致方控 callbackCount=0） ----
+    @Volatile
+    private var e03MediaKeyListener: Any? = null
+    @Volatile
+    private var e03MediaKeyListenerStatus: String = ""
+    @Volatile
+    private var mediaKeyBypassUntilMs: Long = 0L
+    private var consumedMediaKeyCode: Int = 0
+    private var consumedMediaKeyDownTime: Long = 0L
+    private var consumedMediaKeyAtMs: Long = 0L
+
+    /** 桌面主动通过 AudioManager 派发全局媒体键前短暂放行，避免自发按键被拦截。 */
+    fun suppressMediaKeyInterception(durationMs: Long) {
+        val until = SystemClock.uptimeMillis() + durationMs.coerceAtLeast(0L)
+        if (until > mediaKeyBypassUntilMs) {
+            mediaKeyBypassUntilMs = until
+        }
+    }
+
+    private fun registerE03MediaKeyListener(app: Context) {
+        if (OemTargetProfile.targetId != "e03") {
+            e03MediaKeyListenerStatus = "skip(non-e03)"
+            return
+        }
+        if (e03MediaKeyListener != null) return
+        val msm = app.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+        if (msm == null) {
+            e03MediaKeyListenerStatus = "unavailable(no-msm)"
+            return
+        }
+        runCatching {
+            val iface = Class.forName("android.media.session.MediaSessionManager\$OnMediaKeyListener")
+            val proxy = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { p, m, args ->
+                when (m.name) {
+                    "onMediaKey" -> {
+                        val ev = args?.firstOrNull() as? KeyEvent
+                        if (ev != null) onE03MediaKey(ev) else false
+                    }
+                    else -> objectMethod(p, m, args) ?: defaultValue(m.returnType)
+                }
+            }
+            val setter = MediaSessionManager::class.java.getMethod(
+                "setOnMediaKeyListener",
+                iface,
+                Handler::class.java,
+            )
+            setter.invoke(msm, proxy, main)
+            e03MediaKeyListener = proxy
+            e03MediaKeyListenerStatus = "active"
+            Logx.i(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听已注册")
+        }.onFailure { t ->
+            val err = root(t)
+            e03MediaKeyListenerStatus = "failed:${err.javaClass.simpleName}"
+            Logx.w(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听注册失败", err)
+        }
+    }
+
+    private fun unregisterE03MediaKeyListener() {
+        consumedMediaKeyCode = 0
+        if (e03MediaKeyListener == null) return
+        val app = context
+        e03MediaKeyListener = null
+        e03MediaKeyListenerStatus = "stopped"
+        if (app == null) return
+        val msm = app.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
+        runCatching {
+            val iface = Class.forName("android.media.session.MediaSessionManager\$OnMediaKeyListener")
+            val setter = MediaSessionManager::class.java.getMethod(
+                "setOnMediaKeyListener",
+                iface,
+                Handler::class.java,
+            )
+            setter.invoke(msm, null, null)
+            Logx.i(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听已注销")
+        }.onFailure { t ->
+            Logx.w(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听注销失败", root(t))
+        }
+    }
+
+    private fun hasOtherAudioOutput(targetPkg: String): Boolean {
+        if (!AudioOutputProbe.isReady()) return false
+        val uids = AudioOutputProbe.snapshot()
+        if (uids.isEmpty()) return false
+        val pm = context?.packageManager ?: return false
+        val targetUid = runCatching { pm.getApplicationInfo(targetPkg, 0).uid }.getOrDefault(-1)
+        // 若目标音乐 App 本身正在出声，则不因短暂的导航播报等伴随音流放弃接管；
+        // 仅在目标未出声且有其他非系统三方用户态 App（如无 MediaSession 的短视频/浏览器）正在出声时放行，
+        // 避免被 E03 原厂常驻系统音频流（ecarx.xsf.* / systemui 等）在音乐暂停态误判。
+        if (targetUid > 0 && targetUid in uids) return false
+        return uids.any { uid ->
+            if (uid <= 10_000 || uid == targetUid) return@any false
+            val pkgs = runCatching { pm.getPackagesForUid(uid) }.getOrNull() ?: return@any false
+            pkgs.any { pkg ->
+                if (pkg == targetPkg || MediaBridgePolicy.isBridgeable(pkg)) return@any false
+                val flags = runCatching { pm.getApplicationInfo(pkg, 0).flags }
+                    .getOrDefault(ApplicationInfo.FLAG_SYSTEM)
+                (flags and ApplicationInfo.FLAG_SYSTEM) == 0
+            }
+        }
+    }
+
+    private fun onE03MediaKey(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
+        val action = when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> MediaButtonTransport.ACTION_TOGGLE_PLAY
+            KeyEvent.KEYCODE_MEDIA_PLAY -> MediaButtonTransport.ACTION_PLAY
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> MediaButtonTransport.ACTION_PAUSE
+            KeyEvent.KEYCODE_MEDIA_NEXT -> MediaButtonTransport.ACTION_NEXT
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> MediaButtonTransport.ACTION_PREVIOUS
+            else -> return false
+        }
+        if (!running) return false
+        val now = SystemClock.uptimeMillis()
+        if (now < mediaKeyBypassUntilMs) return false
+        val isDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (nativeSourcePlaying || selfBridgedFocusOwner.isNotEmpty() || foreignFocusOwner.isNotEmpty()) {
+            if (isDown) {
+                Logx.i(
+                    LogTags.MEDIA, "E03 系统媒体键放行",
+                    "key" to keyCode, "why" to "focus-or-native",
+                    "native" to nativeSourcePlaying,
+                    "selfBridged" to selfBridgedFocusOwner,
+                    "foreign" to foreignFocusOwner,
+                )
+            }
+            return false
+        }
+        // 无存活可控的三方音乐样本时不拦截（避免空闲或看视频时误冷启动音乐 App；
+        // 仅在三方音乐活跃、可能抢占 Media button session 时才需系统级监听兜底）。
+        if (!sample.available) {
+            if (isDown) {
+                Logx.i(LogTags.MEDIA, "E03 系统媒体键放行", "key" to keyCode, "why" to "no-sample")
+            }
+            return false
+        }
+        val source = MediaBridgePolicy.controlTargetFor(
+            sample.source,
+            controlTarget.ifEmpty { lastBridgeableSource },
+        )
+        if (!MediaBridgePolicy.acceptsControl(source) || MediaBridgePolicy.isRelayOnly(source)) {
+            if (isDown) {
+                Logx.i(LogTags.MEDIA, "E03 系统媒体键放行", "key" to keyCode, "why" to "unbridgeable", "source" to source)
+            }
+            return false
+        }
+        if (hasOtherAudioOutput(source)) {
+            if (isDown) {
+                Logx.i(LogTags.MEDIA, "E03 系统媒体键放行", "key" to keyCode, "why" to "other-audio", "source" to source)
+            }
+            return false
+        }
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount > 0) return true
+                consumedMediaKeyCode = keyCode
+                consumedMediaKeyDownTime = event.downTime
+                consumedMediaKeyAtMs = now
+                val handled = dispatch(action, MediaKeyPolicy.Origin.MEDIA_KEY)
+                if (!handled) consumedMediaKeyCode = 0
+                handled
+            }
+            KeyEvent.ACTION_UP -> {
+                val matched = keyCode == consumedMediaKeyCode &&
+                    (event.downTime == consumedMediaKeyDownTime || now - consumedMediaKeyAtMs < 1_500L)
+                if (matched) {
+                    consumedMediaKeyCode = 0
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+
+    private val rebindRunnable = Runnable {
+        rebindPending = false
+        if (!running || bound || apiReady) return@Runnable
+        val session = rebindSession
+        worker.execute {
+            if (!running || session != generation || bound || apiReady) return@execute
+            Logx.i(LogTags.MEDIA, "OEM 媒体桥：重试绑定原车媒体中心", "attempt" to rebindAttempt)
+            runCatching {
+                initialized = false
+                initialize()
+                publish(sample)
+            }.onFailure { onInitFailed(it) }
+        }
+    }
+
+    private fun scheduleRebind(session: Int, why: String) {
+        if (!running || session != generation) return
+        val idx = rebindAttempt.coerceAtMost(rebindDelaysMs.lastIndex)
+        val delayMs = rebindDelaysMs[idx]
+        rebindAttempt++
+        rebindSession = session
+        rebindPending = true
+        main.removeCallbacks(rebindRunnable)
+        main.postDelayed(rebindRunnable, delayMs)
+        Logx.i(LogTags.MEDIA, "OEM 媒体桥：已调度重连", "why" to why, "delayMs" to delayMs, "attempt" to rebindAttempt)
     }
 
     private fun onInitFailed(t: Throwable) {
@@ -1052,6 +1292,7 @@ object OfficialMediaBridge {
             runCatching { invoke("updateCurrentSourceType", token, ONLINE) }
             playClaimed = true
             claimTarget = target
+            foreignFocusOwner = ""
         }
         Logx.i(
             LogTags.MEDIA,
@@ -1067,7 +1308,10 @@ object OfficialMediaBridge {
 
     private fun publish(next: Sample) {
         if (!running) return
-        if (!initialized) initialize()
+        if (!initialized) {
+            if (rebindPending) return
+            initialize()
+        }
         if (nativeSourcePlaying) {
             if (registered) {
                 Logx.i(LogTags.MEDIA, "OEM 媒体桥：同步时检测到车机自带音源活跃，主动注销让出方控")
@@ -1133,6 +1377,7 @@ object OfficialMediaBridge {
                 if (claimed) {
                     playClaimed = true
                     claimTarget = next.source
+                    foreignFocusOwner = ""
                     invoke("updateCurrentSourceType", token, ONLINE)
                 }
             }
@@ -1385,6 +1630,7 @@ object OfficialMediaBridge {
                 noteSelfBridgedFocus(owner)
             }
             if (MediaBridgePolicy.isForeignFocusOwner(owner)) {
+                foreignFocusOwner = owner
                 worker.execute {
                     if (running && registered) {
                         Logx.i(LogTags.MEDIA, "OEM 媒体桥：原车自带音源接管焦点，主动注销让出方控", "owner" to owner)

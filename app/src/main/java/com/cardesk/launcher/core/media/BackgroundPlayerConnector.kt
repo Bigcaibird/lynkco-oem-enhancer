@@ -86,10 +86,27 @@ object BackgroundPlayerConnector {
         var settled = false
         var finished = false
 
-        // `ComponentName(pkg, cls)` 的 cls 要的是**相对**类名；
-        // 我们拿到的是完整类名（`包名.相对类名`），要去掉包名前缀。
-        val relativeClass = browserServiceClass.removePrefix("$packageName.")
-        val component = ComponentName(packageName, relativeClass)
+        // `ComponentName(pkg, cls)` 要求完整类名或以 `.` 开头的相对类名：
+        // - 当服务类不在包名命名空间下（如网易云 `com.netease.cloudmusic.iot.com.netease.cloudmusic.service.AutomotiveService`），
+        //   去掉包名前缀可还原真实完整类名；
+        // - 当服务类就在包名命名空间下（如 Sonora `com.sonora.car.player.SonoraPlaybackService`），
+        //   去掉前缀会变成无前导点的 `player.SonoraPlaybackService` 导致绑定失败，需保留完整类名。
+        val stripped = browserServiceClass.removePrefix("$packageName.")
+        val targetClass = if (
+            stripped != browserServiceClass &&
+            !stripped.startsWith(".") &&
+            !stripped.startsWith("com.") &&
+            !stripped.startsWith("cn.") &&
+            !stripped.startsWith("org.") &&
+            !stripped.startsWith("net.") &&
+            !stripped.startsWith("io.") &&
+            !stripped.startsWith("android.")
+        ) {
+            browserServiceClass
+        } else {
+            stripped
+        }
+        val component = ComponentName(packageName, targetClass)
 
         fun finish(result: Result) {
             if (finished) return

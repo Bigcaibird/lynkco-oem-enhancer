@@ -18,6 +18,8 @@ import com.cardesk.launcher.core.AltitudeDesk
 import com.cardesk.launcher.core.CarModels
 import com.cardesk.launcher.core.DoorAlert
 import com.cardesk.launcher.core.Prefs
+import com.cardesk.launcher.core.WEATHER_KEY_TEMP
+import com.cardesk.launcher.core.WEATHER_PREFS_NAME
 import com.cardesk.launcher.core.car3d.Car3dAssets
 import com.cardesk.launcher.core.car3d.Car3dPainter
 import com.cardesk.launcher.core.car3d.Car3dSettings
@@ -40,7 +42,7 @@ class OemVehicleStateWidgetCard(
     context: Context,
     initialNight: Boolean,
     private val onOpenVehicleDetail: () -> Unit,
-) : LinearLayout(context) {
+) : LinearLayout(context), OemThemeRefreshable {
 
     private var night: Boolean = initialNight
     private var latestInfo: VehicleInfo = OemCardEnhancer.latestVehicleInfoSnapshot()
@@ -92,7 +94,7 @@ class OemVehicleStateWidgetCard(
         }
         headerBadge = OemHeaderBadge(context, OemIcon.CAR, sizeDp = 40, iconDp = 24)
         statusTitle = oemText(context, "车辆状态", 32f, bold = true)
-        gearPill = oemText(context, "P 档 · 驻车中", 21f, bold = true).apply {
+        gearPill = oemText(context, "车辆待命", 21f, bold = true).apply {
             setPadding(oemDpInt(context, 16), oemDpInt(context, 7), oemDpInt(context, 16), oemDpInt(context, 7))
         }
         modePill = oemText(context, "舒适模式", 21f, bold = true).apply {
@@ -276,7 +278,12 @@ class OemVehicleStateWidgetCard(
         carView.refreshModel()
     }
 
-    private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+    private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+    override fun refreshOemTheme() {
+        night = oemIsNight(context)
+        applyTheme()
+    }
 
     private fun applyTheme() {
         val p = pal()
@@ -321,7 +328,21 @@ class OemVehicleStateWidgetCard(
             "R" -> "R 档 · 倒车中"
             "N" -> "N 档 · 空档"
             "D" -> if (info.speedKmh > 0) "D 档 · ${info.speedKmh} km/h" else "D 档 · 行驶中"
-            else -> "${info.gear} 档"
+            else -> {
+                // 820A 车机 HAL 未透传变速箱档位，改用真实的点火/使用模式 + 实时车速展示状态
+                if (info.speedKmh > 0) {
+                    "行驶中 · ${info.speedKmh} km/h"
+                } else {
+                    when (info.ignitionState) {
+                        AdaptapiSensors.IGNITION_DRIVING -> "已启动 · 静止"
+                        AdaptapiSensors.IGNITION_ACTIVE -> "已通电"
+                        AdaptapiSensors.IGNITION_CONVENIENCE -> "便捷模式"
+                        AdaptapiSensors.IGNITION_INACTIVE -> "已熄火"
+                        AdaptapiSensors.IGNITION_ABANDON -> "离车待机"
+                        else -> "车辆待命"
+                    }
+                }
+            }
         }
         val driveLabel = info.driveModeLabel?.takeIf { it.isNotBlank() }
         if (driveLabel != null) {
@@ -335,7 +356,15 @@ class OemVehicleStateWidgetCard(
         val extTempStr = if (!info.ambientTemp.isNaN() && info.ambientTemp > -60f && info.ambientTemp < 85f) {
             String.format(Locale.US, "车外 %.1f°C", info.ambientTemp)
         } else {
-            "车外 --°C"
+            val cachedWeatherTemp = runCatching {
+                val sp = context.applicationContext.getSharedPreferences(WEATHER_PREFS_NAME, Context.MODE_PRIVATE)
+                if (sp.contains(WEATHER_KEY_TEMP)) sp.getInt(WEATHER_KEY_TEMP, Int.MIN_VALUE) else Int.MIN_VALUE
+            }.getOrDefault(Int.MIN_VALUE)
+            if (cachedWeatherTemp != Int.MIN_VALUE && cachedWeatherTemp in -60..85) {
+                "车外 ${cachedWeatherTemp}°C"
+            } else {
+                "车外 --°C"
+            }
         }
         if (openDoors.isEmpty()) {
             extTempAndDoorText.text = "$extTempStr · 四门两盖已关闭"
@@ -737,7 +766,7 @@ class OemRangeEnergyWidgetCard(
     initialNight: Boolean,
     private val compact: Boolean = true,
     private val onOpenDetail: () -> Unit,
-) : LinearLayout(context) {
+) : LinearLayout(context), OemThemeRefreshable {
 
     private var night: Boolean = initialNight
     private var latestInfo: VehicleInfo = OemCardEnhancer.latestVehicleInfoSnapshot()
@@ -904,7 +933,12 @@ class OemRangeEnergyWidgetCard(
         }
     }
 
-    private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+    private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+    override fun refreshOemTheme() {
+        night = oemIsNight(context)
+        applyTheme()
+    }
 
     private fun applyTheme() {
         val p = pal()
@@ -1011,7 +1045,7 @@ class OemCabinControlWidgetCard(
     context: Context,
     initialNight: Boolean,
     private val compact: Boolean = true,
-) : LinearLayout(context) {
+) : LinearLayout(context), OemThemeRefreshable {
 
     private var night: Boolean = initialNight
     private var latestInfo: VehicleInfo = OemCardEnhancer.latestVehicleInfoSnapshot()
@@ -1201,7 +1235,12 @@ class OemCabinControlWidgetCard(
         }
     }
 
-    private fun pal(): OemGlassPalette = OemGlassPalette.of(night)
+    private fun pal(): OemGlassPalette = OemGlassPalette.forWidgetCard(context, night)
+
+    override fun refreshOemTheme() {
+        night = oemIsNight(context)
+        applyTheme()
+    }
 
     private fun applyTheme() {
         val p = pal()

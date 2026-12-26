@@ -111,6 +111,12 @@ object AdaptapiInputHub {
         val app = appContext ?: return
         val wanted = listenersByKey.keys.toIntArray()
         if (wanted.isEmpty()) return
+        // E03 固件不放行语音键 Input 拦截，直接跳过底层 Input.create()，避免干扰原厂物理按键与驾驶模式旋钮分发。
+        if (com.cardesk.launcher.oem.OemTargetProfile.targetId == "e03") {
+            lastFailure = "E03 固件已跳过 Input 拦截（不干扰原厂按键）"
+            statusListeners.forEach { runCatching { it() } }
+            return
+        }
         lastFailure = null
         val ok = runCatching {
             val inputCls = Class.forName(CLS_INPUT, false, app.classLoader)

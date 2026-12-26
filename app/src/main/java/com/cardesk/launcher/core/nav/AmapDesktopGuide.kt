@@ -840,13 +840,16 @@ class AmapDesktopGuide(context: Context, private val listener: Listener) {
      * `AmapAutoBroadcastReceiver`。
      */
     fun requestGuideData() {
-        val targets = wakeTargets()
+        val targets = wakeTargets().filter { AmapDayNight.isPackageRunning(app, it) }
+        if (targets.isEmpty()) {
+            Logx.d(LogTags.NAV_UI, "跳过请求高德引导数据（高德未运行，不主动唤醒）")
+            return
+        }
         Logx.i(LogTags.NAV_UI, "请求高德引导数据", "targets" to targets.joinToString(","))
         for (pkg in targets) {
             val intent = Intent(ACTION_RECV)
             intent.setPackage(pkg)
             intent.setClassName(pkg, AMAP_RECEIVER)
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             intent.putExtra(EXTRA_KEY_TYPE, KEY_REQUEST_HUD)
             val ok = runCatching { sendAsUser(intent) }
                 .onFailure { Logx.w(LogTags.NAV_UI, "请求高德引导数据失败", it, "pkg" to pkg) }
@@ -868,13 +871,16 @@ class AmapDesktopGuide(context: Context, private val listener: Listener) {
      */
     fun sendDayNight(nightUi: Boolean) {
         val mode = AmapDayNight.dayNightModeFor(nightUi)
-        val targets = wakeTargets()
+        val targets = wakeTargets().filter { AmapDayNight.isPackageRunning(app, it) }
+        if (targets.isEmpty()) {
+            Logx.d(LogTags.THEME, "跳过推送日夜状态给高德（高德未运行，不主动唤醒）", "night" to nightUi)
+            return
+        }
         Logx.i(LogTags.THEME, "推送日夜状态给高德", "night" to nightUi, "mode" to mode, "targets" to targets.joinToString(","))
         for (pkg in targets) {
             val intent = Intent(ACTION_RECV)
             intent.setPackage(pkg)
             intent.setClassName(pkg, AMAP_RECEIVER)
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             intent.putExtra(AmapDayNight.KEY_TYPE, AmapDayNight.KEY_TYPE_SET_DAY_NIGHT)
             intent.putExtra(AmapDayNight.EXTRA_DAY_NIGHT_MODE, mode)
             val ok = runCatching { sendAsUser(intent) }
@@ -891,13 +897,16 @@ class AmapDesktopGuide(context: Context, private val listener: Listener) {
      * 开机时高德已经在夜间了、而我们还没收到过任何信号时，靠这一条把状态补齐。
      */
     fun requestDayNightMode() {
-        val targets = wakeTargets()
+        val targets = wakeTargets().filter { AmapDayNight.isPackageRunning(app, it) }
+        if (targets.isEmpty()) {
+            Logx.d(LogTags.THEME, "跳过查询高德当前日夜（高德未运行，不主动唤醒）")
+            return
+        }
         Logx.i(LogTags.THEME, "查询高德当前日夜", "targets" to targets.joinToString(","))
         for (pkg in targets) {
             val intent = Intent(ACTION_RECV)
             intent.setPackage(pkg)
             intent.setClassName(pkg, AMAP_RECEIVER)
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             intent.putExtra(AmapDayNight.KEY_TYPE, AmapDayNight.KEY_TYPE_QUERY_DAY_NIGHT)
             val ok = runCatching { sendAsUser(intent) }
                 .onFailure { Logx.w(LogTags.THEME, "查询高德当前日夜失败", it, "pkg" to pkg) }

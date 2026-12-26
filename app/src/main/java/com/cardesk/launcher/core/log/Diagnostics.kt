@@ -622,6 +622,11 @@ object Diagnostics {
             sb.append(com.cardesk.launcher.core.nav.AmapGuideStats.describe(app)).append('\n')
         }.onFailure { sb.append("导航数据源状态读取失败: ").append(it.message).append('\n') }
 
+        sb.append("\n---- 仪表主题 ----\n")
+        runCatching {
+            sb.append(com.cardesk.launcher.cluster.ClusterThemeService.diagnosticsText(app)).append('\n')
+        }.onFailure { sb.append("仪表主题状态读取失败: ").append(it.message).append('\n') }
+
         sb.append("\n---- 定位状态 ----\n")
         runCatching { sb.append(com.cardesk.launcher.core.Permissions.describeLocationState(app)).append('\n') }
             .onFailure { sb.append("定位状态读取失败: ").append(it.message).append('\n') }
