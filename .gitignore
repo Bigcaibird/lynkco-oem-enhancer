@@ -11,3 +11,8 @@ oem-apks/
 oem-base/
 XCLauncher3-*.apk
 log/
+
+# Local release scripts & signing keys
+tools/publish_r2.py
+tools/publish_dock_plugins_r2.py
+platform-key/
