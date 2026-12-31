@@ -1050,28 +1050,7 @@ class ScenePage(context: Context) : View(context) {
     private fun sameVehicleInfo(a: VehicleInfo?, b: VehicleInfo?): Boolean {
         if (a === b) return true
         if (a == null || b == null) return false
-        return a.rangeKm == b.rangeKm &&
-            a.odometerKm == b.odometerKm &&
-            a.speedKmh == b.speedKmh &&
-            a.gear == b.gear &&
-            a.ambientTemp == b.ambientTemp &&
-            a.fuelPercent == b.fuelPercent &&
-            a.fuelLiters == b.fuelLiters &&
-            a.doorsClosed == b.doorsClosed &&
-            a.doorsAllClosed == b.doorsAllClosed &&
-            a.hoodClosed == b.hoodClosed &&
-            a.trunkClosed == b.trunkClosed &&
-            a.windowsAllClosed == b.windowsAllClosed &&
-            a.avgFuelConsumption == b.avgFuelConsumption &&
-            a.tripFuelConsumption == b.tripFuelConsumption &&
-            a.tripKm == b.tripKm &&
-            a.tripDurationMs == b.tripDurationMs &&
-            a.trip1Km == b.trip1Km &&
-            a.trip1DurationMin == b.trip1DurationMin &&
-            a.trip1AvgFuel == b.trip1AvgFuel &&
-            a.tires.contentEquals(b.tires) &&
-            (a.windowsOpen === b.windowsOpen ||
-                (a.windowsOpen != null && b.windowsOpen != null && a.windowsOpen.contentEquals(b.windowsOpen)))
+        return a.sameContentAs(b)
     }
 
     fun bind(info: VehicleInfo, state: HvacState, wallpaper: Int) {

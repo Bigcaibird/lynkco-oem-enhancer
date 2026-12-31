@@ -30,9 +30,9 @@ class StatusBarView(context: Context) : View(context) {
 
     var timeText: String = "9:41"
     var dateText: String = "10月21日 周二"
-    var rangeText: String = "386 km"
-    var outdoorText: String = "26.5°"
-    var sourceText: String = "模拟车辆"
+    var rangeText: String = "--"
+    var outdoorText: String = "--"
+    var sourceText: String = "未连接"
 
     var onSettings: (() -> Unit)? = null
     var onVehicle: (() -> Unit)? = null

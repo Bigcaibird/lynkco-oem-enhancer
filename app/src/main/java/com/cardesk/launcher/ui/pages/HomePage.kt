@@ -84,7 +84,7 @@ class HomePage(context: Context, private val pal: Palette) : FrameLayout(context
         vehicle.addView(Cards.gap(context, 22))
         val rangeRow = Cards.row(context)
         rangeRow.gravity = Gravity.BOTTOM
-        rangeValue = Cards.value(context, pal, "386", 78f)
+        rangeValue = Cards.value(context, pal, "--", 78f)
         rangeRow.addView(rangeValue)
         rangeRow.addView(Cards.vgap(context, 12))
         val rangeUnit = Cards.unit(context, pal, "km 续航")
@@ -95,14 +95,14 @@ class HomePage(context: Context, private val pal: Palette) : FrameLayout(context
         vehicle.addView(rangeRow, Ui.linear(-1, 90))
 
         vehicle.addView(Cards.gap(context, 26))
-        ambientValue = Cards.value(context, pal, "26.5 °C", 30f)
+        ambientValue = Cards.value(context, pal, "--", 30f)
         speedValue = Cards.value(context, pal, "0 km/h", 30f)
-        odometerValue = Cards.value(context, pal, "12,480 km", 30f)
-        vehicle.addView(Cards.kv(context, pal, "车外温度", "26.5 °C").also { ambientValue.tag = it })
+        odometerValue = Cards.value(context, pal, "--", 30f)
+        vehicle.addView(Cards.kv(context, pal, "车外温度", "--").also { ambientValue.tag = it })
         vehicle.addView(Cards.gap(context, 14))
         vehicle.addView(Cards.kv(context, pal, "车速", "0 km/h"))
         vehicle.addView(Cards.gap(context, 14))
-        vehicle.addView(Cards.kv(context, pal, "总里程", "12,480 km"))
+        vehicle.addView(Cards.kv(context, pal, "总里程", "--"))
         vehicle.addView(Cards.gap(context, 26))
         vehicle.addView(Cards.caption(context, pal, "胎压 (bar)", 22f))
         vehicle.addView(Cards.gap(context, 12))
@@ -231,7 +231,7 @@ class HomePage(context: Context, private val pal: Palette) : FrameLayout(context
         }
         subtitle.text = "欢迎回来 · $source"
 
-        gearChip.bind("${info.gear} 挡", info.gear == "P")
+        gearChip.bind(if (info.gear.isNotBlank()) "${info.gear} 挡" else "--", info.gear == "P")
         setValue(rangeValue, if (info.rangeKm >= 0) info.rangeKm.toString() else "--")
         ambientValue.text = fmtTemp(info.ambientTemp)
         speedValue.text = "${info.speedKmh} km/h"

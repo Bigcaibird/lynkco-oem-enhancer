@@ -60,13 +60,12 @@ object Diagnostics {
     private const val STAMP_FMT = "yyyyMMdd-HHmmss"
 
     /**
-     * 打进诊断包的日志总字节上限（2MB）。
+     * 打进诊断包的日志总字节上限（8MB 未压缩，zip 压缩后约 0.7~1.2MB）。
      *
-     * 日志文件本身有 4MB 上限，压缩后一般远小于此，
-     * 但保险起见还是限一下 —— 诊断包要写到公共目录，车机存储紧张。
-     * 超了只带**最新**的那部分，并在 summary 里注明截断了。
+     * 日志文件本身有 16MB 上限，适当放宽导出包预算以便保留更长跨度的排障上下文，
+     * 同时仍对公共目录占用封顶。超了只带**最新**的那部分，并在 summary 里注明截断了。
      */
-    private const val PACK_LOG_BYTES = 2L * 1024 * 1024
+    internal const val PACK_LOG_BYTES = 8L * 1024 * 1024
 
     /** 诊断包文件名前缀（用于识别并清理旧包）。 */
     private const val PACK_NAME_PREFIX = "cardesk-logs-"

@@ -364,10 +364,15 @@ object AmbientLightController {
 
     /** 换成真的氛围灯通道。 */
     fun setApi(impl: AmbientLightApi) {
+        val prev = api
         api = impl
         // 新通道要立刻继承当前的引擎/模式策略（写入层限速跟不跟引擎走）。
         impl.setDeltaELimitEnabled(!legacyMode && !jumpMode)
-        Logx.i(LogTags.AMBIENT, "氛围灯通道已切换", "backend" to impl.backendName)
+        if (prev.backendName != impl.backendName) {
+            Logx.i(LogTags.AMBIENT, "氛围灯通道已切换", "backend" to impl.backendName)
+        } else {
+            Logx.d(LogTags.AMBIENT, "氛围灯通道已切换", "backend" to impl.backendName)
+        }
     }
 
     /** 当前通道。 */
@@ -1382,19 +1387,17 @@ object AmbientLightController {
     const val PUBLISH_INTERVAL_MS = 50L
 
     /**
-     * 逐帧日志的间隔（毫秒）—— 50ms（= 写入频率）。
+     * 逐帧日志的 Logcat 间隔（毫秒）—— 1s 最多一条，避免高频刷屏。
      */
-    const val FRAME_LOG_INTERVAL_MS = 50L
+    const val FRAME_LOG_INTERVAL_MS = 1_000L
 
     /**
-     * 逐帧日志的**落盘**间隔（毫秒）—— 250ms。
+     * 逐帧日志的**落盘**间隔（毫秒）—— 15s 最多一条。
      *
-     * Logcat 里仍是 [FRAME_LOG_INTERVAL_MS]（50ms），
-     * 落盘放宽到 250ms —— 内容每帧都变，去重抓不住，
-     * 只能按频率压。4 行/秒足够看出「在动」，
-     * 而 4MB 的日志预算能撑 40 分钟而不是 2 分钟。
+     * 内容每帧都变，同内容去重抓不住，旧值 250ms（4 行/秒）占用了大量实车日志预算。
+     * 放宽到 15s 后仍可从诊断包确认氛围灯在流动，同时把落盘量压缩 60 倍。
      */
-    const val FRAME_LOG_FILE_INTERVAL_MS = 250L
+    const val FRAME_LOG_FILE_INTERVAL_MS = 15_000L
 
     /**
      * 「没有声音」的判定阈值（相对电平）。

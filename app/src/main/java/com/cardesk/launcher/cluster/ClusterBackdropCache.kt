@@ -31,15 +31,19 @@ class ClusterBackdropCache(private val context: Context) {
         }
         release()
         val bmp = when (theme) {
+            ClusterTheme.SCIFI_CYBER,
+            ClusterTheme.CYBER_MECHA -> buildCyberBackdrop()
+            ClusterTheme.PURE_MINIMAL,
+            ClusterTheme.NORDIC_ZEN -> buildNordicBackdrop()
+            ClusterTheme.ANIME_POP,
+            ClusterTheme.LIQUID_NEBULA -> buildNebulaBackdrop()
+            ClusterTheme.TRACK_WTCR,
             ClusterTheme.WTCR_RACING -> decodeAssetWebp("cluster_themes/bg_cluster_wtcr.webp")
             ClusterTheme.SYNTHWAVE_VINYL -> decodeAssetWebp("cluster_themes/bg_cluster_synthwave.webp")
             ClusterTheme.EVA_MECHA -> decodeAssetWebp("cluster_themes/bg_cluster_eva_mecha.webp")
             ClusterTheme.ORIENTAL_INK -> decodeAssetWebp("cluster_themes/bg_cluster_oriental_ink.webp")
             ClusterTheme.GT_TWIN_DIAL -> decodeAssetWebp("cluster_themes/bg_cluster_gt_carbon.webp")
             ClusterTheme.FIGHTER_HUD -> buildFighterBackdrop()
-            ClusterTheme.CYBER_MECHA -> buildCyberBackdrop()
-            ClusterTheme.NORDIC_ZEN -> buildNordicBackdrop()
-            ClusterTheme.LIQUID_NEBULA -> buildNebulaBackdrop()
         }
         cachedTheme = theme
         cachedBitmap = bmp

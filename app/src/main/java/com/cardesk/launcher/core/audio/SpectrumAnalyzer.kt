@@ -247,9 +247,23 @@ class SpectrumAnalyzer private constructor() {
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
             val list = configs ?: emptyList()
+            // 主路径（输出混音）在跑时不依赖隐藏 API 会话 id，避免每次提示音/播报都刷 INFO 与反射告警
+            if (source == Source.OUTPUT_MIX) {
+                Logx.dThrottled(
+                    LogTags.AMBIENT,
+                    "ambient-playback-cfg",
+                    PLAYBACK_CFG_LOG_INTERVAL_MS,
+                    "播放配置变化",
+                    "count" to list.size,
+                    "source" to sourceLabel,
+                )
+                return
+            }
             val id = list.firstNotNullOfOrNull { sessionIdOf(it) } ?: 0
-            Logx.i(
+            Logx.dThrottled(
                 LogTags.AMBIENT,
+                "ambient-playback-cfg-fallback",
+                PLAYBACK_CFG_FALLBACK_LOG_INTERVAL_MS,
                 "播放配置变化",
                 "count" to list.size,
                 "sessionId" to id,
@@ -257,8 +271,6 @@ class SpectrumAnalyzer private constructor() {
                 "note" to if (id == 0) "拿不到会话 id（隐藏 API 可能被拦）" else "",
             )
             if (id == 0) return
-            // 主路径在跑 → 会话 id 只作诊断用，不再重复挂一个 Visualizer
-            if (source == Source.OUTPUT_MIX) return
             if (source == Source.SESSION && id == sessionId) return
             attachSession(id)
         }
@@ -647,6 +659,12 @@ class SpectrumAnalyzer private constructor() {
 
         /** 静音判定电平阈值。 */
         private const val SILENCE_LEVEL_THRESHOLD = 0.005f
+
+        /** 主路径运行时的播放配置变化落盘节流（毫秒）。 */
+        internal const val PLAYBACK_CFG_LOG_INTERVAL_MS = 30_000L
+
+        /** 兜底路径（按会话挂载）时的播放配置变化落盘节流（毫秒）。 */
+        internal const val PLAYBACK_CFG_FALLBACK_LOG_INTERVAL_MS = 10_000L
 
         @Volatile
         private var instance: SpectrumAnalyzer? = null

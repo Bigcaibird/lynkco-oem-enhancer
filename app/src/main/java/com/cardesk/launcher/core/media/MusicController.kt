@@ -2488,8 +2488,17 @@ class MusicController private constructor() {
         val tracker = MusicSessionTracker.get()
         val pkg = tracker.controllablePackage()
         if (pkg == null) {
+            val started = tracker.coldStartPlayFromMediaKey(source)
+            if (started) {
+                rememberMediaKey(MediaKeyPolicy.KEYCODE_MEDIA_PLAY_PAUSE, downTimeMs)
+                Logx.i(
+                    LogTags.MEDIA, "媒体键：没有活动会话，冷启动目标播放器",
+                    "source" to source,
+                )
+                return true
+            }
             Logx.i(
-                LogTags.MEDIA, "媒体键：没有活动会话，吞掉（不拉起播放器）",
+                LogTags.MEDIA, "媒体键：没有活动会话且无可用目标，放行",
                 "source" to source,
             )
             return false
@@ -2505,7 +2514,8 @@ class MusicController private constructor() {
     /**
      * 媒体键（126 播放 / 127 暂停）的**绝对语义**入口。
      *
-     * 与 [toggleFromMediaKey] 同一条红线：没有会话时不下发、不拉起播放器。
+     * - 126（播放）：没有会话时放开冷启动默认/选定播放器；
+     * - 127（暂停）：没有会话时不下发、不拉起播放器。
      *
      * @param downTimeMs 本条 `KeyEvent.downTime`，用于识别同一次物理按下的多条路
      * @return 是否真的下发了控制命令
@@ -2526,8 +2536,19 @@ class MusicController private constructor() {
         val tracker = MusicSessionTracker.get()
         val pkg = tracker.controllablePackage()
         if (pkg == null) {
+            if (desired) {
+                val started = tracker.coldStartPlayFromMediaKey("媒体键播放")
+                if (started) {
+                    rememberMediaKey(keyCode, downTimeMs)
+                    Logx.i(
+                        LogTags.MEDIA, "媒体键（绝对语义）：没有活动会话，冷启动目标播放器",
+                        "desired" to true,
+                    )
+                    return true
+                }
+            }
             Logx.i(
-                LogTags.MEDIA, "媒体键（绝对语义）：没有活动会话，吞掉（不拉起播放器）",
+                LogTags.MEDIA, "媒体键（绝对语义）：没有活动会话，忽略（不拉起播放器）",
                 "desired" to desired,
             )
             return false

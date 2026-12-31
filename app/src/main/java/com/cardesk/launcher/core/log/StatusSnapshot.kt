@@ -32,7 +32,7 @@ object StatusSnapshot {
         sb.append("日志：级别 ").append(Logx.level().label)
             .append("，文件 ").append(Logx.logDirectory()?.listFiles()?.size ?: 0).append(" 份")
             .append("，占用 ").append(Logx.totalBytes() / 1024).append(" KB")
-            .append("（上限 ").append(FileLogSink.MAX_TOTAL_BYTES / 1024).append(" KB）")
+            .append("（上限 ").append(Diagnostics.humanBytes(FileLogSink.MAX_TOTAL_BYTES)).append("）")
             // 落盘平均耗时 —— 旧写法每行要「开→seek→写→关」，
             // 实车上一次 2~5ms；现在是常驻句柄 + 一次 write()。
             .append("，落盘 ").append(Logx.avgWriteMicros()).append(" µs/行")

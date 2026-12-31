@@ -21,6 +21,8 @@ data class ApkEntry(
     val size: Long,
     val sha256: String,
     val addedAt: String,
+    val packageName: String = "",
+    val versionCode: Long = 0L,
 )
 
 /**
@@ -121,6 +123,9 @@ data class ApkIndex(
             if (!url.startsWith("http://") && !url.startsWith("https://")) return null
             val file = JsonLite.str(map, "file").trim().ifEmpty { url.substringAfterLast('/') }
             val digest = JsonLite.str(map, "sha256").trim().lowercase()
+            val pkg = JsonLite.str(map, "packageName").trim()
+                .ifEmpty { JsonLite.str(map, "pkg").trim() }
+            val verCode = JsonLite.long(map, "versionCode", 0L)
             return ApkEntry(
                 name = JsonLite.str(map, "name").trim().ifEmpty { file.removeSuffix(".apk") },
                 file = file,
@@ -129,6 +134,8 @@ data class ApkIndex(
                 // 不是 64 位十六进制就当没有摘要（不猜、不半信）
                 sha256 = if (digest.length == 64 && digest.all { it in "0123456789abcdef" }) digest else "",
                 addedAt = JsonLite.str(map, "addedAt").trim(),
+                packageName = pkg,
+                versionCode = verCode,
             )
         }
 

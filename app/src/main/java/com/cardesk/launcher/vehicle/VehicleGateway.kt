@@ -208,5 +208,6 @@ interface VehicleGateway {
         const val CHANNEL_ECARX = "ecarx"
         const val CHANNEL_CARLIB = "carlib"
         const val CHANNEL_MOCK = "mock"
+        const val CHANNEL_DISCONNECTED = "disconnected"
     }
 }

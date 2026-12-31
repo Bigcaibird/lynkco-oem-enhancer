@@ -150,11 +150,11 @@ object McDoorSignals {
      */
     const val NEGATIVE_CACHE_WHEN_CHANNEL_DOWN_MS = 5_000L
 
-    private var cached: McDoorState? = null
-    private var cachedAt = 0L
+    @Volatile private var cached: McDoorState? = null
+    @Volatile private var cachedAt = 0L
 
     /** 确认「读不到」的时刻；在这之前不再试。 */
-    private var unavailableUntil = 0L
+    @Volatile private var unavailableUntil = 0L
 
     /**
      * 一次读取的结果。
@@ -186,11 +186,20 @@ object McDoorSignals {
     fun read(): McDoorState? {
         val now = System.currentTimeMillis()
         cached?.let { if (now - cachedAt < CACHE_MS) return it }
+        if (CarProperties.isCatalogPending()) return null
         // 负缓存：这一档不存在时不要每秒问 5 次
         if (now < unavailableUntil) return null
 
         if (!CarProperties.isAvailable()) {
             unavailableUntil = now + NEGATIVE_CACHE_WHEN_CHANNEL_DOWN_MS
+            return null
+        }
+
+        // 权威清单明确表明 5 个 MC 车门属性均未注册时直接跳过，不再每分钟发出 55 次无效 Binder 调用
+        val allUnregistered = DOOR_PROPS.all { CarProperties.isPropertyRegistered(it) == false } &&
+            CarProperties.isPropertyRegistered(PROP_TRUNK) == false
+        if (allUnregistered) {
+            unavailableUntil = Long.MAX_VALUE
             return null
         }
 
@@ -246,6 +255,9 @@ object McDoorSignals {
      * 区域号：整车级属性传 `0`；属性清单里有区域就按区域逐个试。
      */
     private fun readValue(propId: Int): Sample {
+        if (CarProperties.isPropertyRegistered(propId) == false) {
+            return Sample(null, null, null, 0, "unregistered")
+        }
         val areas = CarProperties.availableAreas(propId)
         val zones = if (areas != null && areas.isNotEmpty()) areas.toList() else listOf(0)
 

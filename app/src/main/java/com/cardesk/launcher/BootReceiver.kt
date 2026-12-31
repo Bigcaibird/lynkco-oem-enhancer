@@ -63,6 +63,7 @@ class BootReceiver : BroadcastReceiver() {
         // 默认值是「开」，所以老用户升级后的开机行为跟今天一模一样。
         if (fused) {
             Logx.i(LogTags.APP, "融合运行态：开机不显式拉桌面（HOME 由原厂 launcher 自己起）")
+            com.cardesk.launcher.core.media.OfficialMediaBridge.onBootCompleted()
         } else if (prefs.bootAutostart) {
             val launch = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

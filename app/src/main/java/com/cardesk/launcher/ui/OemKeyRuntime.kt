@@ -152,6 +152,9 @@ object OemKeyRuntime {
      * 来自 `Input.requestKeysInterception` 或 `EcarxSignals.SIG_VOICE` 的实时按下/抬起。
      */
     fun onRawVoiceKey(context: Context, keyCode: Int, down: Boolean, source: String) {
+        val app = context.applicationContext ?: context
+        val prefs = attachedPrefs ?: Prefs(app)
+        if (!prefs.keysEnhanced) return
         val now = SystemClock.uptimeMillis()
         if (source == "signal" && lastRawInputAt >= 0L && now - lastRawInputAt <= INPUT_SIGNAL_ARBITRATION_MS) {
             return
@@ -160,9 +163,6 @@ object OemKeyRuntime {
             lastRawInputAt = now
         }
         lastRawVoiceAt = now
-        val app = context.applicationContext ?: context
-        val prefs = attachedPrefs ?: Prefs(app)
-        if (!prefs.keysEnhanced) return
         val executor = attached ?: headless(app, prefs)
         val action = if (down) android.view.KeyEvent.ACTION_DOWN else android.view.KeyEvent.ACTION_UP
         mainHandler.post {

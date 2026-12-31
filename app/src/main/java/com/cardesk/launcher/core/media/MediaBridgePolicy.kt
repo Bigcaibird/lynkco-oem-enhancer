@@ -191,6 +191,64 @@ object MediaBridgePolicy {
     fun wirePlayback(playing: Boolean): Int = if (playing) 1 else 0
 
     /**
+     * 是否应当调用原车 `updateCurrentProgress`（纯逻辑，可单测）。
+     *
+     * 对齐 E03 原车多媒体（`XCMedia2` `PlayerProgressManager` / `WeCarFlow`）：
+     * - 仅在真正播放中（`playing == true`）才上报进度；暂停/停止时绝不调用，
+     *   避免不断重新拉起 E03 `XCDimInteractionService.Timer` 的 600ms MCU 定时发包；
+     * - 非强制同步时，需同时满足最小间隔且进度确实变化。
+     */
+    fun shouldPushProgress(
+        playing: Boolean,
+        positionMs: Long,
+        lastPushedPositionMs: Long,
+        elapsedSinceLastPushMs: Long,
+        minIntervalMs: Long = 1_000L,
+        force: Boolean = false,
+    ): Boolean {
+        if (!playing) return false
+        if (force) return true
+        if (elapsedSinceLastPushMs < minIntervalMs) return false
+        return positionMs != lastPushedPositionMs
+    }
+
+    /**
+     * E03 仪表封面单次推送口径（纯逻辑，可单测）。
+     *
+     * - 非 E03（如 820A 走独立 `DimSupportService`）：保持候选封面原样；
+     * - E03 蓝牙音乐：对齐原车 `MediaCenterHelper.e() == true`，不推封面；
+     * - E03 在线音乐：同一首歌一旦推送过非空封面 URI 即锁定，后续不再因 `http://` ↔ `content://`
+     *   或位图尺寸升级而二次/三次重复灌包到 `XCDimInteractionService`（254B TGA 多帧 CAN）。
+     */
+    fun resolveSinglePushArtwork(
+        isE03: Boolean,
+        source: String?,
+        songKey: String,
+        candidateArtwork: String,
+        lockedSongKey: String,
+        lockedArtwork: String,
+    ): String {
+        if (!isE03) return candidateArtwork
+        if (isRelayOnly(source)) return ""
+        if (songKey.isNotEmpty() && songKey == lockedSongKey && lockedArtwork.isNotEmpty()) {
+            return lockedArtwork
+        }
+        return candidateArtwork
+    }
+
+    /**
+     * 是否应当下发 `updateMusicPlaybackState`（纯逻辑，可单测）。
+     *
+     * E03 `XSFMediaCenter` 原厂 `MusicPlaybackInfoHolder.isEqual()` 存在 `!str4.equals(...)`
+     * 取反缺陷导致服务端去重恒为 false；调用方必须在本地按完整状态指纹去重。
+     */
+    fun shouldPushPlaybackState(
+        currentSig: String,
+        lastPushedSig: String,
+        force: Boolean = false,
+    ): Boolean = force || currentSig != lastPushedSig
+
+    /**
      * 原车媒体桥的**来源合并**结果。
      */
     enum class BridgeSource {

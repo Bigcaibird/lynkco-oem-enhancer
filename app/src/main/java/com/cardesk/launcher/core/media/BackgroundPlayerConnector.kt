@@ -134,54 +134,59 @@ object BackgroundPlayerConnector {
             if (!settled) finish(Result(false, "连接超时"))
         }, CONNECT_TIMEOUT_MS)
 
-        try {
-            browser = MediaBrowser(
-                app,
-                component,
-                object : MediaBrowser.ConnectionCallback() {
-                    override fun onConnected() {
-                        Logx.i(
-                            LogTags.MEDIA,
-                            "后台起播：浏览器服务已连接",
-                            "pkg" to packageName,
-                            "service" to browserServiceClass,
-                        )
-                        val token: MediaSession.Token? = try {
-                            browser?.sessionToken
-                        } catch (error: RuntimeException) {
-                            Logx.w(LogTags.MEDIA, "后台起播：取会话令牌失败", error, "pkg" to packageName)
-                            null
-                        }
-                        if (token == null) {
-                            finish(Result(false, "会话令牌为空"))
-                            return
-                        }
-                        // 服务绑定好 ≠ 会话已挂上来，稍等一下再取控制器。
-                        handler.postDelayed({
-                            if (finished) return@postDelayed
-                            try {
-                                val controller = MediaController(app, token)
-                                onPlay(controller)
-                                settled = true
-                                finish(Result(true))
+        // MediaBrowser 内部会创建 Handler，必须在主线程 Looper 上构造与连接，
+        // 否则在后台初始化线程调用会直接抛 RuntimeException 导致误降级拉前台。
+        handler.post {
+            if (finished) return@post
+            try {
+                browser = MediaBrowser(
+                    app,
+                    component,
+                    object : MediaBrowser.ConnectionCallback() {
+                        override fun onConnected() {
+                            Logx.i(
+                                LogTags.MEDIA,
+                                "后台起播：浏览器服务已连接",
+                                "pkg" to packageName,
+                                "service" to browserServiceClass,
+                            )
+                            val token: MediaSession.Token? = try {
+                                browser?.sessionToken
                             } catch (error: RuntimeException) {
-                                Logx.w(LogTags.MEDIA, "后台起播：拿控制器失败", error, "pkg" to packageName)
-                                finish(Result(false, "拿控制器失败：" + error.javaClass.simpleName))
+                                Logx.w(LogTags.MEDIA, "后台起播：取会话令牌失败", error, "pkg" to packageName)
+                                null
                             }
-                        }, SESSION_SETTLE_MS)
-                    }
+                            if (token == null) {
+                                finish(Result(false, "会话令牌为空"))
+                                return
+                            }
+                            // 服务绑定好 ≠ 会话已挂上来，稍等一下再取控制器。
+                            handler.postDelayed({
+                                if (finished) return@postDelayed
+                                try {
+                                    val controller = MediaController(app, token)
+                                    onPlay(controller)
+                                    settled = true
+                                    finish(Result(true))
+                                } catch (error: RuntimeException) {
+                                    Logx.w(LogTags.MEDIA, "后台起播：拿控制器失败", error, "pkg" to packageName)
+                                    finish(Result(false, "拿控制器失败：" + error.javaClass.simpleName))
+                                }
+                            }, SESSION_SETTLE_MS)
+                        }
 
-                    override fun onConnectionFailed() {
-                        // 汽水就是这样：服务在，但 `onGetRoot()` 返回 null，不接外部客户端。
-                        finish(Result(false, "播放器不接受外部连接"))
-                    }
-                },
-                null,
-            )
-            browser.connect()
-        } catch (error: RuntimeException) {
-            Logx.w(LogTags.MEDIA, "后台起播：连接异常", error, "pkg" to packageName)
-            finish(Result(false, "连接异常：" + error.javaClass.simpleName))
+                        override fun onConnectionFailed() {
+                            // 汽水就是这样：服务在，但 `onGetRoot()` 返回 null，不接外部客户端。
+                            finish(Result(false, "播放器不接受外部连接"))
+                        }
+                    },
+                    null,
+                )
+                browser?.connect()
+            } catch (error: RuntimeException) {
+                Logx.w(LogTags.MEDIA, "后台起播：连接异常", error, "pkg" to packageName)
+                finish(Result(false, "连接异常：" + error.javaClass.simpleName))
+            }
         }
 
         // 立刻返回「已发起」；真实结果走上面的回调与超时。

@@ -216,6 +216,30 @@ object BodyState {
         // —— 源1：car_signal 的 6 项（第一档）——
         val items = if (signalsReady) EcarxSignals.bodyItems() else emptyList()
         val allClosedFromSignal = aggregateAllClosed(items)
+        val signalComplete = items.size >= ITEM_COUNT && (0 until ITEM_COUNT).all { items[it] != null }
+        if (signalComplete && allClosedFromSignal != null) {
+            val result = Result(
+                valid = true,
+                allClosed = allClosedFromSignal,
+                doors = items.subList(0, DOOR_COUNT),
+                hood = items[HOOD_INDEX],
+                trunk = items[TRUNK_INDEX],
+                source = SOURCE_CAR_SIGNAL,
+            )
+            if (result != lastLoggedResult) {
+                lastLoggedResult = result
+                Logx.d(
+                    LogTags.SIGNAL,
+                    "车身状态",
+                    "source" to result.source,
+                    "valid" to true,
+                    "allClosed" to allClosedFromSignal,
+                    "items" to items.joinToString(",") { c -> c?.let { if (it) "关" else "开" } ?: "?" },
+                    "doors" to (result.doors?.joinToString(",") { c -> c?.let { if (it) "关" else "开" } ?: "?" } ?: "不可读"),
+                )
+            }
+            return result
+        }
 
         // 源2：IDoorAndWindow（车机原生 BCM 布尔，）——
         if (context != null) OemDoorWindowSignals.attach(context)
@@ -223,7 +247,7 @@ object BodyState {
         val allClosedFromOem = aggregateAllClosed(oem ?: emptyList())
 
         // —— 源3：BCM_DOOR_POS（AdaptAPI 属性通道）——
-        val adapt = AdaptapiBody.readDoors(gw)
+        val adapt = AdaptapiBody.readDoors(gw, suppressFailLog = allClosedFromSignal != null)
 
         // —— 源4：DOOR_POS 属性（propertyId 373295872）——
         val prop = CarBodySignals.readDoorsViaProperty()

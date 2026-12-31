@@ -110,7 +110,7 @@ object TripDataReader {
 
     /** 注册出去的两个监听代理（500ms / 5000ms），断开时都要注销。 */
     private val listeners = ArrayList<Any>(2)
-    private var started = false
+    @Volatile private var started = false
     private var lastError: String? = null
 
     /**
@@ -118,6 +118,7 @@ object TripDataReader {
      *
      * @param carHandle `Car.create(context)` 的返回值（本身就是 `ICar`）
      */
+    @Synchronized
     fun attach(carHandle: Any?) {
         if (carHandle == null) return
         if (started) return
@@ -164,6 +165,7 @@ object TripDataReader {
      * 行程里程/时长会随 重新读到，这里也不清，
      * 免得两个口径在重建窗口里对不上。
      */
+    @Synchronized
     fun detach() {
         val td = tripData
         if (td != null) {

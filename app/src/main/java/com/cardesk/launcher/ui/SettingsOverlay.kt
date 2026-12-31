@@ -402,7 +402,6 @@ class SettingsOverlay(
             "网络与升级",
             listOf(
                 NavItem("lan", "局域网传输"),
-                NavItem("apkstore", "云端应用"),
                 NavItem("update", "在线更新"),
             ),
         ),
@@ -926,6 +925,11 @@ class SettingsOverlay(
     /** 导入 / 删除自定义壁纸后重建「壁纸」页（预览与按钮状态要跟着变）。 */
     fun refreshWallpaperPage() {
         if (selectedKey == "wallpaper") select("wallpaper")
+    }
+
+    /** 回到「启动与开机」页时刷新当前桌面工作区页面列表（增删/重排桌面页后立即可见）。 */
+    fun refreshBootPage() {
+        if (selectedKey == "boot") select("boot")
     }
 
     /**
@@ -1767,41 +1771,75 @@ class SettingsOverlay(
         options: List<String>,
         selectedIndex: Int,
         height: Int = ROW_H,
+        subtitle: String? = null,
         onPick: (Int) -> Unit,
     ) {
-        // —— 行：标题 + 右侧「当前值 ⌄」 ——
-        val holder = FrameLayout(context)
-        holder.addView(
-            Ui.text(context, label, ROW_TITLE, pal.text, bold = true).apply {
-                gravity = Gravity.CENTER_VERTICAL
+        // —— 行：与 [row] 统一的磨砂卡片行（水平 LinearLayout 自适应宽/窄双栏，左主/副标题 + 右侧「当前值 ⌄」胶囊） ——
+        val holder = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = oemCardBg(context, glassPal.softBg, glassPal.border, ROW_RADIUS)
+            setPadding(20, 0, 20, 0)
+        }
+        val textBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        textBox.addView(
+            Ui.text(context, label, ROW_TITLE, glassPal.textMain, bold = true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
             },
-            FrameLayout.LayoutParams(CHIP_LABEL_W, -1),
+            LinearLayout.LayoutParams(-1, -2),
         )
+        if (!subtitle.isNullOrEmpty()) {
+            textBox.addView(
+                Ui.text(context, subtitle, ROW_SUB, glassPal.textSub).apply { tag = SUBTITLE_MARK },
+                LinearLayout.LayoutParams(-1, -2).also { it.topMargin = 4 },
+            )
+        }
 
-        val valueText = Ui.text(context, options.getOrNull(selectedIndex) ?: "未选择", 16f, pal.text).apply {
+        val valueText = Ui.text(context, options.getOrNull(selectedIndex) ?: "未选择", 15f, glassPal.textMain).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = 520
             // 打标记，测试才能从视图树里把「当前值」挑出来
             // （见 [SettingsCopyTest]）。
             tag = DROPDOWN_VALUE_MARK
         }
-        val chevron = Ui.text(context, "⌄", 16f, pal.textDim).apply { gravity = Gravity.CENTER }
+        val chevron = Ui.text(context, "⌄", 16f, glassPal.textSub).apply { gravity = Gravity.CENTER }
         val valueBox = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // 值胶囊与 [pickerRow] 同款：surfaceSoft 底 + 1px 玻璃描边 + 行圆角。
-            background = Ui.round(pal.surfaceSoft, ROW_RADIUS, 1f, Skin.GLASS_STROKE)
-            setPadding(24, 12, 20, 12)
+            background = oemCardBg(context, glassPal.cardBg, glassPal.border, BUTTON_RADIUS)
+            setPadding(20, 10, 16, 10)
             isClickable = true
         }
         valueBox.addView(valueText, LinearLayout.LayoutParams(-2, -2))
-        valueBox.addView(chevron, LinearLayout.LayoutParams(-2, -2).also { it.leftMargin = 12 })
+        valueBox.addView(chevron, LinearLayout.LayoutParams(-2, -2).also { it.leftMargin = 10 })
+
+        holder.addView(
+            textBox,
+            LinearLayout.LayoutParams(0, -2, 1f).also { it.rightMargin = 16 },
+        )
         holder.addView(
             valueBox,
-            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END),
+            LinearLayout.LayoutParams(-2, -2),
         )
+        // 按实际行宽动态限制值胶囊最大宽度（单栏最大 520px，双栏窄卡不超过行宽 48%），杜绝长文案挤压左侧标题。
+        holder.addOnLayoutChangeListener { v, left, _, right, _, _, _, _, _ ->
+            val w = right - left
+            if (w > 0) {
+                val cap = (w * 0.48f).toInt().coerceIn(180, 520)
+                if (valueText.maxWidth != cap) {
+                    valueText.maxWidth = cap
+                }
+            }
+        }
 
-        hostCol.addView(holder, LinearLayout.LayoutParams(-1, height))
-        hairline()
+        val effectiveH = if (subtitle.isNullOrEmpty()) height.coerceAtMost(84) else height.coerceAtLeast(88)
+        hostCol.addView(holder, LinearLayout.LayoutParams(-1, effectiveH).also { it.bottomMargin = 10 })
 
         // —— 展开面板：直接挂在 body 里、紧跟这一行 ——
         //
@@ -1810,23 +1848,19 @@ class SettingsOverlay(
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            background = Ui.round(pal.surfaceSoft, ROW_RADIUS, 1f, Skin.GLASS_STROKE)
-            setPadding(0, 6, 0, 6)
+            background = oemCardBg(context, glassPal.softBg, glassPal.border, ROW_RADIUS)
+            setPadding(8, 8, 8, 8)
         }
         hostCol.addView(panel, LinearLayout.LayoutParams(-1, -2).also {
-            // 面板**底部**也要留间距 ——
-            // 不留的话展开的列表会直接贴住下面那一行（跟 actionButton 那个毛病一样）。
-            // GONE 时这个 margin 不生效，收起状态不占任何空间。
-            it.bottomMargin = 20
+            it.bottomMargin = 14
         })
 
         // 当前选中项的画法（选中 = 强调色底 + 强调色字 + 加粗）。
         fun paintOption(item: TextView, active: Boolean) {
-            item.setTextColor(if (active) pal.accent else pal.textDim)
+            item.setTextColor(if (active) glassPal.accent else glassPal.textMain)
             item.typeface = Typeface.create(Typeface.DEFAULT, if (active) Typeface.BOLD else Typeface.NORMAL)
             item.background = if (active) {
-                // 选中 = accent 12% 底（画板口径），圆角跟行一致。
-                Ui.round(pal.accentSoft, ROW_RADIUS)
+                oemCardBg(context, glassPal.accentSoft, glassPal.accentBorder, BUTTON_RADIUS)
             } else {
                 null
             }
@@ -1834,9 +1868,11 @@ class SettingsOverlay(
 
         val optionViews = ArrayList<TextView>()
         options.forEach { text ->
-            val item = Ui.text(context, text, 16f, pal.textDim).apply {
+            val item = Ui.text(context, text, 15f, glassPal.textMain).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(24, 0, 24, 0)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(18, 0, 18, 0)
                 // 打标记，测试才能从视图树里把「展开后的选项」挑出来。
                 tag = DROPDOWN_OPTION_MARK
                 isClickable = true
@@ -1844,7 +1880,7 @@ class SettingsOverlay(
                 Motion.press(this, MotionSpec.PRESS_SCALE_ROW)
             }
             optionViews.add(item)
-            panel.addView(item, LinearLayout.LayoutParams(-1, 56))
+            panel.addView(item, LinearLayout.LayoutParams(-1, 54).also { it.bottomMargin = 4 })
         }
 
         var current = selectedIndex
@@ -2364,7 +2400,7 @@ class SettingsOverlay(
                     val themes = com.cardesk.launcher.cluster.ClusterTheme.values()
                     val currentTheme = com.cardesk.launcher.cluster.ClusterTheme.fromName(prefs.clusterThemeName)
                     val selectedIdx = themes.indexOf(currentTheme).coerceAtLeast(0)
-                    chipRow("主题风格", themes.map { it.label }, selectedIdx) { idx ->
+                    chipRow("主题风格", themes.map { it.label }, selectedIdx, compact = true) { idx ->
                         val picked = themes.getOrNull(idx) ?: return@chipRow
                         val from = prefs.clusterThemeName
                         prefs.clusterThemeName = picked.name
@@ -2814,6 +2850,49 @@ class SettingsOverlay(
      */
     private fun pageBoot() {
         if (oemEnhancedMode) {
+            section("默认首页")
+            val pages = com.cardesk.launcher.oem.OemCardEnhancer.describeWorkspacePages(context)
+            val savedScreenId = prefs.oemDefaultHomeScreenId
+            val savedPageIdx = prefs.oemDefaultHomePageIndex
+            val isAuto = savedScreenId < 0L && savedPageIdx < 0
+            // 匹配规则与 OemCardEnhancer.resolveNavDefaultPageIndex 完全一致：先按 screenId，缺失时按索引兜底
+            val matchedPageIdx = if (isAuto) {
+                -1
+            } else {
+                val byId = if (savedScreenId >= 0L) pages.indexOfFirst { it.screenId == savedScreenId } else -1
+                when {
+                    byId >= 0 -> byId
+                    savedPageIdx in pages.indices -> savedPageIdx
+                    else -> -1
+                }
+            }
+            val optionLabels = ArrayList<String>(pages.size + 1).apply {
+                add("自动（默认）")
+                pages.forEach { p -> add("${p.title} · ${p.subtitle}") }
+            }
+            val selectedOptIdx = if (isAuto || matchedPageIdx < 0) 0 else matchedPageIdx + 1
+            dropdownRow(
+                label = "默认首页页面",
+                options = optionLabels,
+                selectedIndex = selectedOptIdx,
+                subtitle = "开机进入桌面及按底栏 Home 键时默认显示的页面（自动模式优先画中画页）",
+            ) { picked ->
+                val from = "${prefs.oemDefaultHomeScreenId}/${prefs.oemDefaultHomePageIndex}"
+                if (picked <= 0 || picked - 1 !in pages.indices) {
+                    prefs.clearOemDefaultHomePage()
+                    logSetting("oem_default_home_page", "默认首页", from, "auto")
+                    com.cardesk.launcher.oem.OemCardEnhancer.applyDefaultHomePage(jumpNow = true)
+                    Toast.makeText(context, "已恢复自动默认首页", Toast.LENGTH_SHORT).show()
+                } else {
+                    val p = pages[picked - 1]
+                    prefs.oemDefaultHomeScreenId = p.screenId
+                    prefs.oemDefaultHomePageIndex = p.index
+                    logSetting("oem_default_home_page", "默认首页", from, "${p.title}(id=${p.screenId})")
+                    com.cardesk.launcher.oem.OemCardEnhancer.applyDefaultHomePage(jumpNow = true)
+                    Toast.makeText(context, "已将「${p.title} · ${p.subtitle}」设为默认首页", Toast.LENGTH_SHORT).show()
+                }
+            }
+
             section("驾驶模式")
             bootBody()
             section("应用画中画")
@@ -2825,6 +2904,18 @@ class SettingsOverlay(
                 val from = prefs.oemPipAutoLaunch
                 prefs.oemPipAutoLaunch = it
                 logSetting("oem_pip_auto_launch", "自动唤起画中画应用", from, it)
+                onApply?.invoke()
+            }
+            section("应用抽屉")
+            switchRow(
+                "增强应用抽屉",
+                prefs.oemEnhancedDrawerEnabled,
+                subtitle = "开启时接管原厂应用抽屉（左侧分类含系统/已禁用、搜索、置顶、隐藏、排序与长按禁用）；关闭恢复原厂",
+            ) {
+                val from = prefs.oemEnhancedDrawerEnabled
+                prefs.oemEnhancedDrawerEnabled = it
+                com.cardesk.launcher.oem.OemAppDrawerHost.syncEnabledFlag(context, it)
+                logSetting("oem_enhanced_drawer_enabled", "增强应用抽屉", from, it)
                 onApply?.invoke()
             }
             return

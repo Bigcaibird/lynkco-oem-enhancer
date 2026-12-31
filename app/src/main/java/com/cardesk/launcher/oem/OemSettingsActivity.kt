@@ -97,6 +97,7 @@ class OemSettingsActivity : Activity() {
         super.onResume()
         OemCardEnhancer.restoreOemSystemBars(this)
         applyStatusBarTheme(currentNight)
+        settingsOverlay?.refreshBootPage()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

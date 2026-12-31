@@ -40,6 +40,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RemoteViews
 import android.widget.TextView
 import android.widget.Toast
 import com.cardesk.launcher.cluster.ClusterLyricsService
@@ -179,6 +180,42 @@ object OemCardEnhancer {
     fun isDockGlassOverlayEnabled(): Boolean =
         if (OemTargetProfile.usesNativeSystemUiPlugin) systemUiPluginActive else dockRroEnabled
 
+    /**
+     * 运行时同步桌面页码指示器（`page_indicator`）底边距：
+     * - 未装透明底栏插件（原厂不透明底栏）：保持 132px（圆点中心 y=932px，严守在 Dock 顶线 943px 之上）；
+     * - 已装透明底栏插件：再下沉 14px 至 118px（圆点中心 y=946px，居中于卡片底 919px 与 Dock 图标顶 ~980px 之间）。
+     * 仅调整桌面 `page_indicator`，不影响应用抽屉 `apppane_page_indicator`。
+     */
+    private fun syncPageIndicatorPosition(activity: Activity?) {
+        val act = activity ?: launcherActivityRef?.get() ?: return
+        if (act.isFinishing || act.isDestroyed) return
+        if (OemTargetProfile.usesNativeSystemUiPlugin) {
+            val pkg = OemTargetProfile.systemUiPluginPkg
+            val targetVer = OemTargetProfile.systemUiPluginVersion
+            if (pkg.isNotBlank() && targetVer > 0) {
+                val ver = runCatching {
+                    @Suppress("DEPRECATION")
+                    act.applicationContext.packageManager.getPackageInfo(pkg, 0).versionCode
+                }.getOrDefault(0)
+                systemUiPluginActive = ver >= targetVer
+            }
+        }
+        val piId = act.resources.getIdentifier("page_indicator", "id", act.packageName)
+        if (piId == 0) return
+        val piView = act.findViewById<View>(piId) ?: return
+        val lp = piView.layoutParams as? FrameLayout.LayoutParams ?: return
+        val lowered = isDockGlassOverlayEnabled() && !workspaceInEditMode
+        val targetBottomMargin = dpInt(act, if (lowered) 118 else 132)
+        if (lp.bottomMargin != targetBottomMargin) {
+            lp.bottomMargin = targetBottomMargin
+            piView.layoutParams = lp
+            Log.i(
+                TAG,
+                "synced page_indicator bottomMargin=${targetBottomMargin}px (dockGlass=${isDockGlassOverlayEnabled()})",
+            )
+        }
+    }
+
     /** 一键插件安装完成后立即同步 Dock 插件/RRO 状态并刷新桌面毛玻璃与底栏透明态。 */
     @JvmStatic
     fun refreshDockOverlayState(appCtx: Context) {
@@ -194,6 +231,7 @@ object OemCardEnhancer {
             dockRroEnabled = false
             mainHandler.post {
                 activeWallpaperRef?.get()?.refresh()
+                syncPageIndicatorPosition(launcherActivityRef?.get())
                 notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen)
                 mainHandler.postDelayed({ notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen) }, 1800L)
                 mainHandler.postDelayed({ notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen) }, 4000L)
@@ -221,6 +259,7 @@ object OemCardEnhancer {
         dockRroEnabled = ver >= targetVer && enabled
         mainHandler.post {
             activeWallpaperRef?.get()?.refresh()
+            syncPageIndicatorPosition(launcherActivityRef?.get())
             if (dockRroEnabled) appDockBackdrop.ensureBelowNavBar()
         }
     }
@@ -264,6 +303,17 @@ object OemCardEnhancer {
     private var navSplitScreenId: Long = NAV_SPLIT_SCREEN_ID_UNSET
     private var navPipCellX: Int = -1
     private var initialDefaultPageApplied: Boolean = false
+
+    /** 桌面工作区单页摘要（供「设置 → 启动与开机 → 默认首页」直观展示各页内容）。 */
+    data class WorkspacePageInfo(
+        val index: Int,
+        val screenId: Long,
+        val title: String,
+        val subtitle: String,
+    )
+
+    @Volatile
+    private var cachedWorkspacePages: List<WorkspacePageInfo> = emptyList()
     /** 严格单实例表：每种自研卡片在工作区仅允许存在 1 个宿主实例。 */
     private val activeCustomHostByKind = HashMap<OemWidgetKind, WeakReference<AppWidgetHostView>>()
     /** 已绑定的原车自带 AppWidget 宿主集合（用于跟随「桌面组件卡片透明度」热刷新）。 */
@@ -457,6 +507,7 @@ object OemCardEnhancer {
      */
     private const val RECONFIG_RECREATE_WINDOW_MS = 3000L
 
+    private var lastConfigUiNightMask: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var hasPushedVehicleInfo: Boolean = false
 
     private val vehicleSignalTicker = object : Runnable {
@@ -687,6 +738,9 @@ object OemCardEnhancer {
 
     @JvmStatic
     fun onLauncherResume(activity: Activity) {
+        if (lastConfigUiNightMask == Configuration.UI_MODE_NIGHT_UNDEFINED) {
+            lastConfigUiNightMask = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        }
         val returningFromBackground = !HomeForeground.isOnScreen
         launcherActivityRef = WeakReference(activity)
         HomeForeground.isOnScreen = true
@@ -700,6 +754,11 @@ object OemCardEnhancer {
         restoreOemSystemBars(activity)
         ensureBackendStarted(activity.applicationContext)
         ensureWallpaperBackdrop(activity)
+        syncPageIndicatorPosition(activity)
+        mainHandler.post {
+            syncPageIndicatorPosition(activity)
+            syncWorkspaceDefaultPage(activity)
+        }
         scheduleMountWallpaperScenePage(activity)
         activeWallpaperRef?.get()?.onHostResume()
         if (OemTargetProfile.usesNativeSystemUiPlugin) {
@@ -1107,17 +1166,17 @@ object OemCardEnhancer {
         activeScenePageRef = WeakReference(sceneHost)
 
         // 不再强制注入不可删除的虚拟分栏屏（9002）：高德画中画与媒体播放作为独立原厂小组件自由增删/换位。
-        // 将负一屏壁纸歌词页（index=0）右侧的原厂主屏（index=1）设为默认首页并切到该屏。
+        // 按用户自定义默认首页（或自动策略：画中画所在页 / 歌词页右侧页）设为默认首页并切到该屏。
         if (workspace.childCount > 1) {
             val defaultIdx = resolveNavDefaultPageIndex(workspace)
             runCatching {
-                writeIntField(workspace, "mDefaultPage", defaultIdx)
-                writeIntField(workspace, "mOriginalDefaultPage", defaultIdx)
+                writeWorkspaceDefaultPage(workspace, defaultIdx)
                 workspace.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType).invoke(workspace, defaultIdx)
                 initialDefaultPageApplied = true
             }
         }
         val defaultIdx = resolveNavDefaultPageIndex(workspace)
+        describeWorkspacePages(activity)
         hookWorkspaceScrollForPip(workspace)
         syncPipWithWorkspace(workspace)
         Log.i(TAG, "mounted CarDesk -1 ScenePage ($SCENE_PAGE_SCREEN_ID), vehicleScreen=${readSeededVehicleScreenId(activity)}, defaultPage=$defaultIdx, pages=${workspace.childCount}")
@@ -1355,14 +1414,14 @@ object OemCardEnhancer {
             runCatching { lpCls.getField("canReorder").setBoolean(lp, false) }
             runCatching { lpCls.getField("isFullscreen").setBoolean(lp, true) }
 
-            val initialBottomPad = if (OemTargetProfile.targetId == "e03") dpInt(activity, 176) else 0
+            val initialBottomPad = if (OemTargetProfile.targetId == "e03") dpInt(activity, 161) else dpInt(activity, 9)
             // 外层 FrameLayout 不设 String tag，避免 Workspace.mapOverItems 强转 ItemInfo 崩溃。
-            // 820A 的 CellLayout 高度仅 904px（已在底栏之上），E03 则为 1080px 全屏高度；
+            // 820A 的 CellLayout 高度仅 928px（已在底栏之上），E03 则为 1080px 全屏高度；
             // 根据容器实际在屏纵向坐标与宽高动态算出 padding，确保自动恢复后的画中画始终铺满
-            // 屏幕 [45, 74, screenW-45, screenH-176]（1830×830），不被二次扣高变扁。
+            // 方案一可视卡片区 [33, 73, screenW-33, screenH-161]（1854×846），不被二次扣高变扁。
             val container = FrameLayout(activity).apply {
                 setBackgroundColor(Color.TRANSPARENT)
-                setPadding(dpInt(activity, 45), dpInt(activity, 74), dpInt(activity, 45), initialBottomPad)
+                setPadding(dpInt(activity, 33), dpInt(activity, 73), dpInt(activity, 33), initialBottomPad)
                 clipChildren = false
                 clipToPadding = false
                 addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
@@ -1376,10 +1435,10 @@ object OemCardEnhancer {
                     val screenH = if (real.heightPixels > 0) real.heightPixels else resources.displayMetrics.heightPixels
                     val loc = IntArray(2)
                     v.getLocationOnScreen(loc)
-                    val targetW = (screenW - dpInt(activity, 90)).coerceAtLeast(1)
+                    val targetW = (screenW - dpInt(activity, 66)).coerceAtLeast(1)
                     val padH = ((w - targetW) / 2).coerceAtLeast(0)
-                    val wantTop = dpInt(activity, 74)
-                    val wantBottom = screenH - dpInt(activity, 176)
+                    val wantTop = dpInt(activity, 73)
+                    val wantBottom = screenH - dpInt(activity, 161)
                     val padT = (wantTop - loc[1]).coerceAtLeast(0)
                     val padB = ((loc[1] + h) - wantBottom).coerceAtLeast(0)
                     if (v.paddingLeft != padH || v.paddingTop != padT || v.paddingRight != padH || v.paddingBottom != padB) {
@@ -1404,8 +1463,7 @@ object OemCardEnhancer {
             attachSplitHomeCard(container, activity)
             navSplitScreenId = SPLIT_HOME_SCREEN_ID
             runCatching {
-                writeIntField(workspace, "mDefaultPage", insertIdx)
-                writeIntField(workspace, "mOriginalDefaultPage", insertIdx)
+                writeWorkspaceDefaultPage(workspace, insertIdx)
                 workspace.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType).invoke(workspace, insertIdx)
             }
             hookWorkspaceScrollForPip(workspace)
@@ -1416,23 +1474,204 @@ object OemCardEnhancer {
         }
     }
 
-    /** 计算默认首页（导航画中画页）的页索引：负一屏为壁纸歌词页（index=0），导航页在其右侧（通常 index=1）。 */
+    /** 兼容 820A（`mDefaultPage` / `mOriginalDefaultPage`）与 E03（`oo0o0Oo` / `o0OO00O`）写入默认首页索引。 */
+    private fun writeWorkspaceDefaultPage(workspace: ViewGroup, defaultIdx: Int) {
+        val count = workspace.childCount
+        if (count <= 0) return
+        val clamped = defaultIdx.coerceIn(0, count - 1)
+        writeIntFieldAny(workspace, clamped, "mDefaultPage", "oo0o0Oo")
+        writeIntFieldAny(workspace, clamped, "mOriginalDefaultPage", "o0OO00O")
+    }
+
+    /** 读取实时工作区所有页面（索引、screenId 与卡面内容摘要），供设置页「默认首页」选项展示。 */
+    @JvmStatic
+    fun describeWorkspacePages(ctx: Context? = null): List<WorkspacePageInfo> {
+        val activity = launcherActivityRef?.get()
+        val decor = activity?.window?.decorView as? ViewGroup
+        val workspace = decor?.let { findViewByClassName(it, OemTargetProfile.workspaceClassName) as? ViewGroup }
+        if (workspace == null || workspace.childCount <= 0) {
+            return cachedWorkspacePages
+        }
+        val appCtx = (activity.applicationContext ?: ctx?.applicationContext)
+        val screenOrder = readWorkspaceScreenOrder(workspace)
+        val getScreenIdForPage = findMethodAny(
+            workspace.javaClass,
+            arrayOf("getScreenIdForPageIndex", "o000o00o"),
+            Int::class.javaPrimitiveType,
+        )
+        val list = ArrayList<WorkspacePageInfo>(workspace.childCount)
+        for (i in 0 until workspace.childCount) {
+            val pageView = workspace.getChildAt(i)
+            val resolvedScreenId = screenOrder.getOrNull(i)
+                ?: runCatching { (getScreenIdForPage?.invoke(workspace, i) as? Number)?.toLong() }.getOrNull()
+            // 过滤编辑模式末尾临时挂载的「添加卡片」空白页（如 EXTRA_EMPTY_SCREEN_ID = -201L）
+            if (resolvedScreenId != null && resolvedScreenId < 0L) continue
+            val screenId = resolvedScreenId ?: -1L
+            val summary = summarizePageContent(pageView, screenId, appCtx)
+            list.add(
+                WorkspacePageInfo(
+                    index = i,
+                    screenId = screenId,
+                    title = "第 ${list.size + 1} 页",
+                    subtitle = summary,
+                ),
+            )
+        }
+        cachedWorkspacePages = list
+        return list
+    }
+
+    private fun readWorkspaceScreenOrder(workspace: ViewGroup): List<Long> {
+        val fromMethod = runCatching {
+            workspace.javaClass.getMethod("getScreenOrder").invoke(workspace) as? List<*>
+        }.getOrNull()
+        val raw = fromMethod
+            ?: (readFieldAny(workspace, "mScreenOrder", "o000000") as? List<*>)
+            ?: return emptyList()
+        return raw.mapNotNull { (it as? Number)?.toLong() }
+    }
+
+    private fun summarizePageContent(pageView: View?, screenId: Long, ctx: Context?): String {
+        if (screenId == SCENE_PAGE_SCREEN_ID) return "壁纸歌词页"
+        if (pageView == null) return "空白卡片页"
+        var hasSceneHost = false
+        val labels = LinkedHashSet<String>()
+        fun walk(v: View) {
+            if (v is OemScenePageHost) {
+                hasSceneHost = true
+                return
+            }
+            if (v is AppWidgetHostView) {
+                val info = v.appWidgetInfo
+                val provider = info?.provider
+                val label = when {
+                    provider != null && OemWidgetKind.fromComponent(provider) != null ->
+                        OemWidgetKind.fromComponent(provider)!!.label
+                    provider != null -> nativeWidgetDisplayName(provider, info, ctx)
+                    else -> null
+                }
+                if (!label.isNullOrBlank()) labels.add(label)
+                return
+            }
+            if (v is ViewGroup) {
+                for (c in 0 until v.childCount) {
+                    walk(v.getChildAt(c))
+                }
+            }
+        }
+        walk(pageView)
+        if (hasSceneHost) return "壁纸歌词页"
+        if (labels.isEmpty()) return "空白卡片页"
+        val top = labels.take(3).joinToString(" · ")
+        return if (labels.size > 3) "$top 等" else top
+    }
+
+    private fun nativeWidgetDisplayName(
+        provider: ComponentName,
+        info: android.appwidget.AppWidgetProviderInfo?,
+        ctx: Context?,
+    ): String {
+        val pkg = provider.packageName
+        return when {
+            pkg.startsWith("com.autonavi.") -> "高德地图"
+            pkg.contains("baidu", ignoreCase = true) -> "百度地图"
+            pkg == "ecarx.naviservice" || pkg == "com.ecarx.naviwidget" -> {
+                val loaded = runCatching {
+                    val pm = ctx?.packageManager
+                    if (pm != null && info != null) info.loadLabel(pm)?.toString()?.trim() else null
+                }.getOrNull().orEmpty()
+                when {
+                    loaded.contains("baidu", ignoreCase = true) || loaded.contains("百度") -> "百度地图"
+                    loaded.contains("amap", ignoreCase = true) || loaded.contains("高德") -> "高德地图"
+                    loaded.isNotBlank() && !loaded.equals(pkg, ignoreCase = true) -> loaded
+                    else -> "原厂导航"
+                }
+            }
+            pkg == "com.ecarx.smartcloud" || pkg.contains("weather", ignoreCase = true) -> "原厂天气"
+            pkg == "com.ecarx.multimedia" || pkg == "ecarx.xsf.mediacenter" || pkg == "ecarx.xsf.widget" -> "原厂媒体"
+            pkg == "ecarx.membercenter" -> "领克俱乐部"
+            pkg == "ecarx.autosecure" -> "车管家"
+            pkg == "ecarx.calendar" -> "日历"
+            else -> runCatching {
+                val pm = ctx?.packageManager
+                if (pm != null && info != null) info.loadLabel(pm).takeIf { it.isNotBlank() } else null
+            }.getOrNull() ?: pkg.substringAfterLast('.')
+        }
+    }
+
+    /** 仅同步工作区 `mDefaultPage` 字段，不打断用户当前浏览页。 */
+    private fun syncWorkspaceDefaultPage(activity: Activity?) {
+        val act = activity ?: launcherActivityRef?.get() ?: return
+        if (act.isFinishing || act.isDestroyed) return
+        val decor = act.window?.decorView as? ViewGroup ?: return
+        val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup ?: return
+        if (workspace.childCount <= 0) return
+        val targetIdx = resolveNavDefaultPageIndex(workspace)
+        writeWorkspaceDefaultPage(workspace, targetIdx)
+    }
+
+    /**
+     * 设置页修改「默认首页」后立即生效：更新 `mDefaultPage` / `mOriginalDefaultPage`，
+     * 并按需立即切换到目标首页（关闭设置回到桌面即停留在新首页）。
+     */
+    @JvmStatic
+    fun applyDefaultHomePage(jumpNow: Boolean = true) {
+        mainHandler.post {
+            val act = launcherActivityRef?.get() ?: return@post
+            if (act.isFinishing || act.isDestroyed) return@post
+            val decor = act.window?.decorView as? ViewGroup ?: return@post
+            val workspace = findViewByClassName(decor, OemTargetProfile.workspaceClassName) as? ViewGroup
+                ?: return@post
+            if (workspace.childCount <= 0) return@post
+            val targetIdx = resolveNavDefaultPageIndex(workspace)
+            writeWorkspaceDefaultPage(workspace, targetIdx)
+            if (jumpNow) {
+                runCatching {
+                    workspace.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType)
+                        .invoke(workspace, targetIdx)
+                }
+                syncPipWithWorkspace(workspace)
+            }
+            Logx.i(LogTags.HOME, "已更新默认首页", "targetIdx" to targetIdx, "jumpNow" to jumpNow)
+        }
+    }
+
+    /**
+     * 计算默认首页索引：
+     * 1. 若用户在设置中指定了默认首页，优先按 `screenId` 精准定位（增删其他页不偏移），缺失时按保存索引兜底；
+     * 2. 未自定义（自动模式）时沿用原策略：优先画中画所在页，否则歌词页右侧页。
+     */
     private fun resolveNavDefaultPageIndex(workspace: ViewGroup): Int {
+        val count = workspace.childCount
+        if (count <= 0) return 0
+        val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)
+        val ctx = backendContext ?: launcherActivityRef?.get()?.applicationContext ?: workspace.context?.applicationContext
+        if (ctx != null) {
+            val prefs = Prefs(ctx)
+            val savedScreenId = prefs.oemDefaultHomeScreenId
+            val savedIndex = prefs.oemDefaultHomePageIndex
+            if (savedScreenId >= 0L || savedIndex >= 0) {
+                if (savedScreenId >= 0L && getIdx != null) {
+                    val byId = runCatching { (getIdx.invoke(workspace, savedScreenId) as? Int) ?: -1 }.getOrDefault(-1)
+                    if (byId in 0 until count) return byId
+                }
+                if (savedIndex in 0 until count) return savedIndex
+            }
+        }
         val pip = activePipRef?.get()
         if (pip != null) {
             val pipIdx = findPipPageIndex(workspace, pip)
-            if (pipIdx >= 0) return pipIdx
+            if (pipIdx in 0 until count) return pipIdx
         }
-        val getIdx = findMethodAny(workspace.javaClass, arrayOf("getPageIndexForScreenId", "o000o00"), Long::class.javaPrimitiveType)
         if (getIdx != null) {
             if (navSplitScreenId != NAV_SPLIT_SCREEN_ID_UNSET) {
                 val navIdx = (getIdx.invoke(workspace, navSplitScreenId) as? Int) ?: -1
-                if (navIdx >= 0) return navIdx
+                if (navIdx in 0 until count) return navIdx
             }
             val sceneIdx = (getIdx.invoke(workspace, SCENE_PAGE_SCREEN_ID) as? Int) ?: -1
-            if (sceneIdx >= 0 && sceneIdx + 1 < workspace.childCount) return sceneIdx + 1
+            if (sceneIdx >= 0 && sceneIdx + 1 < count) return sceneIdx + 1
         }
-        return if (workspace.childCount > 1) 1 else 0
+        return if (count > 1) 1 else 0
     }
 
     private fun hookWorkspaceScrollForPip(workspace: ViewGroup) {
@@ -1460,6 +1699,7 @@ object OemCardEnhancer {
     @JvmStatic
     fun onWorkspaceEditModeChanged(workspace: ViewGroup, isEditMode: Boolean) {
         workspaceInEditMode = isEditMode
+        syncPageIndicatorPosition(launcherActivityRef?.get())
         pendingEditExitSync?.let { mainHandler.removeCallbacks(it) }
         pendingEditExitSync = null
         if (isEditMode) {
@@ -1728,6 +1968,13 @@ object OemCardEnhancer {
     fun onLauncherConfigChanged(activity: Activity, newConfig: Configuration?) {
         runCatching {
             val appCtx = activity.applicationContext
+            val effectiveConfig = newConfig ?: activity.resources.configuration
+            val uiNightMask = effectiveConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            val nightChanged = uiNightMask != Configuration.UI_MODE_NIGHT_UNDEFINED &&
+                uiNightMask != lastConfigUiNightMask
+            if (uiNightMask != Configuration.UI_MODE_NIGHT_UNDEFINED) {
+                lastConfigUiNightMask = uiNightMask
+            }
             val nowNight = newConfig?.let {
                 (it.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             } ?: resolveNight(activity)
@@ -1735,6 +1982,7 @@ object OemCardEnhancer {
                 LogTags.THEME,
                 "桌面原地响应日夜配置变化（不重建 Activity，保持高德分屏不断流）",
                 "night" to nowNight,
+                "nightChanged" to nightChanged,
                 "activityHash" to System.identityHashCode(activity),
             )
             // 清除原厂 App.onConfigurationChanged 种下的 BaseActivity.isNeedReload 标记，
@@ -1743,8 +1991,12 @@ object OemCardEnhancer {
             // 原地刷新背景壁纸与底部 Dock 羽化，以及氛围灯日夜态；
             // View 树内的场景页、增强卡片、Dock 羽化自身也会收到 View.onConfigurationChanged。
             activeWallpaperRef?.get()?.refresh()
+            syncPageIndicatorPosition(activity)
             activeScenePageRef?.get()?.let { scene ->
-                runCatching { scene.dispatchConfigurationChanged(newConfig ?: activity.resources.configuration) }
+                runCatching { scene.dispatchConfigurationChanged(effectiveConfig) }
+            }
+            if (nightChanged) {
+                reinflateNativeAppWidgetsForDayNight(activity)
             }
             runCatching { AmbientLightController.onDayNightChanged(appCtx, nowNight) }
             // 通知画中画维持当前位置，不释放也不重建 VirtualDisplay
@@ -1757,25 +2009,170 @@ object OemCardEnhancer {
         }
     }
 
+    /**
+     * 原地重绘所有原车自带 AppWidget 卡片，使其按最新日夜 `uiMode` 重新 inflate `-night` 资源。
+     *
+     * 原因：为保活高德画中画，`ecarx.launcher3.Launcher` 的 `configChanges` 追加了 `uiMode` 并屏蔽了
+     * `recreate()`；而 Android 标准 `AppWidgetHostView` 不会在 `onConfigurationChanged` 时重新 inflate
+     * `RemoteViews`（且相同 `layoutId` 下默认走 `reapply()` 不会重新解析 XML 里的 `-night` 背景/文字色）。
+     * 这里仅针对非自研的原车 `AppWidgetHostView` 清空 `mLayoutId`/`mViewMode`/`mRemoteContext` 后
+     * 从 `IAppWidgetService.getAppWidgetViews` 取最新 `RemoteViews` 原地 `updateAppWidget`，
+     * 既不重建 Activity，也不触碰任何自研增强卡片与画中画。
+     */
+    private fun reinflateNativeAppWidgetsForDayNight(activity: Activity) {
+        val customHosts = HashSet<View>()
+        activeCustomHostByKind.values.forEach { ref -> ref.get()?.let { customHosts.add(it) } }
+
+        val targets = LinkedHashSet<AppWidgetHostView>()
+        for (ref in activeNativeWidgetHosts) {
+            val hv = ref.get() ?: continue
+            if (hv.isAttachedToWindow && !isCustomWidgetHost(hv, customHosts)) {
+                targets.add(hv)
+            }
+        }
+        activity.findViewById<View>(android.R.id.content)?.let { root ->
+            collectNativeWidgetHostViews(root, customHosts, targets)
+        }
+        if (targets.isEmpty()) return
+
+        val service = resolveAppWidgetService()
+        val getViewsMethod = runCatching {
+            service?.javaClass?.getMethod(
+                "getAppWidgetViews",
+                String::class.java,
+                Int::class.javaPrimitiveType,
+            )
+        }.getOrNull()
+        if (service == null || getViewsMethod == null) {
+            Logx.w(LogTags.THEME, "跳过原车卡片原地重绘：未获取到 IAppWidgetService.getAppWidgetViews")
+            return
+        }
+        val callingPkg = activity.opPackageName
+
+        var refreshed = 0
+        for (hv in targets) {
+            val widgetId = hv.appWidgetId
+            if (widgetId <= 0) continue
+            val rvResult = runCatching {
+                getViewsMethod.invoke(service, callingPkg, widgetId) as? RemoteViews
+            }
+            if (rvResult.isFailure) {
+                Log.w(TAG, "getAppWidgetViews failed: id=$widgetId provider=${hv.appWidgetInfo?.provider}", rvResult.exceptionOrNull())
+                continue
+            }
+            val rv = rvResult.getOrNull()
+            runCatching {
+                resetAppWidgetHostViewCache(hv)
+                hv.updateAppWidget(rv)
+                applyNativeWidgetAlpha(hv, activity)
+                refreshed++
+            }.onFailure { t ->
+                Log.w(TAG, "reinflate native widget failed: id=$widgetId provider=${hv.appWidgetInfo?.provider}", t)
+            }
+        }
+        Logx.i(
+            LogTags.THEME,
+            "原地重绘原车自带卡片完成",
+            "refreshed" to refreshed,
+            "totalNative" to targets.size,
+        )
+    }
+
+    private fun isCustomWidgetHost(hostView: AppWidgetHostView, customHosts: Set<View>): Boolean {
+        if (customHosts.contains(hostView)) return true
+        val provider = hostView.appWidgetInfo?.provider ?: return false
+        return OemWidgetKind.fromComponent(provider) != null
+    }
+
+    private fun collectNativeWidgetHostViews(
+        view: View,
+        customHosts: Set<View>,
+        out: MutableSet<AppWidgetHostView>,
+    ) {
+        if (view is AppWidgetHostView) {
+            if (!isCustomWidgetHost(view, customHosts)) {
+                out.add(view)
+            }
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                collectNativeWidgetHostViews(view.getChildAt(i), customHosts, out)
+            }
+        }
+    }
+
+    private fun resolveAppWidgetService(): Any? {
+        runCatching {
+            val f = AppWidgetHost::class.java.getDeclaredField("sService")
+            f.isAccessible = true
+            f.get(null)?.let { return it }
+        }
+        return runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val binder = sm.getMethod("getService", String::class.java).invoke(null, "appwidget")
+                ?: return@runCatching null
+            val stub = Class.forName("com.android.internal.appwidget.IAppWidgetService\$Stub")
+            stub.getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)
+        }.getOrNull()
+    }
+
+    private fun resetAppWidgetHostViewCache(hostView: AppWidgetHostView) {
+        val cls = AppWidgetHostView::class.java
+        runCatching {
+            val f = cls.getDeclaredField("mLayoutId")
+            f.isAccessible = true
+            f.setInt(hostView, -1)
+        }
+        runCatching {
+            val f = cls.getDeclaredField("mViewMode")
+            f.isAccessible = true
+            f.setInt(hostView, 0)
+        }
+        runCatching {
+            val f = cls.getDeclaredField("mRemoteContext")
+            f.isAccessible = true
+            f.set(hostView, null)
+        }
+    }
+
     private fun clearBaseActivityNeedReload(activity: Activity) {
         runCatching {
             var cls: Class<*>? = activity.javaClass
             while (cls != null && cls != Any::class.java) {
                 val cur = cls
-                val clearedByMethod = runCatching {
-                    val m = cur.getDeclaredMethod("setNeedReload", Boolean::class.javaPrimitiveType)
-                    m.isAccessible = true
-                    m.invoke(activity, false)
-                    true
-                }.getOrDefault(false)
-                if (clearedByMethod) return
-                val clearedByField = runCatching {
-                    val f = cur.getDeclaredField("isNeedReload")
-                    f.isAccessible = true
-                    f.setBoolean(activity, false)
-                    true
-                }.getOrDefault(false)
-                if (clearedByField) return
+                val methodNames = if (cur.name == "ecarx.launcher3.BaseActivity") {
+                    arrayOf("setNeedReload", "OooO0oO")
+                } else {
+                    arrayOf("setNeedReload")
+                }
+                for (name in methodNames) {
+                    val cleared = runCatching {
+                        val m = cur.getDeclaredMethod(name, Boolean::class.javaPrimitiveType)
+                        m.isAccessible = true
+                        m.invoke(activity, false)
+                        true
+                    }.getOrDefault(false)
+                    if (cleared) return
+                }
+                val fieldNames = if (cur.name == "ecarx.launcher3.BaseActivity") {
+                    arrayOf("isNeedReload", "OooO0o0")
+                } else {
+                    arrayOf("isNeedReload")
+                }
+                for (name in fieldNames) {
+                    val cleared = runCatching {
+                        val f = cur.getDeclaredField(name)
+                        f.isAccessible = true
+                        if (f.type == Boolean::class.javaPrimitiveType) {
+                            f.setBoolean(activity, false)
+                            true
+                        } else {
+                            false
+                        }
+                    }.getOrDefault(false)
+                    if (cleared) return
+                }
                 cls = cur.superclass
             }
         }
@@ -1790,6 +2187,8 @@ object OemCardEnhancer {
         if (activity.isChangingConfigurations()) {
             configChangedRecreate = true
         }
+        lastConfigUiNightMask = Configuration.UI_MODE_NIGHT_UNDEFINED
+        activeNativeWidgetHosts.clear()
         pendingResumeWake?.let { mainHandler.removeCallbacks(it) }
         pendingResumeWake = null
         pendingWindowBgClear?.let { mainHandler.removeCallbacks(it) }
@@ -1862,7 +2261,7 @@ object OemCardEnhancer {
         }
     }
 
-    /** 已在桌面且当前不在默认首页（导航画中画页）时，平滑滑回默认首页。 */
+    /** 已在桌面且当前不在默认首页时，平滑滑回默认首页（兼容 820A 与 E03）。 */
     private fun snapWorkspaceToFirstPage(): Boolean {
         val activity = launcherActivityRef?.get() ?: return false
         if (activity.isFinishing || activity.isDestroyed) return false
@@ -1871,11 +2270,17 @@ object OemCardEnhancer {
             ?: return false
         return runCatching {
             val targetPage = resolveNavDefaultPageIndex(workspace)
+            writeWorkspaceDefaultPage(workspace, targetPage)
             val cur = readWorkspaceCurrentPage(workspace)
             if (cur == targetPage) return@runCatching true
             val snapped = runCatching {
                 workspace.javaClass.getMethod("snapToPage", Int::class.javaPrimitiveType)
                     .invoke(workspace, targetPage)
+                true
+            }.getOrDefault(false) || runCatching {
+                val m = workspace.javaClass.getDeclaredMethod("o00O00O", Boolean::class.javaPrimitiveType)
+                m.isAccessible = true
+                m.invoke(workspace, true)
                 true
             }.getOrDefault(false)
             if (!snapped) {
@@ -1888,9 +2293,6 @@ object OemCardEnhancer {
 
     private fun startDeferredBackend(appCtx: Context) {
         runCatching {
-            val prefs = Prefs(appCtx)
-            VehicleController.init(appCtx, prefs)
-            VehicleSignalSampler.start(appCtx)
             MusicController.get().retain(appCtx, "OemCardEnhancer")
             if (!OemTargetProfile.usesNativeSystemUiPlugin) {
                 appDockBackdrop.onNavBarSnapshot = { visible, homeAboveNav ->
@@ -1908,6 +2310,9 @@ object OemCardEnhancer {
         Thread({
             runCatching {
                 val prefs = Prefs(appCtx)
+                // 车控初始化与后台信号采样统一移出主线程，杜绝冷启动阶段同步 AdaptAPI/ISensor Binder 阻塞主线程
+                VehicleController.init(appCtx, prefs)
+                VehicleSignalSampler.start(appCtx)
                 OemKeepAliveService.ensureStarted(appCtx)
                 ensureAmbientStarted(appCtx)
                 runCatching { OemDayNightController.start(appCtx) }
@@ -1975,14 +2380,16 @@ object OemCardEnhancer {
                 // 频谱采集要 RECORD_AUDIO：system app 直接开 AppOps，不弹窗。
                 Thread {
                     runCatching {
-                        if (!Permissions.hasRecordAudioAppOp(appCtx)) {
+                        val hadOp = Permissions.hasRecordAudioAppOp(appCtx)
+                        if (!hadOp) {
                             Permissions.tryGrantRecordAudioAppOps(appCtx)
                         }
-                        Logx.i(
-                            LogTags.AMBIENT,
-                            "录音权限检查（不弹窗）",
-                            "state" to Permissions.describeRecordAudioState(appCtx),
-                        )
+                        val state = Permissions.describeRecordAudioState(appCtx)
+                        if (hadOp) {
+                            Logx.d(LogTags.AMBIENT, "录音权限检查（不弹窗）", "state" to state)
+                        } else {
+                            Logx.i(LogTags.AMBIENT, "录音权限检查（不弹窗）", "state" to state)
+                        }
                     }.onFailure { Logx.w(LogTags.AMBIENT, "录音权限检查失败", it) }
                 }.apply { name = "cardesk-perm-audio" }.start()
                 registerAmbientDayNight(appCtx)
@@ -2344,6 +2751,7 @@ object OemCardEnhancer {
                 mainHandler.post {
                     OemDockMediaBridge.start(appCtx)
                     activeWallpaperRef?.get()?.refresh()
+                    syncPageIndicatorPosition(launcherActivityRef?.get())
                     notifyPluginDockBgState(appCtx, HomeForeground.isOnScreen)
                     if (upgraded) {
                         // SystemUI 重载后约 1.5~4s 完成 NavigationBarView 挂载，补发同步桌面透明状态与媒体状态
@@ -2921,7 +3329,8 @@ object OemCardEnhancer {
                     openEnhancedSettings(activity)
                 }
             }
-            val info = VehicleSignalSampler.snapshot() ?: VehicleSignalSampler.ensureSnapshot()
+            // 严禁在主线程调用 VehicleSignalSampler.ensureSnapshot()（冷启动或车控繁忙时可能阻塞主线程数十秒导致车况卡死）
+            val info = VehicleSignalSampler.snapshot() ?: VehicleInfo(source = VehicleController.sourceLabel)
             page.bind(info)
 
             mountDesignOverlay(content, page)
@@ -3736,8 +4145,7 @@ object OemCardEnhancer {
                             if (!initialDefaultPageApplied && ws.childCount > 1) {
                                 val defaultIdx = resolveNavDefaultPageIndex(ws)
                                 runCatching {
-                                    writeIntField(ws, "mDefaultPage", defaultIdx)
-                                    writeIntField(ws, "mOriginalDefaultPage", defaultIdx)
+                                    writeWorkspaceDefaultPage(ws, defaultIdx)
                                     ws.javaClass.getMethod("setCurrentPage", Int::class.javaPrimitiveType).invoke(ws, defaultIdx)
                                     initialDefaultPageApplied = true
                                 }
@@ -3751,20 +4159,10 @@ object OemCardEnhancer {
             }
         }
 
-        val insetH = dpInt(
-            ctx,
-            when (kind) {
-                OemWidgetKind.VEHICLE_STATUS, OemWidgetKind.TRIP_ENERGY, OemWidgetKind.CLIMATE -> 12
-                else -> 12
-            },
-        )
-        val insetV = dpInt(
-            ctx,
-            when (kind) {
-                OemWidgetKind.VEHICLE_STATUS, OemWidgetKind.TRIP_ENERGY, OemWidgetKind.CLIMATE -> 14
-                else -> 20
-            },
-        )
+        // 方案一统一卡片内缩：搭配网格边距 24/64/152px，所有自研卡片可视区严格对齐
+        // x=[33..1887], y=[73..919]，横纵卡缝统一为 18px（9+9）。
+        val insetH = dpInt(ctx, 9)
+        val insetV = dpInt(ctx, 9)
         fun mountCard(isCompact: Boolean) {
             hostView.setOnHierarchyChangeListener(null)
             val prev = hostView.findViewWithTag<View>(kind.viewTag)

@@ -13,8 +13,11 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * 车控单例：负责选通道、装监听、把 UI 动作转给 [HvacLogic]。
  *
- * 通道选择：设置里「自动」= 先探测 AdaptAPI，探不到就用模拟车；
- * 也可以强制「模拟」或「真车」。连接期间不阻塞 UI，全部异步回到主线程。
+ * 通道选择：设置里「自动探测」或「真车通道」= 只连真车通道（AdaptAPI / AOSP Car），
+ * 若启动较晚导致车机服务尚未就绪，**不会回退到模拟车辆**，而是挂起在轻量的
+ * [DisconnectedVehicleGateway] 并在后台低频阶梯退避重试，服务就绪后自动恢复真车通道；
+ * 仅当用户在设置中显式选择「模拟车辆」时才启用 [MockVehicleGateway]。
+ * 连接与重试均在后台单线程 IO 执行器中串行完成，不阻塞 UI、不产生无效 Binder 轮询。
  *
  * ## 为什么要暴露写入失败
  *
@@ -22,7 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * 看起来「点得动」，但车机一点反应也没有——这就是「实际车控功能无效」的观感来源。
  * 现在这条链路上每一次失败都会留痕，并且通过 Toast + 设置页暴露给用户：
  *  - [lastWriteOk] / [lastWriteError]：最近一次写入的结果与原因；
- *  - [sourceLabel]：当前实际生效的通道（模拟车会明确标出）。
+ *  - [sourceLabel]：当前实际生效的通道或后台等待重试状态。
  */
 object VehicleController {
 
@@ -35,20 +38,49 @@ object VehicleController {
     private val main = Handler(Looper.getMainLooper())
     private val observers = CopyOnWriteArrayList<(HvacState) -> Unit>()
 
+    /**
+     * 车控专属单线程 IO 执行器：所有同步 Binder 读写（connect / setHvac / readSync / resync / onRemote）
+     * 均在此串行执行，严禁阻塞主线程，同时天然保证 [logic] 状态机单线程串行无竞态。
+     */
+    private val vehicleIo: java.util.concurrent.ExecutorService =
+        java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "cardesk-vehicle-io").apply { isDaemon = true }
+        }
+
+    /** 单测模式：内联执行 IO 保证 Robolectric 同步断言确定性。 */
+    @Volatile
+    internal var runIoInlineForTest = false
+
+    private fun runVehicleIo(block: () -> Unit) {
+        if (runIoInlineForTest) {
+            block()
+        } else {
+            vehicleIo.execute {
+                runCatching { block() }.onFailure { t ->
+                    Logx.w(LogTags.VEHICLE, "车控后台线程执行异常", t)
+                }
+            }
+        }
+    }
+
+    @Volatile
     lateinit var gateway: VehicleGateway
         private set
 
+    @Volatile
     lateinit var logic: HvacLogic
         private set
 
+    @Volatile
     var sourceLabel: String = "未初始化"
         private set
 
+    @Volatile
     var initialized = false
         private set
 
     val state: HvacState
-        get() = logic.state
+        get() = if (::logic.isInitialized) logic.state else HvacState()
 
     /**
      * 车身状态（车门 / 引擎盖 / 后备箱）变化的回调。
@@ -81,6 +113,58 @@ object VehicleController {
     /** 是否已经回退到模拟车辆（= 车控不会作用于实车）。 */
     var isMockFallback: Boolean = false
         private set
+
+    /** 当前连接代际号：reconnect/reset 时递增，拦截过期的异步连接或重试回调。 */
+    private val connectGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** 统一状态锁：串行化 init / reconnect / bind / 后台重试排期状态，消除主线程与 vehicleIo 竞态。 */
+    private val stateLock = Any()
+
+    /** 当前模式是否期望真车通道（true = 自动探测/真车通道，false = 显式模拟车辆）。 */
+    @Volatile
+    private var wantRealMode: Boolean = true
+
+    /** 后台重连累计尝试次数（连上真车通道后清零）。 */
+    @Volatile
+    var retryAttempts: Int = 0
+        private set
+
+    /** 后台重连定时任务是否已排期。 */
+    @Volatile
+    var isBackgroundRetryScheduled: Boolean = false
+        private set
+
+    /** 单测注入：自定义真车候选通道构造器（生产为 null，走 AdaptapiGateway/CarLibGateway）。 */
+    @Volatile
+    internal var realCandidateFactory: ((Context?) -> List<VehicleGateway>)? = null
+
+    /** 单测注入：前台状态提供器（默认读 HomeForeground.isOnScreen）。 */
+    @Volatile
+    internal var isOnScreenProvider: () -> Boolean = {
+        com.cardesk.launcher.core.HomeForeground.isOnScreen
+    }
+
+    /** 单测注入：自定义重试调度器，拦截延迟时长与 Runnable 避免单测真等。 */
+    @Volatile
+    internal var retryScheduler: ((delayMs: Long, task: Runnable) -> Unit)? = null
+
+    /** 当前挂起的后台重试任务引用（供取消）。 */
+    @Volatile
+    private var pendingRetryRunnable: Runnable? = null
+
+    /**
+     * 后台重试阶梯退避时长（毫秒）：
+     * 前 4 次快速探测覆盖冷启动/车机服务晚起（3s → 5s → 10s → 15s），
+     * 之后进入低频稳态（前台 30s / 后台 60s），避免耗电与性能开销。
+     */
+    internal fun retryDelayMs(attempt: Int, onScreen: Boolean): Long = when {
+        attempt <= 1 -> 3_000L
+        attempt == 2 -> 5_000L
+        attempt == 3 -> 10_000L
+        attempt == 4 -> 15_000L
+        onScreen -> 30_000L
+        else -> 60_000L
+    }
 
     /** 上一次通知出去的空调状态快照（用于只记录「变化」）。 */
     private var lastNotifiedState: HvacState? = null
@@ -152,142 +236,436 @@ object VehicleController {
         lastWriteOk = true
         lastWriteError = null
         lastWriteAt = 0L
+        runIoInlineForTest = true
         initialized = true
     }
 
     /** 单测专用：清掉排队、挂起的主线程任务与汇总状态，避免用例之间串场。 */
     internal fun resetAfterTest() {
+        connectGeneration.incrementAndGet()
+        cancelBackgroundRetry()
         main.removeCallbacksAndMessages(null)
         startupGate.clear()
         startupGatePumpScheduled = false
         flushThread = null
         suppressedWriteFailures = 0
         lastSuppressedWriteReason = null
+        runIoInlineForTest = false
         rollbackPending = false
         lastNotifiedState = null
         lastWriteOk = true
         lastWriteError = null
         lastWriteAt = 0L
+        isMockFallback = false
+        wantRealMode = true
+        retryAttempts = 0
+        realCandidateFactory = null
+        isOnScreenProvider = { com.cardesk.launcher.core.HomeForeground.isOnScreen }
+        retryScheduler = null
+        if (::gateway.isInitialized) {
+            bind(DisconnectedVehicleGateway("未初始化"))
+        }
         initialized = false
         appCtx = null
         startupClock = { SystemClock.elapsedRealtime() }
     }
 
     fun init(context: Context, prefs: Prefs) {
-        if (initialized) return
-        initialized = true
-        // 冷启动计时从这里开始：窗口内车控服务未就绪的写入先排队，避免逐条失败弹 toast。
-        startupGate.reset(startupClock())
-        appCtx = context.applicationContext
-        // `car_signal` 信号变化 → 车身状态变化 → 桌面立刻刷新
-        // （收到变化就 publishBodyState）。
-        EcarxSignals.onSignalChanged = {
-            main.post { onBodyStateChanged?.invoke() }
-        }
-        platformProfile = com.cardesk.launcher.core.Platforms.detect(context, prefs.platformOverride)
-        val profile = platformProfile!!
-        val wantReal = when (prefs.vehicleSource) {
-            2 -> true
-            1 -> false
-            else -> true
-        }
-        val candidates = if (wantReal) {
-            val order = com.cardesk.launcher.core.Platforms.gatewayPriority(profile.platform)
-            order.mapNotNull { channel ->
-                when (channel) {
-                    VehicleGateway.CHANNEL_ADAPTAPI ->
-                        if (AdaptapiGateway.probe()) AdaptapiGateway(context) else null
-                    VehicleGateway.CHANNEL_CARLIB ->
-                        if (CarLibGateway.probe()) CarLibGateway(context) else null
-                    VehicleGateway.CHANNEL_MOCK -> MockVehicleGateway()
-                    else -> null
-                }
+        val gen: Long
+        val wantReal: Boolean
+        val profile: com.cardesk.launcher.core.PlatformProfile
+        synchronized(stateLock) {
+            if (initialized) return
+            initialized = true
+            cancelBackgroundRetry()
+            gen = connectGeneration.incrementAndGet()
+            retryAttempts = 0
+            isMockFallback = false
+            // 冷启动计时从这里开始：窗口内车控服务未就绪的写入先排队，避免逐条失败弹 toast。
+            startupGate.reset(startupClock())
+            appCtx = context.applicationContext
+            // `car_signal` 信号变化 → 车身状态变化 → 桌面立刻刷新
+            // （收到变化就 publishBodyState）。
+            EcarxSignals.onSignalChanged = {
+                main.post { onBodyStateChanged?.invoke() }
             }
-        } else {
-            listOf(MockVehicleGateway())
+            profile = com.cardesk.launcher.core.Platforms.detect(context, prefs.platformOverride)
+            platformProfile = profile
+            // 仅当用户在设置中显式选择「模拟车辆」(1) 时才启用 MockVehicleGateway；
+            // 「自动探测」(0) 与「真车通道」(2) 均只连接真车通道，失败时后台间隔重试而不回退模拟数据。
+            wantReal = prefs.vehicleSource != 1
+            wantRealMode = wantReal
+            if (wantReal) {
+                // 先绑定零开销占位通道，防止异步建连期间调用方读取未初始化或上一次残留的 gateway
+                if (!::gateway.isInitialized || gateway !is DisconnectedVehicleGateway) {
+                    bind(DisconnectedVehicleGateway("车机服务连接中…"))
+                }
+                sourceLabel = "车机服务连接中…"
+            }
         }
-        val list = if (candidates.isEmpty()) listOf(MockVehicleGateway()) else candidates
-        // 排障场景：要能回答「这台车机上到底选了哪条通道、按什么顺序试的」。
         Logx.i(
             LogTags.VEHICLE,
             "初始化车控",
             "platform" to profile.platform.label,
             "wantReal" to wantReal,
-            "candidates" to list.joinToString(",") { it.id },
             "vehicleSourcePref" to prefs.vehicleSource,
         )
-        tryNext(list, 0)
+        // 统一放到后台 IO 线程串行连接，杜绝冷启动阶段同步 AdaptAPI/ISensor Binder 阻塞主线程
+        runVehicleIo {
+            if (!initialized || gen != connectGeneration.get()) return@runVehicleIo
+            val ctx = appCtx ?: return@runVehicleIo
+            val list = if (wantReal) {
+                buildRealCandidates(ctx)
+            } else {
+                listOf(MockVehicleGateway())
+            }
+            Logx.i(
+                LogTags.VEHICLE,
+                "车控候选通道列表",
+                "wantReal" to wantReal,
+                "candidates" to if (list.isEmpty()) "无" else list.joinToString(",") { it.id },
+            )
+            tryNext(list, 0, gen, lastReason = null)
+        }
     }
 
-    /** 依次尝试通道，全部失败才落到模拟车。 */
-    private fun tryNext(candidates: List<VehicleGateway>, index: Int) {
+    /** 单测专用：跳过 Android Context/Prefs 依赖，直接驱动真车/模拟连接与后台重试状态机。 */
+    internal fun startConnectionForTest(
+        wantReal: Boolean,
+        candidateFactory: () -> List<VehicleGateway>,
+        mockGatewayOverride: VehicleGateway? = null,
+    ) {
+        val gen: Long
+        synchronized(stateLock) {
+            cancelBackgroundRetry()
+            gen = connectGeneration.incrementAndGet()
+            initialized = true
+            runIoInlineForTest = true
+            retryAttempts = 0
+            isMockFallback = false
+            wantRealMode = wantReal
+            realCandidateFactory = { candidateFactory() }
+            if (wantReal) {
+                if (!::gateway.isInitialized || gateway !is DisconnectedVehicleGateway) {
+                    bind(DisconnectedVehicleGateway("车机服务连接中…"))
+                }
+                sourceLabel = "车机服务连接中…"
+            }
+        }
+        val list = if (wantReal) candidateFactory() else listOf(mockGatewayOverride ?: MockVehicleGateway())
+        tryNext(list, 0, gen, lastReason = null)
+    }
+
+    /** 当前活跃通道是否已是就绪的真车通道（用于防止过期后台重试覆盖或误杀已恢复通道）。 */
+    private fun isActiveRealServiceReady(): Boolean = synchronized(stateLock) {
+        ::gateway.isInitialized &&
+            gateway !is DisconnectedVehicleGateway &&
+            gateway !is MockVehicleGateway &&
+            runCatching { gateway.isConnected() && gateway.isServiceConnected() }.getOrDefault(false)
+    }
+
+    /** 探测当前可用的真车通道列表（绝不包含模拟通道）。 */
+    private fun buildRealCandidates(context: Context?): List<VehicleGateway> {
+        realCandidateFactory?.let { return it(context ?: appCtx) }
+        val ctx = context ?: appCtx ?: return emptyList()
+        val platform = platformProfile?.platform ?: com.cardesk.launcher.core.CarPlatform.UNKNOWN
+        val order = com.cardesk.launcher.core.Platforms.gatewayPriority(platform)
+        return order.mapNotNull { channel ->
+            when (channel) {
+                VehicleGateway.CHANNEL_ADAPTAPI ->
+                    if (AdaptapiGateway.probe()) AdaptapiGateway(ctx) else null
+                VehicleGateway.CHANNEL_CARLIB ->
+                    if (CarLibGateway.probe()) CarLibGateway(ctx) else null
+                else -> null
+            }
+        }
+    }
+
+    /** 依次尝试候选通道；真车模式下全部失败则保持未连接占位并在后台退避重试，绝不回退模拟数据。 */
+    private fun tryNext(
+        candidates: List<VehicleGateway>,
+        index: Int,
+        gen: Long,
+        lastReason: String?,
+    ) {
+        if (!initialized || gen != connectGeneration.get()) return
+        if (wantRealMode && isActiveRealServiceReady()) {
+            synchronized(stateLock) {
+                cancelBackgroundRetry()
+                retryAttempts = 0
+            }
+            return
+        }
         if (index >= candidates.size) {
-            fallbackToMock()
+            if (wantRealMode) {
+                enterPendingRetry(lastReason ?: "未检测到可用真车通道", gen)
+            }
             return
         }
         val gw = candidates[index]
-        sourceLabel = "${gw.displayName}（连接中…）"
-        // 排障场景：通道降级链的每一跳都要留痕——
-        // 「真车通道连不上」是车控无效最常见的原因。
-        Logx.i(
-            LogTags.VEHICLE,
-            "尝试连接车控通道",
-            "channel" to gw.id,
-            "impl" to gw.displayName,
-            "index" to index,
-            "total" to candidates.size,
-        )
-        bind(gw)
+        val isRetry = retryAttempts > 0
+        if (!isRetry) {
+            sourceLabel = "${gw.displayName}（连接中…）"
+            Logx.i(
+                LogTags.VEHICLE,
+                "尝试连接车控通道",
+                "channel" to gw.id,
+                "impl" to gw.displayName,
+                "index" to index,
+                "total" to candidates.size,
+            )
+        } else {
+            Logx.d(
+                LogTags.VEHICLE,
+                "后台重试连接车控通道",
+                "channel" to gw.id,
+                "attempt" to retryAttempts,
+                "index" to index,
+                "total" to candidates.size,
+            )
+        }
+        // 在 connect() 之前先挂好服务连接监听，防止 onConnected/onDisConnected 在 connect() 内同步抢先触发而丢失。
+        if (gw is AdaptapiGateway) {
+            gw.onServiceConnectionChanged = { svcConnected ->
+                handleAdaptapiServiceChanged(gw, svcConnected, gen)
+            }
+        }
         gw.connect { ok ->
-            main.post {
+            runVehicleIo {
+                if (!initialized || gen != connectGeneration.get() || (wantRealMode && isActiveRealServiceReady())) {
+                    runCatching { gw.disconnect() }
+                    return@runVehicleIo
+                }
                 if (ok) {
-                    sourceLabel = gw.displayName
+                    val prevAttempts = retryAttempts
+                    val svcConnected = runCatching { gw.isServiceConnected() }.getOrDefault(false)
+                    val prevGw: VehicleGateway?
+                    synchronized(stateLock) {
+                        prevGw = if (::gateway.isInitialized) gateway else null
+                        isMockFallback = false
+                        bind(gw)
+                        if (!wantRealMode || svcConnected) {
+                            cancelBackgroundRetry()
+                            retryAttempts = 0
+                            sourceLabel = gw.displayName
+                        } else {
+                            // 句柄已创建但底层车机服务尚未回调 onConnected：
+                            // 必须继续排期低频后台重试，避免永久卡在 connected=true, serviceConnected=false。
+                            sourceLabel = "${gw.displayName}（等待车机服务…）"
+                        }
+                    }
+                    if (prevGw != null && prevGw !== gw && prevGw !is DisconnectedVehicleGateway) {
+                        runCatching { prevGw.disconnect() }
+                    }
                     Logx.i(
                         LogTags.VEHICLE,
-                        "车控通道连接成功",
+                        if (prevAttempts > 0) "车控通道后台重试连接成功" else "车控通道连接成功",
                         "channel" to gw.id,
                         "impl" to gw.displayName,
-                        "serviceConnected" to runCatching { gw.isServiceConnected() }.getOrDefault(false),
+                        "serviceConnected" to svcConnected,
+                        "retryAttempts" to prevAttempts,
                     )
-                    appCtx?.let { ctx -> runCatching { EcarxSignals.connect(ctx) } }
-                    notifyChanged()
-                    main.postDelayed({ resync() }, 1500L)
+                    if (wantRealMode && !svcConnected) {
+                        scheduleBackgroundRetry(gen)
+                        if (runIoInlineForTest) notifyChanged() else main.post { notifyChanged() }
+                    } else {
+                        appCtx?.let { ctx -> runCatching { EcarxSignals.connect(ctx) } }
+                        VehicleSignalSampler.requestImmediateRefresh()
+                        if (runIoInlineForTest) {
+                            notifyChanged()
+                        } else {
+                            main.post {
+                                notifyChanged()
+                                main.postDelayed(resyncRunnable, 1500L)
+                            }
+                        }
+                    }
                 } else {
-                    val reason = gw.lastError() ?: "通道未返回失败原因"
-                    Logx.w(
-                        LogTags.VEHICLE,
-                        "车控通道连接失败",
-                        "channel" to gw.id,
-                        "impl" to gw.displayName,
-                        "reason" to reason,
-                    )
+                    val reason = gw.lastError() ?: "通道 ${gw.id} 连接失败"
+                    if (!isRetry || retryAttempts <= 3) {
+                        Logx.w(
+                            LogTags.VEHICLE,
+                            "车控通道连接失败",
+                            "channel" to gw.id,
+                            "impl" to gw.displayName,
+                            "attempt" to retryAttempts,
+                            "reason" to reason,
+                        )
+                    } else {
+                        Logx.d(
+                            LogTags.VEHICLE,
+                            "车控通道后台重试失败",
+                            "channel" to gw.id,
+                            "attempt" to retryAttempts,
+                            "reason" to reason,
+                        )
+                    }
                     try {
                         gw.disconnect()
                     } catch (ignored: Throwable) {
                         Logx.d(LogTags.VEHICLE, "断开失败通道时异常", "channel" to gw.id)
                     }
-                    tryNext(candidates, index + 1)
+                    tryNext(candidates, index + 1, gen, lastReason = reason)
                 }
             }
         }
     }
 
-    /** 运行时切换数据源：断开旧通道后按 prefs 重新探测/连接。 */
+    /** 处理 AdaptAPI 服务异步连上/断开：连上立即回读刷新，断开则安排低频后台自愈检查。 */
+    private fun handleAdaptapiServiceChanged(gw: AdaptapiGateway, svcConnected: Boolean, gen: Long) {
+        runVehicleIo {
+            if (!initialized || gen != connectGeneration.get()) return@runVehicleIo
+            val isCurrent = synchronized(stateLock) { ::gateway.isInitialized && gateway === gw }
+            if (!isCurrent) return@runVehicleIo
+            if (svcConnected) {
+                synchronized(stateLock) {
+                    cancelBackgroundRetry()
+                    retryAttempts = 0
+                    sourceLabel = gw.displayName
+                }
+                appCtx?.let { ctx -> runCatching { EcarxSignals.connect(ctx) } }
+                VehicleSignalSampler.requestImmediateRefresh()
+                resync()
+                if (runIoInlineForTest) notifyChanged() else main.post { notifyChanged() }
+            } else if (wantRealMode) {
+                synchronized(stateLock) {
+                    sourceLabel = "${gw.displayName}（等待车机服务…）"
+                }
+                if (runIoInlineForTest) notifyChanged() else main.post { notifyChanged() }
+                scheduleBackgroundRetry(gen)
+            }
+        }
+    }
+
+    /** 所有真车通道暂不可用时进入后台重试态，绝不回退到模拟车辆。 */
+    private fun enterPendingRetry(reason: String, gen: Long) {
+        if (!initialized || gen != connectGeneration.get() || !wantRealMode) return
+        if (isActiveRealServiceReady()) {
+            synchronized(stateLock) {
+                cancelBackgroundRetry()
+                retryAttempts = 0
+            }
+            return
+        }
+        val firstEnter: Boolean
+        val labelChanged: Boolean
+        val prevGwToDisconnect: VehicleGateway?
+        val nextAttempt: Int
+        synchronized(stateLock) {
+            firstEnter = !::gateway.isInitialized || gateway !is DisconnectedVehicleGateway
+            prevGwToDisconnect = if (firstEnter && ::gateway.isInitialized && gateway !is DisconnectedVehicleGateway) {
+                gateway
+            } else {
+                null
+            }
+            if (firstEnter) {
+                bind(DisconnectedVehicleGateway(reason))
+            } else {
+                (gateway as? DisconnectedVehicleGateway)?.updateReason(reason)
+            }
+            isMockFallback = false
+            val newLabel = "等待车机服务（后台重试中）"
+            labelChanged = sourceLabel != newLabel
+            sourceLabel = newLabel
+            nextAttempt = retryAttempts + 1
+        }
+        if (prevGwToDisconnect != null) {
+            runCatching { prevGwToDisconnect.disconnect() }
+        }
+        val delayMs = retryDelayMs(nextAttempt, isOnScreenProvider())
+        if (firstEnter || nextAttempt <= 3 || nextAttempt % 10 == 0) {
+            Logx.w(
+                LogTags.VEHICLE,
+                "真车通道暂未就绪，保持未连接并后台重试（不切模拟数据）",
+                "attempt" to nextAttempt,
+                "nextDelayMs" to delayMs,
+                "reason" to reason,
+            )
+        } else {
+            Logx.d(
+                LogTags.VEHICLE,
+                "真车通道后台重试排队",
+                "attempt" to nextAttempt,
+                "nextDelayMs" to delayMs,
+                "reason" to reason,
+            )
+        }
+        if (firstEnter || labelChanged) {
+            if (runIoInlineForTest) notifyChanged() else main.post { notifyChanged() }
+        }
+        scheduleBackgroundRetry(gen)
+    }
+
+    /** 安排一次低频后台重连尝试（幂等，防止重复排期）。 */
+    private fun scheduleBackgroundRetry(gen: Long) {
+        val delayMs: Long
+        val task: Runnable
+        synchronized(stateLock) {
+            if (!initialized || !wantRealMode || gen != connectGeneration.get()) return
+            if (isBackgroundRetryScheduled) return
+            retryAttempts++
+            val attempt = retryAttempts
+            delayMs = retryDelayMs(attempt, isOnScreenProvider())
+            task = Runnable {
+                synchronized(stateLock) {
+                    isBackgroundRetryScheduled = false
+                    pendingRetryRunnable = null
+                }
+                runVehicleIo {
+                    if (!initialized || !wantRealMode || gen != connectGeneration.get()) return@runVehicleIo
+                    // 若当前已连上真车且服务就绪，则无需重连
+                    if (isActiveRealServiceReady()) {
+                        synchronized(stateLock) { retryAttempts = 0 }
+                        return@runVehicleIo
+                    }
+                    val candidates = buildRealCandidates(appCtx)
+                    tryNext(candidates, 0, gen, lastReason = null)
+                }
+            }
+            pendingRetryRunnable = task
+            isBackgroundRetryScheduled = true
+        }
+        val customScheduler = retryScheduler
+        if (customScheduler != null) {
+            customScheduler.invoke(delayMs, task)
+        } else {
+            main.postDelayed(task, delayMs)
+        }
+    }
+
+    private fun cancelBackgroundRetry() {
+        synchronized(stateLock) {
+            pendingRetryRunnable?.let { main.removeCallbacks(it) }
+            pendingRetryRunnable = null
+            isBackgroundRetryScheduled = false
+        }
+    }
+
+    /** 运行时切换数据源：断开旧通道后按 prefs 重新探测/连接（全链路在后台 IO 线程串行执行，不阻塞主线程）。 */
     fun reconnect(context: Context, prefs: Prefs) {
         // 排障场景：用户改设置里的「车控数据源」后要重连，日志里要能看到这次切换。
         Logx.i(LogTags.VEHICLE, "重连车控通道", "vehicleSourcePref" to prefs.vehicleSource)
-        if (::gateway.isInitialized) {
-            try {
-                gateway.disconnect()
-            } catch (t: Throwable) {
-                // 旧通道断不开也不影响新通道
-                Logx.w(LogTags.VEHICLE, "断开旧通道异常", t, "channel" to runCatching { gateway.id }.getOrDefault("?"))
+        val oldGw: VehicleGateway?
+        synchronized(stateLock) {
+            connectGeneration.incrementAndGet()
+            cancelBackgroundRetry()
+            oldGw = if (::gateway.isInitialized) gateway else null
+            initialized = false
+            isMockFallback = false
+            retryAttempts = 0
+            lastWriteError = null
+            lastWriteOk = true
+        }
+        if (oldGw != null) {
+            runVehicleIo {
+                try {
+                    oldGw.disconnect()
+                } catch (t: Throwable) {
+                    // 旧通道断不开也不影响新通道
+                    Logx.w(LogTags.VEHICLE, "断开旧通道异常", t, "channel" to runCatching { oldGw.id }.getOrDefault("?"))
+                }
             }
         }
-        initialized = false
-        isMockFallback = false
-        lastWriteError = null
-        lastWriteOk = true
         init(context, prefs)
     }
 
@@ -687,20 +1065,37 @@ object VehicleController {
         performAct(op, block)
     }
 
-    /** 真正执行一次车控动作；排队补发与正常路径共用。 */
+    /** 真正执行一次车控动作；排队补发与正常路径共用。后台串行执行，避免同步 Binder 写阻塞主线程。 */
     private fun performAct(op: String, block: HvacLogic.() -> Unit) {
-        val before = logic.writeAttempts
-        logic.block()
-        // 只有真的写过车才汇报结果（有些操作会因为值没变而直接返回）
-        if (logic.writeAttempts != before) reportWriteResult(op)
-        notifyChanged()
-        scheduleResync()
+        val isFlush = flushThread != null && Thread.currentThread() === flushThread
+        val action = {
+            if (initialized && ::logic.isInitialized) {
+                val before = logic.writeAttempts
+                logic.block()
+                // 只有真的写过车才汇报结果（有些操作会因为值没变而直接返回）
+                if (logic.writeAttempts != before) reportWriteResult(op)
+                if (runIoInlineForTest) {
+                    notifyChanged()
+                    scheduleResync()
+                } else {
+                    main.post {
+                        notifyChanged()
+                        scheduleResync()
+                    }
+                }
+            }
+        }
+        if (isFlush || runIoInlineForTest) {
+            action()
+        } else {
+            runVehicleIo(action)
+        }
     }
 
-    /** 启动窗口内、车控服务尚未就绪时才排队。 */
+    /** 启动窗口内、车控服务尚未就绪（或网关尚未完成后台绑定）时排队。 */
     private fun shouldQueueStartupWrite(): Boolean {
-        if (!this::gateway.isInitialized) return false
         if (!startupGate.withinWindow(startupClock())) return false
+        if (!this::gateway.isInitialized) return true
         return runCatching { !gateway.isServiceConnected() }.getOrDefault(false)
     }
 
@@ -708,7 +1103,8 @@ object VehicleController {
         override fun run() {
             startupGatePumpScheduled = false
             if (!initialized) return
-            val ready = runCatching { gateway.isServiceConnected() }.getOrDefault(false)
+            val ready = this@VehicleController::gateway.isInitialized &&
+                runCatching { gateway.isServiceConnected() }.getOrDefault(false)
             if (!ready && startupGate.withinWindow(startupClock())) {
                 startupGatePumpScheduled = true
                 main.postDelayed(this, STARTUP_GATE_POLL_MS)
@@ -727,8 +1123,9 @@ object VehicleController {
     /**
      * 补发启动期排队的写入。
      *
-     * 补发期间即使失败也只汇总提示一次（[suppressedWriteFailures]），
-     * 避免「启动时一次弹好几条」；每笔失败仍按原逻辑记诊断日志并回读回滚。
+     * 整段补发在 `vehicleIo` 后台单线程串行执行：
+     * 1. 杜绝主线程同步写车阻塞；
+     * 2. 严格保证 [logic] 状态机仅在 `vehicleIo` 单线程内被读写，与 `resync()` / `onRemote()` 零竞态。
      */
     private fun flushStartupGate(deadline: Boolean) {
         val actions = startupGate.drain()
@@ -740,28 +1137,31 @@ object VehicleController {
             "ops" to actions.joinToString(",") { it.key },
             "waitedMs" to if (deadline) STARTUP_WRITE_WINDOW_MS else -1L,
         )
-        // 只汇总本线程（主线程）补发产生的失败；automation/信号线程恰在此刻的
-        // 直写失败仍按原逻辑立即提示，不能被算进这一轮。
-        flushThread = Thread.currentThread()
-        suppressedWriteFailures = 0
-        lastSuppressedWriteReason = null
-        try {
-            for (action in actions) {
-                runCatching { action.run() }.onFailure {
-                    Logx.e(LogTags.HVAC, "启动期补发车控操作异常", it, "key" to action.key)
+        runVehicleIo {
+            // 只汇总本轮补发线程产生的失败；单测内联模式仍同步执行。
+            flushThread = Thread.currentThread()
+            suppressedWriteFailures = 0
+            lastSuppressedWriteReason = null
+            try {
+                for (action in actions) {
+                    runCatching { action.run() }.onFailure {
+                        Logx.e(LogTags.HVAC, "启动期补发车控操作异常", it, "key" to action.key)
+                    }
                 }
+            } finally {
+                flushThread = null
             }
-        } finally {
-            flushThread = null
+            val text = startupWriteFailureToast(suppressedWriteFailures, lastSuppressedWriteReason)
+            if (text != null) {
+                toast(text)
+                rollbackPending = true
+                resync()
+            }
+            // 补发过程中（automation 线程）可能又排进了新动作；切回主线程继续轮询。
+            if (startupGate.size > 0) {
+                if (runIoInlineForTest) scheduleStartupGatePump() else main.post { scheduleStartupGatePump() }
+            }
         }
-        val text = startupWriteFailureToast(suppressedWriteFailures, lastSuppressedWriteReason)
-        if (text != null) {
-            toast(text)
-            rollbackPending = true
-            main.post { resync() }
-        }
-        // 补发过程中（automation 线程）可能又排进了新动作；别让它们等到没人轮询。
-        if (startupGate.size > 0) scheduleStartupGatePump()
     }
 
     /**
@@ -990,6 +1390,13 @@ object VehicleController {
             .onSuccess { lines += it }
             .onFailure { lines += "电瓶电压探测异常：${it.javaClass.simpleName}: ${it.message}" }
 
+        val sensorAge = AdaptapiSensors.lastCallbackAgeMs()
+        val signalAge = EcarxSignals.lastCallbackAgeMs()
+        lines += "MCU事件流鲜活度：ISensor回调距今=${if (sensorAge >= 0) "${sensorAge}ms" else "未收到"} | " +
+            "car_signal回调距今=${if (signalAge >= 0) "${signalAge}ms" else "未收到"} | " +
+            "propCatalog=${if (CarProperties.isCatalogReady()) "就绪(${CarProperties.catalogSize()})" else if (CarProperties.isCatalogPending()) "加载中" else "未就绪"} | " +
+            "areaCache=${CarBodySignals.areaCacheSummary()}"
+
         val text = lines.joinToString("\n")
         Logx.i(LogTags.SIGNAL, "车辆信号自检", "report" to text.replace("\n", " | "))
         return text
@@ -1027,53 +1434,58 @@ object VehicleController {
         main.postDelayed(resyncRunnable, HvacLogic.HOLD_MS + 250L)
     }
 
-    /** 从车端全量读回，修正任何本地偏差（含其他端改了空调的情况）。 */
+    /** 从车端全量读回，修正任何本地偏差（含其他端改了空调的情况）。后台执行，绝不阻塞主线程。 */
     fun resync() {
-        if (!initialized) return
-        val channel = runCatching { gateway.id }.getOrDefault("?")
-        val snapshot = try {
-            gateway.readAll()
-        } catch (t: Throwable) {
-            Logx.w(LogTags.HVAC, "回读全量失败", t, "channel" to channel)
-            emptyMap()
-        }
-        var changed = logic.applySnapshot(snapshot)
-        // 双区项按区域单独读回，避免副驾温度/座椅被主驾值覆盖。
-        // **座椅通风不在这个列表里** ——
-        // 厂商的座椅通风是单座信号 `PaSvcSts`，按左右舵决定哪个 zone 有效
-        // （`zone == 4 && isSteeringwheelRight() || zone == 1 && !isSteeringwheelRight()`，
-        // `CarFunctionValueImpl.java:2037-2044`）。dcy11 是左舵车，
-        // 副驾（zone 4）读回来恒 0 —— 回读它只会把「副驾通风没有值」
-        // 渲染成「副驾通风已关」。
-        for (func in listOf(HvacIds.TEMP, HvacIds.SEAT_HEAT)) {
-            val value = try {
-                gateway.readValue(func, HvacIds.ZONE_PASSENGER)
+        if (!initialized || !::gateway.isInitialized || !::logic.isInitialized) return
+        runVehicleIo {
+            if (!initialized) return@runVehicleIo
+            val channel = runCatching { gateway.id }.getOrDefault("?")
+            val snapshot = try {
+                gateway.readAll()
             } catch (t: Throwable) {
-                Logx.d(LogTags.HVAC, "回读分区属性失败", "func" to VehicleLog.hex(func), "channel" to channel)
-                null
-            } ?: continue
-            if (logic.applyZone(func, HvacIds.ZONE_PASSENGER, value)) changed = true
-        }
-        if (changed) notifyChanged()
-        // 排障场景：写入失败后的「回读回滚」靠这里完成，
-        // 所以要能看到这次回读到底有没有把状态拉回车机的真值。
-        Logx.d(
-            LogTags.HVAC,
-            "回读对齐完成",
-            "channel" to channel,
-            "snapshotSize" to snapshot.size,
-            "changed" to changed,
-        )
-        if (rollbackPending) {
-            rollbackPending = false
-            // 回滚结果单独用 INFO 落盘：这是「UI 显示的和车机实际不一致」的关键证据。
-            Logx.i(
+                Logx.w(LogTags.HVAC, "回读全量失败", t, "channel" to channel)
+                emptyMap()
+            }
+            var changed = logic.applySnapshot(snapshot)
+            // 双区项按区域单独读回，避免副驾温度/座椅被主驾值覆盖。
+            // **座椅通风不在这个列表里** ——
+            // 厂商的座椅通风是单座信号 `PaSvcSts`，按左右舵决定哪个 zone 有效
+            // （`zone == 4 && isSteeringwheelRight() || zone == 1 && !isSteeringwheelRight()`，
+            // `CarFunctionValueImpl.java:2037-2044`）。dcy11 是左舵车，
+            // 副驾（zone 4）读回来恒 0 —— 回读它只会把「副驾通风没有值」
+            // 渲染成「副驾通风已关」。
+            for (func in listOf(HvacIds.TEMP, HvacIds.SEAT_HEAT)) {
+                val value = try {
+                    gateway.readValue(func, HvacIds.ZONE_PASSENGER)
+                } catch (t: Throwable) {
+                    Logx.d(LogTags.HVAC, "回读分区属性失败", "func" to VehicleLog.hex(func), "channel" to channel)
+                    null
+                } ?: continue
+                if (logic.applyZone(func, HvacIds.ZONE_PASSENGER, value)) changed = true
+            }
+            if (changed) {
+                if (runIoInlineForTest) notifyChanged() else main.post { notifyChanged() }
+            }
+            // 排障场景：写入失败后的「回读回滚」靠这里完成，
+            // 所以要能看到这次回读到底有没有把状态拉回车机的真值。
+            Logx.d(
                 LogTags.HVAC,
-                "回读回滚完成",
+                "回读对齐完成",
                 "channel" to channel,
-                "rolledBack" to changed,
-                "state" to stateSummary(logic.state),
+                "snapshotSize" to snapshot.size,
+                "changed" to changed,
             )
+            if (rollbackPending) {
+                rollbackPending = false
+                // 回滚结果单独用 INFO 落盘：这是「UI 显示的和车机实际不一致」的关键证据。
+                Logx.i(
+                    LogTags.HVAC,
+                    "回读回滚完成",
+                    "channel" to channel,
+                    "rolledBack" to changed,
+                    "state" to stateSummary(logic.state),
+                )
+            }
         }
     }
 
@@ -1083,18 +1495,25 @@ object VehicleController {
      * 换通道时必须用它把旧通道的监听摘掉 —— 旧网关的监听者列表是长生命周期的
      * （CopyOnWriteArrayList），不摘就是泄漏，而且旧通道的回调还会继续触发刷新。
      */
+    @Volatile
     private var valueListener: ((Int, Int, Int) -> Unit)? = null
 
-    private fun bind(gw: VehicleGateway) {
+    private fun bind(gw: VehicleGateway) = synchronized(stateLock) {
         val previous = if (::gateway.isInitialized) runCatching { gateway.id }.getOrDefault("?") else "无"
         if (::gateway.isInitialized) {
             // 排障场景：切通道后旧通道还在回调（重复刷新 / 内存泄漏）——摘监听要留痕。
             val old = gateway
+            if (old is AdaptapiGateway && old !== gw) {
+                old.isActiveGateway = false
+            }
             valueListener?.let { l ->
                 runCatching { old.unregisterListener(l) }
                     .onFailure { Logx.w(LogTags.VEHICLE, "摘除旧通道监听失败", it, "from" to previous) }
                 Logx.d(LogTags.VEHICLE, "摘除旧通道监听者", "from" to previous, "to" to gw.id)
             }
+        }
+        if (gw is AdaptapiGateway) {
+            gw.isActiveGateway = true
         }
         gateway = gw
         resetSupportedDriveModesCache()
@@ -1110,44 +1529,27 @@ object VehicleController {
             readSync = { func, zone -> gw.readValue(func, zone) },
         )
         val listener: (Int, Int, Int) -> Unit = { func, zone, value ->
-            main.post {
-                // 车身状态变化：立刻刷新桌面（是事件驱动的 publishBodyState）
-                if (func == AdaptapiBody.BCM_DOOR_POS) {
-                    Logx.i(LogTags.SIGNAL, "车门位置回调", "zone" to zone, "value" to value)
-                    onBodyStateChanged?.invoke()
+            // 车身状态变化：立刻刷新桌面（是事件驱动的 publishBodyState）
+            if (func == AdaptapiBody.BCM_DOOR_POS) {
+                Logx.i(LogTags.SIGNAL, "车门位置回调", "zone" to zone, "value" to value)
+                main.post { onBodyStateChanged?.invoke() }
+            }
+            runVehicleIo {
+                if (::logic.isInitialized && logic.onRemote(func, zone, value)) {
+                    if (runIoInlineForTest) notifyChanged() else main.post { notifyChanged() }
                 }
-                if (logic.onRemote(func, zone, value)) notifyChanged()
             }
         }
         valueListener = listener
         gw.registerListener(listener)
     }
 
-    private fun fallbackToMock() {
-        val old = gateway.displayName
-        val mock = MockVehicleGateway()
-        bind(mock)
-        isMockFallback = true
-        sourceLabel = "$old 不可用，已回退模拟车辆"
-        // 排障场景：回退模拟车 = 车控**不会**作用于实车，这是最关键的降级，必须落盘。
-        Logx.w(LogTags.VEHICLE, "所有真车通道都失败，回退模拟车辆", "failed" to old, "mockFallback" to true)
-        mock.connect { ok ->
-            main.post {
-                if (ok) {
-                    sourceLabel = "模拟车辆（$old 无权限）"
-                    Logx.w(LogTags.VEHICLE, "已切换到模拟车辆", "source" to sourceLabel)
-                    notifyChanged()
-                    main.postDelayed({ resync() }, 300L)
-                    toast("未连上真车通道（$old），已切换到模拟车辆：车控不会作用于实车")
-                }
-            }
-        }
-    }
-
     private fun toast(message: String) {
         val ctx = appCtx ?: return
-        runCatching {
-            Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching { Toast.makeText(ctx, message, Toast.LENGTH_LONG).show() }
+        } else {
+            main.post { runCatching { Toast.makeText(ctx, message, Toast.LENGTH_LONG).show() } }
         }
     }
 

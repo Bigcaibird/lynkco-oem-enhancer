@@ -1043,14 +1043,21 @@ class MusicSessionTracker private constructor() {
         val prefs = runCatching { Prefs(ctx) }.getOrNull()
         val id = prefs?.musicSource.orEmpty()
         var pkg = MediaSources.PRIMARY_PACKAGES[id].orEmpty()
-        if (pkg.isEmpty()) {
-            // 通用媒体源（generic）下回退到当前已选会话或上次记住的第三方播放器包名，
-            // 避免 controlTarget 被清空后失去方控兜底目标。
+        if (pkg.isEmpty() && (id.isEmpty() || id == MediaSources.GENERIC_ID)) {
+            // 通用媒体源（generic）下依次回退：当前已选会话 → 设置页默认源 → 上次记住的第三方播放器 → 已安装的默认三方播放器，
+            // 避免 controlTarget 为空时无会话物理播放键找不到兜底目标。
             val currentPkg = selectedTokenKey?.let { records[it]?.controller?.packageName }.orEmpty().trim()
-            val lastPkg = runCatching { LastTrackStore(ctx).load().packageName }.getOrNull().orEmpty().trim()
+            val lastPkg = lastMusicPkg.ifBlank {
+                runCatching { LastTrackStore(ctx).load().packageName }.getOrNull().orEmpty().trim()
+            }
             val candidate = currentPkg.ifEmpty { lastPkg }
             if (MediaBridgePolicy.isBridgeable(candidate)) {
                 pkg = candidate
+            } else {
+                val fallback = resolveColdStartMediaKeyTarget(ctx)
+                if (MediaBridgePolicy.isBridgeable(fallback)) {
+                    pkg = fallback
+                }
             }
         }
         OfficialMediaBridge.setControlTarget(pkg)
@@ -1201,6 +1208,9 @@ class MusicSessionTracker private constructor() {
                 applyPlayingUi(false)
                 return
             }
+            if (emptyNotified && controller == null && current == null) {
+                return
+            }
             // 排障场景：没有选中任何会话 → 界面会显示「暂无播放」，这里要能看到候选清单
             Logx.w(
                 LogTags.MEDIA,
@@ -1216,16 +1226,20 @@ class MusicSessionTracker private constructor() {
             // notifyListeners(null,...) —— 上层据此清空「暂无播放」界面
             releaseController()
             current = null
+            emptyNotified = true
             listeners.forEach { it.onTrackChanged(null) }
             return
         }
         val rec = records[best.tokenKey]
         if (rec == null) {
+            if (emptyNotified && controller == null && current == null) return
             releaseController()
             current = null
+            emptyNotified = true
             listeners.forEach { it.onTrackChanged(null) }
             return
         }
+        emptyNotified = false
         if (selectedTokenKey != best.tokenKey) bindController(rec) else pushMetadata(best)
     }
 
@@ -1299,8 +1313,12 @@ class MusicSessionTracker private constructor() {
         return "可用"
     }
 
+    /** 空会话通知去重标志：避免仅剩空 `ecarx.xsf.mediacenter` 会话时每 2.5s 刷屏并重排 3s 清空定时器。 */
+    private var emptyNotified = false
+
     private fun bindController(rec: Record) {
         releaseController()
+        emptyNotified = false
         controller = rec.controller
         selectedTokenKey = rec.tokenKey
         // 排障场景：确认到底接管到了哪个 App、映射成了哪个来源
@@ -2064,13 +2082,14 @@ class MusicSessionTracker private constructor() {
             ) {
                 return routeSkipWithoutSession(action, source)
             }
-            // 放开「播放」冷启动：App 尚未打开（无活跃会话）时，收到小咔「继续播放/播放」或选源播放，
-            // 直接冷启动目标音乐 App 并在会话就绪后自动起播（暂停/停止/切歌仍不弹起界面）。
-            if (action == MediaButtonTransport.ACTION_PLAY || origin == MediaKeyPolicy.Origin.SOURCE_SELECTED) {
+            // 放开「播放 / 播放暂停」冷启动：App 尚未打开（无活跃会话）时，用户按方向盘/中控播放键、
+            // 小咔「继续播放/播放」或选源播放，直接冷启动目标音乐 App 并在会话就绪后自动起播
+            // （暂停/停止/切歌仍不弹起界面）。
+            if (MediaKeyPolicy.allowsColdStartAction(action) || origin == MediaKeyPolicy.Origin.SOURCE_SELECTED) {
                 val ctx = appContext
-                if (ctx != null) {
+                if (ctx != null && !nativeSourcePlaying()) {
                     val target = source.takeIf { it.isNotBlank() && MediaBridgePolicy.acceptsControl(it) }
-                        ?: voiceDefaultTarget(ctx)
+                        ?: resolveColdStartMediaKeyTarget(ctx)
                     if (PlayTarget.isQqTarget(target) ||
                         PlayTarget.noSessionAction(target) == PlayTarget.NoSessionAction.SELECTED_SOURCE
                     ) {
@@ -2150,7 +2169,8 @@ class MusicSessionTracker private constructor() {
             if (PlayTarget.isQqTarget(target) && kw.isNotBlank()) {
                 QqBroadcast.sendSearch(ctx, kw, directPlay = false)
             } else if (SonoraMediaSource.isPackage(target) && kw.isNotBlank()) {
-                if (!SonoraMediaSource.openSearch(ctx, kw)) {
+                // Sonora 支持纯后台搜歌并直接起播，优先走后台 Service 避免把主界面拉到前台
+                if (!SonoraMediaSource.voicePlay(ctx, query = kw) && !SonoraMediaSource.openSearch(ctx, kw)) {
                     launchMusicApp(target)
                 }
             } else if (JimuMediaSource.isPackage(target) && kw.isNotBlank()) {
@@ -2342,7 +2362,71 @@ class MusicSessionTracker private constructor() {
         val id = prefs?.musicSource.orEmpty().takeIf { it.isNotBlank() && it != "generic" }
             ?: prefs?.defaultMusicSource.orEmpty()
         val pkg = MediaSources.PRIMARY_PACKAGES[id]
-        return if (pkg.isNullOrBlank() || !isPackageInstalled(pkg)) QqBroadcast.PACKAGE else pkg
+        if (!pkg.isNullOrBlank() && isPackageInstalled(pkg)) return pkg
+        // 默认媒体源为「跟随系统(generic)」或所选应用未安装时，优先复用上次播放过的已安装可桥接音乐 App（如网易云音乐），
+        // 避免冷启动把兜底方控目标覆盖成未安装的 QQ 音乐。
+        val lastPkg = lastMusicPkg.ifBlank {
+            runCatching { LastTrackStore(ctx).load().packageName }.getOrNull().orEmpty().trim()
+        }
+        if (lastPkg.isNotBlank() && MediaBridgePolicy.isEligible(lastPkg) && isPackageInstalled(lastPkg)) {
+            return lastPkg
+        }
+        return MediaSources.DEFAULT_MUSIC_PACKAGES
+            .firstOrNull { !PlayTarget.isCarAudioPkg(it) && isPackageInstalled(it) }
+            .orEmpty()
+    }
+
+    /**
+     * 无会话时物理播放键（85 / 126）冷启动的目标包名：
+     * 卡片当前来源 → 设置页默认源 → 记住的上次三方播放器 → 已安装的三方音乐应用。
+     */
+    private fun resolveColdStartMediaKeyTarget(ctx: Context): String {
+        val prefs = runCatching { Prefs(ctx) }.getOrNull()
+        val currentId = prefs?.musicSource.orEmpty().takeIf { it.isNotBlank() && it != MediaSources.GENERIC_ID }.orEmpty()
+        val defaultId = prefs?.defaultMusicSource.orEmpty().takeIf { it.isNotBlank() && it != MediaSources.GENERIC_ID }.orEmpty()
+        val currentPkg = MediaSources.PRIMARY_PACKAGES[currentId].orEmpty()
+        val defaultPkg = MediaSources.PRIMARY_PACKAGES[defaultId].orEmpty()
+        val rememberedPkg = lastMusicPkg.ifBlank {
+            runCatching { LastTrackStore(ctx).load().packageName }.getOrNull().orEmpty().trim()
+        }
+        return PlayTarget.resolve(
+            currentSourcePkg = currentPkg,
+            defaultSourcePkg = defaultPkg,
+            rememberedPkg = rememberedPkg,
+            defaultPackages = MediaSources.DEFAULT_MUSIC_PACKAGES.filterNot { PlayTarget.isCarAudioPkg(it) },
+            isInstalled = ::isPackageInstalled,
+        )
+    }
+
+    /** 当前是否具备物理播放键无会话冷启动的目标（排除车机自带音源正在放的场景）。 */
+    fun hasColdStartPlayTarget(): Boolean {
+        val ctx = appContext ?: return false
+        if (nativeSourcePlaying()) return false
+        val target = resolveColdStartMediaKeyTarget(ctx)
+        return PlayTarget.noSessionAction(target) == PlayTarget.NoSessionAction.SELECTED_SOURCE
+    }
+
+    /** 物理播放/播放暂停键在无会话时冷启动目标音乐播放器并自动起播。 */
+    fun coldStartPlayFromMediaKey(sourceLabel: String): Boolean {
+        val ctx = appContext ?: return false
+        if (nativeSourcePlaying()) {
+            Logx.i(LogTags.MEDIA, "媒体键冷启动放弃：车机自带音源正在播放", "source" to sourceLabel)
+            return false
+        }
+        val target = resolveColdStartMediaKeyTarget(ctx)
+        if (PlayTarget.noSessionAction(target) != PlayTarget.NoSessionAction.SELECTED_SOURCE) {
+            Logx.i(
+                LogTags.MEDIA, "媒体键冷启动放弃：无可用第三方播放器目标",
+                "source" to sourceLabel, "target" to target,
+            )
+            return false
+        }
+        val ok = coldStartAndPlay(ctx, target, "媒体键冷启动($sourceLabel)")
+        Logx.i(
+            LogTags.MEDIA, "媒体键冷启动目标播放器",
+            "source" to sourceLabel, "target" to target, "ok" to ok,
+        )
+        return ok
     }
 
     /**
@@ -2449,6 +2533,17 @@ class MusicSessionTracker private constructor() {
             Logx.i(LogTags.MEDIA, "冷启动起播 → QQ 音乐馆直播", "reason" to reason, "ok" to ok)
             if (ok) scheduleColdAutoPlay(target)
             return ok
+        }
+        if (SonoraMediaSource.isPackage(target)) {
+            val ok = SonoraMediaSource.voicePlay(ctx, query = pendingSearch)
+            Logx.i(
+                LogTags.MEDIA, "冷启动起播 → Sonora 后台服务直接播放",
+                "reason" to reason, "pendingSearch" to pendingSearch, "ok" to ok,
+            )
+            if (ok) {
+                rescanNow()
+                return true
+            }
         }
         if (JimuMediaSource.isPackage(target)) {
             // 积木音乐 MediaButtonReceiver 在 PlaybackService 未起时会自动后台 startForegroundService 并激活会话：
@@ -3419,16 +3514,20 @@ class MusicSessionTracker private constructor() {
             // 没有 case 20，直接发 `qqmusiccar://?action=20&m0=0` 只会 `openQQMusic(0)` 拉起不播；
             // 因此 QQ 处于冷态时必须走 `coldStartAndPlay`（音乐馆直达 + 后台 PLAY 轮询）。
             val ctx = appContext
-            val viaQq = if (PlayTarget.isQqTarget(target)) {
-                if (ctx != null && !isQqWarm()) {
-                    coldStartAndPlay(ctx, target, "无会话：桌面选定QQ冷启动")
-                } else {
-                    broadcastControl?.invoke(MediaButtonTransport.ACTION_PLAY) == true
+            val viaDedicated = when {
+                PlayTarget.isQqTarget(target) -> {
+                    if (ctx != null && !isQqWarm()) {
+                        coldStartAndPlay(ctx, target, "无会话：桌面选定QQ冷启动")
+                    } else {
+                        broadcastControl?.invoke(MediaButtonTransport.ACTION_PLAY) == true
+                    }
                 }
-            } else {
-                false
+                SonoraMediaSource.isPackage(target) && ctx != null -> {
+                    SonoraMediaSource.voicePlay(ctx)
+                }
+                else -> false
             }
-            if (!viaQq) {
+            if (!viaDedicated) {
                 // 其它播放器：先给目标发一路**定向**播放事件（有些 App 收到就会接着放），
                 // 再把它拉起来 —— 没运行时只有拉起来才谈得上「控制」。
                 sendTargetedPlayEvent(target, "无会话：桌面选定的媒体源")
@@ -3439,6 +3538,13 @@ class MusicSessionTracker private constructor() {
             return
         }
         if (!customPlayFlag && !isAiqutingPkg(pkg)) {
+            val ctx = appContext
+            if (SonoraMediaSource.isPackage(pkg) && ctx != null && SonoraMediaSource.voicePlay(ctx)) {
+                Logx.i(LogTags.MEDIA, "播放指令（无会话）：Sonora 后台直接恢复播放", "pkg" to pkg)
+                applyOptimisticTransport(true)
+                rescanNow()
+                return
+            }
             Logx.i(LogTags.MEDIA, "播放指令（无会话）：打开默认音乐应用", "pkg" to pkg)
             // 先给「上一次使用的播放器」发一个**定向**播放事件。
             // 有些 App 收到 MEDIA_BUTTON(PLAY) 就会接着放，比把它拉到前台更贴近「按播放」的意思。

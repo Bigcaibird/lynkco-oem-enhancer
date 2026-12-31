@@ -195,20 +195,33 @@ object AdaptapiBody {
      * 按**通道实例**分开存（不是按通道 id）——
      * 换通道（真车 ↔ 模拟）时结论不会串。
      */
+    private val supportLock = Any()
     private val supportCaches = java.util.IdentityHashMap<VehicleGateway, HashMap<String, Boolean?>>()
+    private val unsupportedHits = java.util.concurrent.ConcurrentHashMap<Long, Int>()
 
     private fun supported(gw: VehicleGateway, func: Int, zone: Int): Boolean? {
-        val cache = supportCaches.getOrPut(gw) { HashMap() }
         val key = "$func#$zone"
-        if (cache.containsKey(key)) return cache[key]
+        synchronized(supportLock) {
+            val cache = supportCaches[gw]
+            if (cache != null && cache.containsKey(key)) return cache[key]
+        }
         val v = gw.isFunctionSupported(func, zone)
-        cache[key] = v
+        synchronized(supportLock) {
+            supportCaches.getOrPut(gw) { HashMap() }[key] = v
+        }
         return v
     }
 
     /** 清掉支持结论缓存（通道被重建时调）。 */
     fun clearSupportCache() {
-        supportCaches.clear()
+        synchronized(supportLock) {
+            supportCaches.clear()
+        }
+        auxUnsupportedUntil.clear()
+        windowUnsupportedUntil.clear()
+        windowFailHits.clear()
+        unsupportedHits.clear()
+        lastDoorFailLogAt = 0L
     }
 
     // ------------------------------------------------------------ 结果
@@ -273,7 +286,7 @@ object AdaptapiBody {
      *
      * @return 完全读不到时 `eachClosed` 与 `allClosed` 都是 null
      */
-    fun readDoors(gw: VehicleGateway): DoorState {
+    fun readDoors(gw: VehicleGateway, suppressFailLog: Boolean = false): DoorState {
         val func = doorFunc()
         // —— 逐门位（每一扇独立：读不到的那一扇留 null，不作废整组）——
         // 剪枝在 [doorZoneProbes] 里做：固件支持探针说「不支持」的区域不会被读。
@@ -282,8 +295,11 @@ object AdaptapiBody {
         val perZone = MutableList<Boolean?>(DOOR_ZONES.size) { null }
         var anyZone = false
         var allZoneClosed = true
+        var probedAnyDoor = false
         for (i in DOOR_ZONES.indices) {
-            val closed = readDoorZone(gw, func, i)
+            val probes = doorZoneProbes(gw, func, i)
+            if (probes.isNotEmpty()) probedAnyDoor = true
+            val closed = readDoorZone(gw, func, i, probes)
             if (closed == null) continue
             perZone[i] = closed
             anyZone = true
@@ -300,20 +316,28 @@ object AdaptapiBody {
         if (supported(gw, func, ZONE_NONE) != false) {
             val rawNone = gw.readRawFunctionValue(func, ZONE_NONE)
             if (rawNone != null) {
-                val closed = CarSignalMath.interpretClosed(rawNone)
-                if (closed != null) {
-                    logDoorProbe("整体(无zone)", ZONE_NONE, rawNone, closed)
-                    return DoorState(perZone, closed, hood = hood, trunk = trunk)
+                if (CarSignalMath.isUnsupportedRaw(rawNone)) {
+                    markUnsupported(gw, func, ZONE_NONE)
+                } else {
+                    val closed = CarSignalMath.interpretClosed(rawNone)
+                    if (closed != null) {
+                        logDoorProbe("整体(无zone)", ZONE_NONE, rawNone, closed)
+                        return DoorState(perZone, closed, hood = hood, trunk = trunk)
+                    }
                 }
             }
         }
         if (supported(gw, func, ZONE_AGGREGATE) != false) {
             val rawAgg = gw.readRawFunctionValue(func, ZONE_AGGREGATE)
             if (rawAgg != null) {
-                val closed = CarSignalMath.interpretClosed(rawAgg)
-                if (closed != null) {
-                    logDoorProbe("整体(zone0)", ZONE_AGGREGATE, rawAgg, closed)
-                    return DoorState(perZone, closed, hood = hood, trunk = trunk)
+                if (CarSignalMath.isUnsupportedRaw(rawAgg)) {
+                    markUnsupported(gw, func, ZONE_AGGREGATE)
+                } else {
+                    val closed = CarSignalMath.interpretClosed(rawAgg)
+                    if (closed != null) {
+                        logDoorProbe("整体(zone0)", ZONE_AGGREGATE, rawAgg, closed)
+                        return DoorState(perZone, closed, hood = hood, trunk = trunk)
+                    }
                 }
             }
         }
@@ -345,15 +369,19 @@ object AdaptapiBody {
             //
             // 所以这里降级成「每分钟一条」，并把「固件没实现」这件事说清楚，
             // 别让排障的人以为还有希望。
-            val now = System.currentTimeMillis()
-            if (now - lastDoorFailLogAt >= DOOR_LOG_THROTTLE_MS) {
-                lastDoorFailLogAt = now
-                Logx.w(
-                    LogTags.SIGNAL,
-                    "车门状态读不到（BCM_DOOR_POS 固件未实现，改走 MC 属性通道）",
-                    "func" to func,
-                    "hint" to "厂商分派表无此 case，恒返回 255",
-                )
+            // 仅当本轮实际发起过 BCM_DOOR_POS 探测且上层无 car_signal 覆盖时才按 60s 节流打 WARN；
+            // 一旦四个门位与整体位均被 markUnsupported 剪枝，不再无休止刷屏。
+            if (probedAnyDoor && !suppressFailLog) {
+                val now = System.currentTimeMillis()
+                if (now - lastDoorFailLogAt >= DOOR_LOG_THROTTLE_MS) {
+                    lastDoorFailLogAt = now
+                    Logx.w(
+                        LogTags.SIGNAL,
+                        "车门状态读不到（BCM_DOOR_POS 固件未实现，改走 MC 属性通道）",
+                        "func" to func,
+                        "hint" to "厂商分派表无此 case，恒返回 255",
+                    )
+                }
             }
             return DoorState(null, null, hood = hood, trunk = trunk)
         }
@@ -363,17 +391,39 @@ object AdaptapiBody {
     /** 「车门读不到」日志的节流间隔（毫秒）。 */
     private const val DOOR_LOG_THROTTLE_MS = 60_000L
 
-    /** 辅助区域（引擎盖/后备箱）固件不支持时的退避间隔（毫秒）。 */
-    private const val AUX_UNSUPPORTED_RETRY_MS = 60_000L
+    /** 辅助区域（引擎盖/后备箱）固件不支持时的长退避间隔（毫秒，5 分钟，避免每 60s 反复撞击 E03 HAL）。 */
+    private const val AUX_UNSUPPORTED_RETRY_MS = 300_000L
+
+    /** 车窗浮点通道（BCM_FUNC_WINDOW_POS）连续读不到时的长退避间隔（毫秒，5 分钟，避免每轮 4 次撞击 E03 VHAL）。 */
+    private const val WINDOW_UNSUPPORTED_RETRY_MS = 300_000L
 
     /** 上次打「车门读不到」日志的时间。 */
+    @Volatile
     private var lastDoorFailLogAt = 0L
 
     /** 上次落盘的 DOOR_POS 属性摘要（值未变时不重复写盘）。 */
+    @Volatile
     private var lastLoggedDoorPropSummary: String? = null
 
     /** 不支持的辅助区域退避表（key = func << 32 | zone -> nextTryAtMs）。 */
     private val auxUnsupportedUntil = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    /** 车窗浮点通道连续失败退避表（key = func << 32 | zone -> nextTryAtMs）。 */
+    private val windowUnsupportedUntil = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    /** 车窗浮点通道连续失败计数（key = func << 32 | zone -> count）。 */
+    private val windowFailHits = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+
+    private fun markUnsupported(gw: VehicleGateway, func: Int, zone: Int) {
+        // 仅在服务已连接且连续 2 次返回不支持值时才写入支持缓存，避免冷启动服务未就绪时的瞬态误判
+        if (!runCatching { gw.isServiceConnected() }.getOrDefault(false)) return
+        val hitKey = (func.toLong() shl 32) or (zone.toLong() and 0xFFFF_FFFFL)
+        val count = unsupportedHits.merge(hitKey, 1, Int::plus) ?: 1
+        if (count < 2) return
+        synchronized(supportLock) {
+            supportCaches.getOrPut(gw) { HashMap() }["$func#$zone"] = false
+        }
+    }
 
     private fun readAuxZone(gw: VehicleGateway, func: Int, zone: Int?, label: String): Boolean? {
         if (zone == null) return null
@@ -384,6 +434,7 @@ object AdaptapiBody {
         if (retryAt != null && now < retryAt) return null
         val raw = gw.readRawFunctionValue(func, zone) ?: return null
         if (CarSignalMath.isUnsupportedRaw(raw)) {
+            markUnsupported(gw, func, zone)
             auxUnsupportedUntil[key] = now + AUX_UNSUPPORTED_RETRY_MS
             Logx.d(LogTags.SIGNAL, "车身区域不被固件支持", "label" to label, "zone" to zone, "raw" to raw)
             return null
@@ -402,11 +453,17 @@ object AdaptapiBody {
      * - 读到但值**解释不出来** → 记一条 DEBUG，换下一个 zone；
      * - 读到且能解释 → 这一扇有值了。
      */
-    private fun readDoorZone(gw: VehicleGateway, func: Int, position: Int): Boolean? {
+    private fun readDoorZone(
+        gw: VehicleGateway,
+        func: Int,
+        position: Int,
+        probes: List<Int> = doorZoneProbes(gw, func, position),
+    ): Boolean? {
         val label = DOOR_NAMES[position]
-        for (zone in doorZoneProbes(gw, func, position)) {
+        for (zone in probes) {
             val raw = gw.readRawFunctionValue(func, zone) ?: continue
             if (CarSignalMath.isUnsupportedRaw(raw)) {
+                markUnsupported(gw, func, zone)
                 // 「不支持」与「值解释不出来」是两回事：前者是 zone/功能号不对，
                 // 后者是读到了但语义不明 —— 日志里必须分开，否则排障会被带偏。
                 Logx.d(
@@ -563,20 +620,30 @@ object AdaptapiBody {
         val zones = AdaptapiConstants.windowZones()
         val zoneOf = { i: Int -> zones?.getOrNull(i) ?: WINDOW_ZONES[i] }
         val out = MutableList<Boolean?>(WINDOW_ZONES.size) { null }
+        val now = System.currentTimeMillis()
+        val serviceConnected = runCatching { gw.isServiceConnected() }.getOrDefault(false)
         var any = false
         for (i in WINDOW_ZONES.indices) {
             val zone = zoneOf(i)
             val supported = supported(gw, func, zone)
             // 先查固件支持探针：明确不支持的区域直接跳过，避免每轮触发 4 次必然失败的浮点 Binder 调用。
             if (supported == false) continue
+            val key = (func.toLong() shl 32) or (zone.toLong() and 0xFFFF_FFFFL)
+            val retryAt = windowUnsupportedUntil[key]
+            if (retryAt != null && now < retryAt) continue
             val raw = gw.readCustomizeFunctionValue(func, zone)
-            if (raw == null) {
-                continue
-            }
-            val open = CarSignalMath.interpretWindowPosition(raw, supported)
+            val open = if (raw != null) CarSignalMath.interpretWindowPosition(raw, supported) else null
             if (open == null) {
+                if (serviceConnected) {
+                    val hits = windowFailHits.merge(key, 1, Int::plus) ?: 1
+                    if (hits >= 2) {
+                        windowUnsupportedUntil[key] = now + WINDOW_UNSUPPORTED_RETRY_MS
+                    }
+                }
                 continue
             }
+            windowFailHits.remove(key)
+            windowUnsupportedUntil.remove(key)
             out[i] = open
             any = true
         }

@@ -15,13 +15,9 @@ package com.cardesk.launcher.core.media
  *
  * | 键码 | 语义 | 没有会话时 |
  * |---|---|---|
- * | 85 `MEDIA_PLAY_PAUSE` | **切换**（当前在放就暂停，反之播放） | 不拉 App，放行给系统 |
- * | 126 `MEDIA_PLAY` | **绝对播放** | 不拉 App，放行给系统 |
- * | 127 `MEDIA_PAUSE` | **绝对暂停** | 不拉 App，放行给系统 |
- *
- * 「用户主动选源」（[Origin.SOURCE_SELECTED]）是唯一的例外：那是用户在界面上
- * 明确点了「用这个播放器」，允许把它拉起来；**普通媒体键没有这个例外**，
- * 没有会话就一律不转发（返工）。
+ * | 85 `MEDIA_PLAY_PAUSE` | **切换**（当前在放就暂停，反之播放） | 放开冷启动默认/选定播放器起播 |
+ * | 126 `MEDIA_PLAY` | **绝对播放** | 放开冷启动默认/选定播放器起播 |
+ * | 127 `MEDIA_PAUSE` | **绝对暂停** | 不拉 App，忽略/吞掉 |
  */
 object MediaKeyPolicy {
 
@@ -62,6 +58,24 @@ object MediaKeyPolicy {
         KEYCODE_MEDIA_PAUSE -> Action.PAUSE
         else -> null
     }
+
+    /**
+     * 没有活动会话时，这个物理按键是否允许冷启动默认/选定播放器起播。
+     *
+     * - 85 (`KEYCODE_MEDIA_PLAY_PAUSE`) / 126 (`KEYCODE_MEDIA_PLAY`)：用户按播放即明确意图，放开冷启动；
+     * - 127 (`KEYCODE_MEDIA_PAUSE`) 及其他按键：不允许冷启动（按暂停绝不拉起播放器）。
+     */
+    fun allowsColdStart(keyCode: Int): Boolean = when (actionFor(keyCode)) {
+        Action.TOGGLE, Action.PLAY -> true
+        Action.PAUSE, null -> false
+    }
+
+    /**
+     * 没有活动会话时，来自 OEM 桥 / 系统媒体键监听的动作字符串是否允许冷启动默认/选定播放器。
+     */
+    fun allowsColdStartAction(action: String): Boolean =
+        action == MediaButtonTransport.ACTION_TOGGLE_PLAY ||
+            action == MediaButtonTransport.ACTION_PLAY
 
     /**
      * 这两条按键事件是不是**同一次物理按下**。

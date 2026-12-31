@@ -168,7 +168,20 @@ object MediaAppLauncher {
             return null
         }
 
-        // 第一步：试后台起播（不拉前台）。
+        // 第一步（Sonora 专用快速通道）：直接通过 SonoraPlaybackService 后台起播，
+        // 任意线程安全、无 MediaBrowser 断连风险、全程不拉前台。
+        if (SonoraMediaSource.isPackage(pkg) && SonoraMediaSource.voicePlay(context)) {
+            Logx.i(
+                LogTags.MEDIA,
+                "启动后唤起媒体 App：Sonora 已通过后台服务直接起播，不拉前台",
+                "pkg" to pkg,
+                "sourceId" to sourceId,
+            )
+            onStarted?.invoke(pkg)
+            return pkg
+        }
+
+        // 第二步：试后台起播（不拉前台）。
         //
         // 连接是**异步**的（要等播放器进程起来），所以这里返回的是「是否发起了后台尝试」；
         // 连不上时由 [BackgroundPlayerConnector] 的回调触发前台降级。

@@ -349,14 +349,15 @@ class OemLyricBottomCardsRow(
         }
     }
 
-    /** 根据宿主尺寸动态适配 820A（host 1920×904）与 E03（host 1830×1080，含底栏+页码点）边距。 */
+    /** 根据宿主尺寸动态适配 820A（host 1920×928）与 E03（host 1872×864，满高容器兜底 1080）边距，与方案一桌面卡片对齐（x=33..1887, 底边 y=919）。 */
     fun updateHostMargins(hostW: Int, hostH: Int, winW: Int) {
         if (hostW <= 0 || hostH <= 0) return
         val lp = layoutParams as? FrameLayout.LayoutParams ?: return
         val isFullHeightHost = hostH > 960
-        val bottomMargin = oemDpInt(context, if (isFullHeightHost) 184 else 22)
-        val isFullWidthHost = winW <= 0 || hostW >= (winW * 0.96f).toInt()
-        val horizMargin = oemDpInt(context, if (isFullWidthHost) 42 else 2)
+        val bottomMargin = oemDpInt(context, if (isFullHeightHost) 161 else 9)
+        val targetEdge = oemDpInt(context, 33)
+        val existingSidePad = if (winW > hostW) (winW - hostW) / 2 else 0
+        val horizMargin = (targetEdge - existingSidePad).coerceAtLeast(oemDpInt(context, 9))
         val wantH = oemDpInt(context, 188)
         val key = "$horizMargin:$bottomMargin:$wantH"
         if (key == lastMarginKey) return

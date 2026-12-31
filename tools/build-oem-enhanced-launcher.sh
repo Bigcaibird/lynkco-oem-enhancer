@@ -209,35 +209,48 @@ if generated == 0:
             '</resources>\n'
         )
 
-# 原厂页面指示器按底栏高度贴底定位：
-# - 820A 将 112dp 收窄到 96dp 时下移 16dp；
-# - E03 原厂 sw720dp 为 96dp，指示点位于 y=914..924px 与卡片底边（y=913px）紧贴叠加，
-#   下移 10dp（15px@240dpi）至 y=929..939px，与卡片底边留出 16px 间距且仍在 Dock 顶边（943px）之上。
+# 桌面空间方案一（稳健均衡版，1920×1080 像素完全对齐 820A@160dpi 与 E03@240dpi）：
+# - 左右边距 45px → 24px，顶部 74px → 64px（紧贴状态栏底边），底部 176/166.5px → 152px（网格底 y=928px）；
+# - 搭配自研卡片统一 9px 内缩，可视区为 x=[33..1887], y=[73..919]，横纵卡缝统一 18px，面积提升 ~10–11%；
+# - 页面指示器默认 bottomMargin=132px（圆点中心 y=932px，兼容原厂不透明底栏不被遮挡），
+#   已装透明底栏插件时由 OemCardEnhancer 运行时再动态下沉 14px 至 y=946px（居中于卡片底与底栏图标之间）。
 oem_target = os.environ.get("OEM_TARGET", "820a")
-dock_dp = float(os.environ.get("OEM_DOCK_HEIGHT_DP", "112"))
-if oem_target == "820a":
-    delta = 112.0 - dock_dp
-elif oem_target == "e03":
-    delta = 10.0
-else:
-    delta = 0.0
-if abs(delta) > 1e-6:
-    pi_re = re.compile(r'(<dimen name="page_indicator_margin_bottom">)([0-9.]+)dp(</dimen>)')
-    for entry in sorted(os.listdir(res_dir)):
-        if not (entry == "values" or entry.startswith("values-")):
-            continue
-        dimens = os.path.join(res_dir, entry, "dimens.xml")
-        if not os.path.isfile(dimens):
-            continue
+layout_overrides = {
+    "820a": (
+        "values-sw1080dp",
+        {
+            "celllayout_left_padding": "24.0dp",
+            "celllayout_right_padding": "24.0dp",
+            "celllayout_top_padding": "64.0dp",
+            "device_padding_bottom": "152.0dp",
+            "page_indicator_margin_bottom": "132.0dp",
+        },
+    ),
+    "e03": (
+        "values-sw720dp",
+        {
+            "celllayout_left_padding": "16.0dp",
+            "celllayout_right_padding": "16.0dp",
+            "celllayout_top_padding": "42.67dp",
+            "device_padding_bottom": "101.34dp",
+            "page_indicator_margin_bottom": "88.0dp",
+        },
+    ),
+}
+if oem_target in layout_overrides:
+    qual_dir, overrides = layout_overrides[oem_target]
+    dimens = os.path.join(res_dir, qual_dir, "dimens.xml")
+    if os.path.isfile(dimens):
         txt = open(dimens, encoding="utf-8").read()
-        if not pi_re.search(txt):
-            continue
-        new_txt = pi_re.sub(
-            lambda m: f"{m.group(1)}{float(m.group(2)) - delta:g}dp{m.group(3)}", txt
-        )
+        applied = []
+        for name, val in overrides.items():
+            pat = re.compile(rf'(<dimen name="{re.escape(name)}">)[^<]+(</dimen>)')
+            if pat.search(txt):
+                txt = pat.sub(rf'\g<1>{val}\g<2>', txt, count=1)
+                applied.append(f"{name}={val}")
         with open(dimens, "w", encoding="utf-8") as f:
-            f.write(new_txt)
-        print(f"  [page-indicator] {entry}: margin_bottom 下移 {delta:g}dp (dock={dock_dp:g}dp)")
+            f.write(txt)
+        print(f"  [desktop-layout] {qual_dir}: {', '.join(applied)}")
 PYEOF
 
 for key in quick_control music_lyric vehicle_status climate quick_apps clock_weather trip_energy carlink_fusion; do
@@ -383,6 +396,16 @@ extra_components_xml = """
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
     </activity>
+
+    <activity
+        android:name="com.cardesk.launcher.oem.OemAppDrawerActivity"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+        android:exported="true"
+        android:label="应用抽屉"
+        android:launchMode="singleTask"
+        android:resizeableActivity="false"
+        android:screenOrientation="landscape"
+        android:theme="@style/CardeskAppTheme" />
 
     <service
         android:name="com.cardesk.launcher.oem.OemKeepAliveService"
@@ -809,6 +832,56 @@ ap_text = move_back_re.sub(
     ap_text,
     count=1,
 )
+
+# 接管 AppPane.onCreate：
+# - 820A 置于方法末尾 return-void 前，确保原厂字段初始化完毕再 finish()，避免 onDestroy 空指针；
+# - E03 置于 invoke-super 之后立即返回，绕开 E03 AppPane.onCreate 中耗时/阻塞的原厂初始化（E03 AppPane.onDestroy 仅调 super）。
+if hook_profile == "e03_launcher":
+    oncreate_super_re = re.compile(
+        r"(\.method (?:public |protected )?onCreate\(Landroid/os/Bundle;\)V\s+\.(?:locals|registers) \d+.*?"
+        r"invoke-super \{p0, p1\}, L[^;]+;->onCreate\(Landroid/os/Bundle;\)V\s+)",
+        re.S,
+    )
+    assert oncreate_super_re.search(ap_text), "onCreate super call not found in E03 AppPane.smali"
+    ap_text = oncreate_super_re.sub(
+        r"\1"
+        "    invoke-static {p0}, Lcom/cardesk/launcher/oem/OemAppDrawerHost;->maybeRedirectFromAppPane(Landroid/app/Activity;)Z\n"
+        "    move-result v0\n"
+        "    if-eqz v0, :cond_keep_oem_apppane\n"
+        "    return-void\n"
+        "    :cond_keep_oem_apppane\n\n",
+        ap_text,
+        count=1,
+    )
+    # 保护 E03 AppPaneBaseActivity.onDestroy：onCreate 提前返回时 OooO00o 为 null，加判空避免 NPE
+    ap_base_smali = os.path.join(smali_dir, "AppPaneBaseActivity.smali")
+    if os.path.isfile(ap_base_smali):
+        with open(ap_base_smali, "r", encoding="utf-8") as f:
+            apb_text = f.read()
+        destroy_call = "    invoke-virtual {v0}, Lecarx/launcher3/ooOOO00O;->o000Ooo()V"
+        if destroy_call in apb_text:
+            apb_text = apb_text.replace(
+                destroy_call,
+                "    if-eqz v0, :cond_skip_o000Ooo\n"
+                + destroy_call
+                + "\n    :cond_skip_o000Ooo",
+                1,
+            )
+            with open(ap_base_smali, "w", encoding="utf-8") as f:
+                f.write(apb_text)
+else:
+    oncreate_end_re = re.compile(
+        r"(\.method (?:public |protected )?onCreate\(Landroid/os/Bundle;\)V\b.*?)(    return-void\s+\.end method)",
+        re.S,
+    )
+    assert oncreate_end_re.search(ap_text), "onCreate end not found in AppPane.smali"
+    ap_text = oncreate_end_re.sub(
+        r"\1"
+        "    invoke-static {p0}, Lcom/cardesk/launcher/oem/OemAppDrawerHost;->maybeRedirectFromAppPane(Landroid/app/Activity;)Z\n\n"
+        r"\2",
+        ap_text,
+        count=1,
+    )
 with open(apppane_smali, "w", encoding="utf-8") as f:
     f.write(ap_text)
 

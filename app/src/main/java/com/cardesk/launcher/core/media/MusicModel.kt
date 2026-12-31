@@ -113,6 +113,47 @@ class LyricTimeline(val lines: List<LyricLine>) {
     val hasWordTiming: Boolean get() = lines.any { it.words.isNotEmpty() }
 
     /**
+     * 校验歌词时间轴是否健康（拦截第三方曲库中时间戳整体坍缩/挤尾的损坏歌词）。
+     *
+     * 实车/模拟器捕获样本（酷狗 `流年 - 王菲` `hash=98df7b21...`）：
+     * - 第 0 行 `[0, 266976]` 独占 4 分 27 秒；
+     * - 剩余 23 行全部挤在最后 `266976..268784ms`（每行仅 `64~104ms`），导致整首歌桌面歌词死锁在第一句。
+     *
+     * 基于**去重升序时间戳**与总行数比例判断（天然兼容双语/三语歌词同行共用时间戳、长间奏与少量短句）：
+     * 1. 6+ 行歌词却坍缩到极少时间点（如全零 `[00:00]`、`lines > times * 3`、或 `< 6` 个时间点且跨度 < 10 秒并超过 2 倍复用）→ 不健康；
+     * 2. 去重时间戳不足 6 个且未触发坍缩（纯音乐/单句推词/短双语片段）→ 放行；
+     * 3. 6+ 去重时间点总跨度 < 10 秒：明显全零或挤成一团 → 不健康；
+     * 4. 至少 50% 的相邻去重行间隔 < 250ms（快于每秒 4 句，人声不可能演唱）→ 不健康；
+     * 5. 8+ 去重时间点中出现 ≥90 秒黑洞间隔，且其余所有行挤在平均每行 < 400ms 的极短区间内 → 不健康。
+     */
+    fun isHealthy(): Boolean {
+        if (lines.isEmpty()) return false
+        val times = lines.map { it.timeMs }.distinct().sorted()
+        val totalSpan = times.last() - times.first()
+        if (lines.size >= 6) {
+            if (times.size == 1) return false
+            if (lines.size > times.size * 3) return false
+        }
+        if (times.size < 6) {
+            if (lines.size >= 6 && totalSpan < 10_000L && lines.size > times.size * 2) return false
+            return true
+        }
+        if (totalSpan < 10_000L) return false
+        val gapCount = times.size - 1
+        var tinyGaps = 0
+        var maxGap = 0L
+        for (i in 0 until gapCount) {
+            val g = times[i + 1] - times[i]
+            if (g < 250L) tinyGaps++
+            if (g > maxGap) maxGap = g
+        }
+        if (tinyGaps * 2 >= gapCount) return false
+        val restSpan = totalSpan - maxGap
+        if (times.size >= 8 && maxGap >= 90_000L && restSpan < (times.size - 2) * 400L) return false
+        return true
+    }
+
+    /**
      * 复制一份时间轴，把第 [index] 行的文字换成 [text]。
      *
      * ## 为什么要「复制」而不是直接改

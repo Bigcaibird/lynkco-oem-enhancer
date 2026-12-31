@@ -92,6 +92,8 @@ class AdaptapiAmbientLightApi(
     private val minIntervalMs = MIN_INTERVAL_MS
 
     private var lastWriteAt = 0L
+    private var lastColorLogAt = 0L
+    private var lastDeltaELogAt = 0L
     private var lastColor: AmbientColor? = null
     private var lastEnabled: Boolean? = null
     private var lastBrightnessValue: Int? = null
@@ -275,10 +277,29 @@ class AdaptapiAmbientLightApi(
             lastWriteFailed = false
             lastColor = target
             if (presets != null) lastPresetWritten = payload
-            Logx.d(LogTags.AMBIENT, "氛围灯颜色已下发", "hex" to target.toHex(), "rgb" to payload, "discrete" to (presets != null))
+            if (now - lastColorLogAt >= COLOR_LOG_INTERVAL_MS) {
+                lastColorLogAt = now
+                Logx.dThrottled(
+                    LogTags.AMBIENT,
+                    "ambient-color-applied",
+                    COLOR_LOG_FILE_INTERVAL_MS,
+                    "氛围灯颜色已下发",
+                    "hex" to target.toHex(),
+                    "rgb" to payload,
+                    "discrete" to (presets != null),
+                )
+            }
         } else {
             lastWriteFailed = true
-            Logx.d(LogTags.AMBIENT, "氛围灯颜色下发失败", "hex" to target.toHex(), "rgb" to payload, "discrete" to (presets != null))
+            Logx.dThrottled(
+                LogTags.AMBIENT,
+                "ambient-color-fail",
+                COLOR_FAIL_LOG_FILE_INTERVAL_MS,
+                "氛围灯颜色下发失败",
+                "hex" to target.toHex(),
+                "rgb" to payload,
+                "discrete" to (presets != null),
+            )
         }
         return ok
     }
@@ -342,15 +363,19 @@ class AdaptapiAmbientLightApi(
             maxDeltaE,
         )
         deltaELimitedCount++
-        Logx.dThrottled(
-            LogTags.AMBIENT,
-            "ambient-deltae-limit",
-            5000L,
-            "氛围灯颜色被 ΔE00 限速",
-            "rawDeltaE" to de, "max" to maxDeltaE,
-            "from" to color.toHex(), "to" to prev.toHex(),
-            "count" to deltaELimitedCount,
-        )
+        val now = System.currentTimeMillis()
+        if (now - lastDeltaELogAt >= COLOR_LOG_INTERVAL_MS) {
+            lastDeltaELogAt = now
+            Logx.dThrottled(
+                LogTags.AMBIENT,
+                "ambient-deltae-limit",
+                DELTA_E_LOG_FILE_INTERVAL_MS,
+                "氛围灯颜色被 ΔE00 限速",
+                "rawDeltaE" to de, "max" to maxDeltaE,
+                "from" to color.toHex(), "to" to prev.toHex(),
+                "count" to deltaELimitedCount,
+            )
+        }
         return AmbientColor(rgb.first, rgb.second, rgb.third, color.brightness)
     }
 
@@ -660,5 +685,17 @@ class AdaptapiAmbientLightApi(
          * 真正的节流靠 [MIN_INTERVAL_MS]（10Hz 上限），不靠这个幅度阈值。
          */
         const val MIN_COLOR_DELTA = 2
+
+        /** 颜色下发 Logcat 节流间隔（毫秒）：20Hz 写入时避免刷屏与频繁拼串。 */
+        const val COLOR_LOG_INTERVAL_MS = 1_000L
+
+        /** 颜色下发文件日志节流间隔（毫秒）。 */
+        const val COLOR_LOG_FILE_INTERVAL_MS = 15_000L
+
+        /** 颜色下发失败文件日志节流间隔（毫秒）。 */
+        const val COLOR_FAIL_LOG_FILE_INTERVAL_MS = 15_000L
+
+        /** ΔE00 限速文件日志节流间隔（毫秒）。 */
+        const val DELTA_E_LOG_FILE_INTERVAL_MS = 30_000L
     }
 }

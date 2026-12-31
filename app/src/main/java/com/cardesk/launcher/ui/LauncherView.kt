@@ -3516,9 +3516,7 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 以前这里一次 `currentVehicleInfo()` 要 30~60 次同步 binder 往返 ——
         // 点一下状态栏的驾驶模式胶囊，卡 100ms 以上。
         // 快照最多旧 1 秒，对「当前是哪个模式」这个语义完全够用。
-        val info = runCatching {
-            com.cardesk.launcher.vehicle.VehicleSignalSampler.ensureSnapshot()
-        }.getOrNull()
+        val info = com.cardesk.launcher.vehicle.VehicleSignalSampler.snapshot()
         val label = info?.driveModeLabel ?: com.cardesk.launcher.vehicle.DriveMode.UNKNOWN_LABEL
         Logx.event(LogTags.DOCK, "状态栏驾驶模式胶囊点击", "mode" to label, "raw" to (info?.driveModeRaw ?: -1))
         if (overlayDialog is com.cardesk.launcher.ui.dialogs.DriveModeDialog) return
@@ -3721,10 +3719,8 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private fun openVehiclePage() {
         if (vehiclePage != null) return
         val info = lastVehicleInfo
-            ?: runCatching {
-                com.cardesk.launcher.vehicle.VehicleSignalSampler.ensureSnapshot()
-            }.getOrNull()
-            ?: return
+            ?: com.cardesk.launcher.vehicle.VehicleSignalSampler.snapshot()
+            ?: com.cardesk.launcher.vehicle.VehicleInfo(source = com.cardesk.launcher.vehicle.VehicleController.sourceLabel)
         val page = com.cardesk.launcher.ui.pages.VehiclePage(context, pal)
         // 车型和首页/车况卡保持一致（车辆页用同一套 cardtop 车模图）。
         page.carModel = prefs.carModel
@@ -3780,10 +3776,10 @@ class LauncherView(context: Context) : FrameLayout(context) {
     private fun openVehicleStatus() {
         if (vehicleStatusDialog != null) return
         if (overlayDialog != null) return
-        // 优先用后台采样线程的快照（不再在主线程同步读一轮车控）。
+        // 优先用后台采样线程的快照（绝不在主线程同步读车控）。
         val info = lastVehicleInfo
-            ?: runCatching { com.cardesk.launcher.vehicle.VehicleSignalSampler.ensureSnapshot() }.getOrNull()
-            ?: return
+            ?: com.cardesk.launcher.vehicle.VehicleSignalSampler.snapshot()
+            ?: com.cardesk.launcher.vehicle.VehicleInfo(source = com.cardesk.launcher.vehicle.VehicleController.sourceLabel)
         val created = com.cardesk.launcher.ui.dialogs.VehicleStatusDialog(
             context,
             resolveDialogPalette(),
@@ -6770,7 +6766,9 @@ class LauncherView(context: Context) : FrameLayout(context) {
         // 现在由 [com.cardesk.launcher.vehicle.VehicleSignalSampler] 在**后台线程**上采，
         // 主线程只读一份算好的不可变快照 —— 一帧的活变成纳秒级。
         // 口径完全不变：采样频率不变、读的通道不变、降级链顺序不变。
-        val info = com.cardesk.launcher.vehicle.VehicleSignalSampler.ensureSnapshot()
+        val info = com.cardesk.launcher.vehicle.VehicleSignalSampler.snapshot()
+            ?: lastVehicleInfo
+            ?: com.cardesk.launcher.vehicle.VehicleInfo(source = com.cardesk.launcher.vehicle.VehicleController.sourceLabel)
         com.cardesk.launcher.core.AutomationEngine.tick(
             context,
             prefs,

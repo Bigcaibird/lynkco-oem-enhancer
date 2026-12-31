@@ -340,6 +340,16 @@ object AdaptapiSensors {
         Handler(t.looper)
     }
 
+    /** 最近一次收到 ISensor 回调的单调时钟时间戳（0 = 尚未收到任何回调）。 */
+    @Volatile
+    private var lastCallbackElapsedMs: Long = 0L
+
+    /** 最近一次收到 ISensor 回调距今毫秒数；-1 表示启动以来从未收到回调。 */
+    fun lastCallbackAgeMs(): Long {
+        val ts = lastCallbackElapsedMs
+        return if (ts <= 0L) -1L else (android.os.SystemClock.elapsedRealtime() - ts).coerceAtLeast(0L)
+    }
+
     /** 剩余续航（km）；-1 = 不可读。 */
     private val rangeKm = AtomicInteger(-1)
 
@@ -536,12 +546,14 @@ object AdaptapiSensors {
         val proxy = Proxy.newProxyInstance(listenerIface.classLoader, arrayOf(listenerIface)) { proxyObj, method, args ->
             when (method.name) {
                 "onSensorValueChanged" -> {
+                    lastCallbackElapsedMs = android.os.SystemClock.elapsedRealtime()
                     val id = args?.getOrNull(0) as? Int ?: 0
                     val v = args?.getOrNull(1) as? Float ?: Float.NaN
                     dispatch(id, v)
                     null
                 }
                 "onSensorEventChanged" -> {
+                    lastCallbackElapsedMs = android.os.SystemClock.elapsedRealtime()
                     val id = args?.getOrNull(0) as? Int ?: return@newProxyInstance null
                     val ev = args.getOrNull(1) as? Int
                     if (ev != null) {

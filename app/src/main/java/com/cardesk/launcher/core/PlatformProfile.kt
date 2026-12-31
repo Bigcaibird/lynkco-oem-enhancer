@@ -109,10 +109,10 @@ object Platforms {
         resolved?.activityInfo?.packageName == context.packageName
     }.getOrDefault(false)
 
-    /** 车控通道优先级：平台相关的首选/兜底顺序。 */
+    /** 车控通道优先级：平台相关的真车首选/兜底顺序（不自动包含模拟通道，模拟仅由设置显式开启）。 */
     fun gatewayPriority(platform: CarPlatform): List<String> = when (platform) {
-        CarPlatform.E820A -> listOf(VehicleGateway.CHANNEL_ADAPTAPI, VehicleGateway.CHANNEL_CARLIB, VehicleGateway.CHANNEL_ECARX, VehicleGateway.CHANNEL_MOCK)
-        CarPlatform.E03 -> listOf(VehicleGateway.CHANNEL_ADAPTAPI, VehicleGateway.CHANNEL_ECARX, VehicleGateway.CHANNEL_CARLIB, VehicleGateway.CHANNEL_MOCK)
-        CarPlatform.UNKNOWN -> listOf(VehicleGateway.CHANNEL_ADAPTAPI, VehicleGateway.CHANNEL_ECARX, VehicleGateway.CHANNEL_CARLIB, VehicleGateway.CHANNEL_MOCK)
+        CarPlatform.E820A -> listOf(VehicleGateway.CHANNEL_ADAPTAPI, VehicleGateway.CHANNEL_CARLIB, VehicleGateway.CHANNEL_ECARX)
+        CarPlatform.E03 -> listOf(VehicleGateway.CHANNEL_ADAPTAPI, VehicleGateway.CHANNEL_ECARX, VehicleGateway.CHANNEL_CARLIB)
+        CarPlatform.UNKNOWN -> listOf(VehicleGateway.CHANNEL_ADAPTAPI, VehicleGateway.CHANNEL_ECARX, VehicleGateway.CHANNEL_CARLIB)
     }
 }

@@ -154,30 +154,7 @@ class OemScenePageHost(context: Context) : FrameLayout(context),
     }
 
     private fun isSameVehicleDisplay(a: VehicleInfo, b: VehicleInfo): Boolean =
-        a.ambientTemp == b.ambientTemp &&
-            a.rangeKm == b.rangeKm &&
-            a.odometerKm == b.odometerKm &&
-            a.speedKmh == b.speedKmh &&
-            a.gear == b.gear &&
-            a.driveModeLabel == b.driveModeLabel &&
-            a.tires.contentEquals(b.tires) &&
-            a.fuelPercent == b.fuelPercent &&
-            a.fuelLiters == b.fuelLiters &&
-            a.doorsAllClosed == b.doorsAllClosed &&
-            a.doorsClosed == b.doorsClosed &&
-            a.hoodClosed == b.hoodClosed &&
-            a.trunkClosed == b.trunkClosed &&
-            a.windowsAllClosed == b.windowsAllClosed &&
-            ((a.windowsOpen == null && b.windowsOpen == null) ||
-                (a.windowsOpen != null && b.windowsOpen != null && a.windowsOpen.contentEquals(b.windowsOpen))) &&
-            a.avgFuelConsumption == b.avgFuelConsumption &&
-            a.tripKm == b.tripKm &&
-            a.tripDurationMs == b.tripDurationMs &&
-            a.tripFuelConsumption == b.tripFuelConsumption &&
-            a.trip1Km == b.trip1Km &&
-            a.trip1DurationMin == b.trip1DurationMin &&
-            a.trip1AvgFuel == b.trip1AvgFuel &&
-            a.source == b.source
+        a.sameContentAs(b)
 
     init {
         // 严禁设置 String tag：OEM Workspace.mapOverItems() 会将 CellLayout 子 View 的 tag 强转为 ItemInfo。

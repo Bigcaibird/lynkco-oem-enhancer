@@ -128,7 +128,7 @@ object KugouLyricFetcher {
         // 返回的是**加密**的 KRC（base64 + 异或 + zlib），解密后每行带逐字片段。
         // 拿不到（这首歌没有 KRC / 解密失败）就回退明文 LRC。
         val krcLines = fetchKrcLines(hash)
-        if (krcLines != null && krcLines.isNotEmpty()) {
+        if (krcLines != null && krcLines.isNotEmpty() && LyricTimeline(krcLines).isHealthy()) {
             Logx.i(
                 LogTags.MEDIA, "酷狗兜底命中（KRC 逐字）",
                 "lines" to krcLines.size,
@@ -147,8 +147,8 @@ object KugouLyricFetcher {
             return null
         }
         val lines = parseLrc(raw)
-        if (lines.isEmpty()) {
-            Logx.i(LogTags.MEDIA, "酷狗兜底失败：LRC 解析为空", "hash" to hash, "rawLen" to raw.length)
+        if (lines.isEmpty() || !LyricTimeline(lines).isHealthy()) {
+            Logx.i(LogTags.MEDIA, "酷狗兜底失败：LRC 为空或时间轴异常", "hash" to hash, "rawLen" to raw.length, "lines" to lines.size)
             return null
         }
         Logx.i(LogTags.MEDIA, "酷狗兜底命中", "lines" to lines.size, "hash" to hash)

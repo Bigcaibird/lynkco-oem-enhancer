@@ -42,6 +42,28 @@ class Prefs(context: Context) {
         set(v) = setFlag("oem_pip_auto_launch", v)
 
     /**
+     * 用户自定义的默认首页 `screenId`（`oem_default_home_screen_id`，`-1L` = 自动）。
+     * 优先按 `screenId` 匹配，避免用户增删/移动其他页面时默认首页偏移。
+     */
+    var oemDefaultHomeScreenId: Long
+        get() = sp.getLong("oem_default_home_screen_id", -1L)
+        set(v) = sp.edit().putLong("oem_default_home_screen_id", v).apply()
+
+    /**
+     * 用户自定义的默认首页索引兜底（`oem_default_home_page_index`，`-1` = 自动）。
+     */
+    var oemDefaultHomePageIndex: Int
+        get() = intValue("oem_default_home_page_index", -1)
+        set(v) = setIntValue("oem_default_home_page_index", v)
+
+    fun clearOemDefaultHomePage() {
+        sp.edit()
+            .putLong("oem_default_home_screen_id", -1L)
+            .putInt("oem_default_home_page_index", -1)
+            .apply()
+    }
+
+    /**
      * 日夜模式来源（`daynight_mode`）
      * - 0 = 跟随高德（`MODE_FOLLOW_AMAP`，**默认**）
      * - 1 = 跟随时间（`MODE_FOLLOW_TIME`）
@@ -803,6 +825,46 @@ class Prefs(context: Context) {
             value.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(","),
         )
 
+    /** 是否启用增强应用抽屉接管原厂 AppPane（默认开启，可随时在设置中切回原厂）。 */
+    var oemEnhancedDrawerEnabled: Boolean
+        get() = flag("oem_enhanced_drawer_enabled", true)
+        set(v) = setFlag("oem_enhanced_drawer_enabled", v)
+
+    /** 增强应用抽屉置顶应用包名列表（按置顶顺序）。 */
+    var drawerPinnedApps: List<String>
+        get() = stringValue("oem_drawer_pinned_apps", "")
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        set(value) = setStringValue("oem_drawer_pinned_apps", value.distinct().joinToString(","))
+
+    /** 增强应用抽屉隐藏应用包名集合。 */
+    var drawerHiddenApps: Set<String>
+        get() = stringValue("oem_drawer_hidden_apps", "")
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        set(value) = setStringValue("oem_drawer_hidden_apps", value.filter { it.isNotBlank() }.distinct().joinToString(","))
+
+    /** 增强应用抽屉最近使用包名列表（最新在前，最多保留 12 条）。 */
+    var drawerRecentApps: List<String>
+        get() = stringValue("oem_drawer_recent_apps", "")
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        set(value) = setStringValue("oem_drawer_recent_apps", value.distinct().take(12).joinToString(","))
+
+    fun recordDrawerRecentApp(pkg: String) {
+        if (pkg.isBlank()) return
+        val next = ArrayList<String>(12)
+        next.add(pkg)
+        for (item in drawerRecentApps) {
+            if (item != pkg && next.size < 12) next.add(item)
+        }
+        drawerRecentApps = next
+    }
+
     /**
      * Dock **快捷应用**的槽位配置：逗号分隔的包名，按槽位顺序。
      *
@@ -1162,9 +1224,9 @@ class Prefs(context: Context) {
         get() = flag("desk_cluster_theme_enabled", false)
         set(v) = setFlag("desk_cluster_theme_enabled", v)
 
-    /** 820A 仪表主题风格（`desk_cluster_theme_name`，默认 `FIGHTER_HUD`）。 */
+    /** 820A 仪表主题风格（`desk_cluster_theme_name`，默认 `SCIFI_CYBER` 全景主题）。 */
     var clusterThemeName: String
-        get() = stringValue("desk_cluster_theme_name", "FIGHTER_HUD")
+        get() = stringValue("desk_cluster_theme_name", "SCIFI_CYBER")
         set(v) = setStringValue("desk_cluster_theme_name", v)
 
     /** 820A 仪表主题地图边缘暗角过渡（`desk_cluster_theme_vignette`，默认开）。 */

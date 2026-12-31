@@ -7,8 +7,8 @@ import com.cardesk.launcher.core.log.Logx
  * 桌面需要展示的车辆概览信息。真车通道读不到时保留上一次值并标记来源。
  */
 data class VehicleInfo(
-    val ambientTemp: Float = 26.5f,
-    val rangeKm: Int = 386,
+    val ambientTemp: Float = Float.NaN,
+    val rangeKm: Int = -1,
     /**
      * 总里程（公里）；读不到时为 -1。
      *
@@ -18,14 +18,14 @@ data class VehicleInfo(
      */
     val odometerKm: Int = -1,
     val speedKmh: Int = 0,
-    val gear: String = "P",
+    val gear: String = "",
     /** 驾驶模式短标签；读不到时为 null。 */
     val driveModeLabel: String? = null,
 
     /** 驾驶模式原始值（`DriveMode.SELECTION_*`）；读不到时为 null。快捷面板靠它高亮当前项。 */
     val driveModeRaw: Int? = null,
     /** 四轮胎压（**kPa**，顺序 FL/FR/RL/RR）。单位确认为 kPa。 */
-    val tires: FloatArray = floatArrayOf(240f, 240f, 238f, 235f),
+    val tires: FloatArray = floatArrayOf(Float.NaN, Float.NaN, Float.NaN, Float.NaN),
     /** 油量百分比（0..100）；读不到时为 null。。 */
     val fuelPercent: Int? = null,
     /**
@@ -35,7 +35,7 @@ data class VehicleInfo(
      * 桌面续航卡上「燃料剩余 · 34.1 L · 62%」里的那个升数就是它。
      */
     val fuelLiters: Float? = null,
-    val source: String = "模拟车辆",
+    val source: String = "未连接",
     /**
      * 四门是否关闭（主驾/副驾/左后/右后）；真车读不到的那一扇是 null。
      *
@@ -221,6 +221,12 @@ fun currentVehicleInfo(): VehicleInfo {
     } catch (e: Throwable) {
         return VehicleInfo(source = "未连接")
     }
+    // 未连接占位通道或真车通道尚未完成车机服务连接：直接返回空态快照，零 Binder 轮询开销，也不造假模拟数据。
+    if (gw is DisconnectedVehicleGateway || (gw !is MockVehicleGateway && !gw.isServiceConnected())) {
+        val info = VehicleInfo(source = VehicleController.sourceLabel)
+        logSignalChanges(info, null)
+        return info
+    }
     // 后台采样线程顺手刷新「本车支持的驾驶模式」（内部自带节流，不会每秒查 12 路信号）。
     VehicleController.maybeRefreshSupportedDriveModes(gw)
     // 驾驶模式原始值：日志里要同时给出「模式值」和「短标签」。
@@ -337,8 +343,7 @@ fun currentVehicleInfo(): VehicleInfo {
             // 单位确定是公里（值域 0..2,000,000），不用再猜米/公里。
             // 属性通道退成兜底 —— 万一将来它在别的车型上能用。
             val odoSensor = AdaptapiSensors.odometerKm().takeIf { it > 0 }
-            val odoProperty = CarBodySignals.readOdometerKm()
-            val odometer = odoSensor ?: odoProperty ?: -1
+            val odometer = odoSensor ?: CarBodySignals.readOdometerKm() ?: -1
             val battVoltage = BatteryVoltageProbe.readVoltage(ctx, signalsReady)
             val battEnergyLevel = BatteryVoltageProbe.readEnergyLevel()
                 ?: battVoltage?.takeIf { it > 0f }?.let { v ->
@@ -378,7 +383,8 @@ fun currentVehicleInfo(): VehicleInfo {
                 // （`tripFuel × 100 / tripKm`，仍是 L/100km）——
                 // 修正：之前直接退 `tripFuelConsumption`（单位是 L），
                 // 会把「本行程烧了 12.3 升」显示成「12.3 L/100km」，差 100 倍。
-                avgFuelConsumption = trip.avgFuelConsumption ?: trip.avgFuelConsumptionFromTrip,
+                avgFuelConsumption = trip.avgFuelConsumption?.takeIf { it > 0.0 }
+                    ?: trip.avgFuelConsumptionFromTrip?.takeIf { it > 0.0 },
                 batteryVoltage = battVoltage,
                 batteryEnergyLevel = battEnergyLevel,
                 aqiIndoor = AdaptapiSensors.aqiIndoor().takeIf { it >= 0 },

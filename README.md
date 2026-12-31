@@ -20,6 +20,12 @@ bash tools/build-oem-enhanced-launcher.sh --target e03
 ```
 产物输出至 `dist/` 目录（AOSP platform 证书签名，支持 `adb install -r -g` 直接覆盖安装）。
 
+## 适配其他车机 / 固件版本
+目前官方仅维护 **820A（753）** 与 **E03（521）** 两个版本。如果你希望基于本仓库自行适配其他车型或固件版本（含完整改造清单、Smali 锚点与反射映射表、排坑回退方案，以及**可直接复制给 AI 的自动适配提示词**），请阅读：
+
+- 📘 **[其他车机 / 固件版本自行适配开发指南（docs/PORTING-GUIDE.md）](docs/PORTING-GUIDE.md)**
+- ⚙️ **[多车机目标通道说明（targets/README.md）](targets/README.md)**
+
 ---
 
 ## 开源协议（License）

@@ -394,6 +394,11 @@ object IssAutoStart {
     ) {
         if (!isPowered(ignitionState)) return
         if (!Prefs(context.applicationContext).issKeepEnabled) return
+        // 车控尚未连上真车服务（如上车启动晚处于后台重试占位态）时直接跳过，避免每 20s 启 30s 轮询线程空转。
+        val gw = if (VehicleController.initialized) runCatching { VehicleController.gateway }.getOrNull() else null
+        if (gw == null || gw is DisconnectedVehicleGateway || !runCatching { gw.isServiceConnected() }.getOrDefault(false)) {
+            return
+        }
         val last = lastGuardAt.get()
         if (last != 0L && nowUptime >= last && nowUptime - last < GUARD_INTERVAL_MS) return
         if (!lastGuardAt.compareAndSet(last, nowUptime)) return

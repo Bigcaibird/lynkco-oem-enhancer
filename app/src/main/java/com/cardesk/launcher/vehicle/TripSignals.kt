@@ -81,11 +81,37 @@ object TripSignals {
      * `getProperty(Integer.class,…)` 显式类型 → 全区域读取，
      * 谁先读到就用谁，并在 DEBUG 日志里带上 `via`，下次诊断一眼能看出是哪条通道生效。
      */
+    /** 行程1 三项均未注册/读不到时的退避间隔（毫秒），防止每 2 秒高频撞击 car_service。 */
+    private const val TRIP1_UNAVAILABLE_RETRY_MS = 60_000L
+
+    @Volatile
+    private var trip1UnavailableUntil = 0L
+
+    /** 清退避缓存（属性通道重连时调）。 */
+    fun invalidate() {
+        trip1UnavailableUntil = 0L
+    }
+
     fun readTrip1(): Trip1? {
+        val now = System.currentTimeMillis()
+        if (CarProperties.isCatalogPending()) return null
+        if (now < trip1UnavailableUntil) return null
+        if (!CarProperties.isAvailable()) return null
+        // 权威清单明确表明三条行程1 属性均未注册时直接永久跳过（直到进程重建）
+        if (CarProperties.isPropertyRegistered(PROP_TRIP1_DISTANCE) == false &&
+            CarProperties.isPropertyRegistered(PROP_TRIP1_TIME) == false &&
+            CarProperties.isPropertyRegistered(PROP_AVG_FUEL) == false
+        ) {
+            trip1UnavailableUntil = Long.MAX_VALUE
+            return null
+        }
         val distance = readIntProp(PROP_TRIP1_DISTANCE)
         val time = readIntProp(PROP_TRIP1_TIME)
         val avg = readDoubleProp(PROP_AVG_FUEL)
-        if (distance == null && time == null && avg == null) return null
+        if (distance == null && time == null && avg == null) {
+            trip1UnavailableUntil = now + TRIP1_UNAVAILABLE_RETRY_MS
+            return null
+        }
         val meters = distance?.value?.toDouble()?.let { raw ->
             if (distance.format == 1) raw * YARDS_TO_METERS else raw
         }
@@ -115,6 +141,7 @@ object TripSignals {
      * 车机没登记成 `byte[]` 的属性（TS_TripDistance / TS_TripTime）只能走后三条。
      */
     private fun readIntProp(propId: Int): IntProp? {
+        if (CarProperties.isPropertyRegistered(propId) == false) return null
         readProp(propId)?.let { attr ->
             val i = attr.integerData()
             if (i != null) return IntProp(i, "PA", attr.format ?: 0)
@@ -129,6 +156,7 @@ object TripSignals {
 
     /** 多通道读浮点属性：PA 字节 → 数值通道 → 全区域。 */
     private fun readDoubleProp(propId: Int): DoubleProp? {
+        if (CarProperties.isPropertyRegistered(propId) == false) return null
         readProp(propId)?.let { attr ->
             val d = attr.doubleData()
             if (d != null) return DoubleProp(d, "PA")
@@ -168,6 +196,8 @@ object TripSignals {
 
     /** 读行程2 的兜底值（ITripData 读不到时用）。 */
     fun readTrip2(): Trip2? {
+        if (CarProperties.isCatalogPending()) return null
+        if (!CarProperties.isAvailable()) return null
         val distance = readProp(PROP_TRIP2_DISTANCE)
         val time = readProp(PROP_TRIP2_TIME)
         val avg = readProp(PROP_AVG_FUEL)
@@ -196,6 +226,7 @@ object TripSignals {
 
     /** 读一条属性并按 `PublicAttrValue` 校验可用性。 */
     private fun readProp(propId: Int): PublicAttrValue? {
+        if (CarProperties.isPropertyRegistered(propId) == false) return null
         val bytes = CarProperties.readBytesWithStatus(propId, 0).bytes ?: return null
         val parsed = PublicAttrValue.parse(bytes) ?: return null
         return if (parsed.active()) parsed else null

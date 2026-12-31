@@ -103,6 +103,10 @@ object BatteryVoltageProbe {
         val now = System.currentTimeMillis()
         if (now - lastEnergyProbeAt < CACHE_TTL_MS) return cachedEnergyLevel
         lastEnergyProbeAt = now
+        if (CarProperties.isPropertyRegistered(PROP_VEHICLE_ENERGY_LEVEL) == false) {
+            cachedEnergyLevel = null
+            return null
+        }
         val raw = runCatching { CarProperties.readNumber(PROP_VEHICLE_ENERGY_LEVEL, 0)?.toInt() }.getOrNull()
         cachedEnergyLevel = when (raw) {
             ENERGY_LEVEL_LOW, ENERGY_LEVEL_HIGH -> raw

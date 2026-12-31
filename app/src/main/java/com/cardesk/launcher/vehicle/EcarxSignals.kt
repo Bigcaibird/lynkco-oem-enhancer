@@ -154,6 +154,16 @@ object EcarxSignals {
      */
     private const val DIRECT_RETRY_MS = 30_000L
 
+    /** 最近一次收到 `car_signal` 回调的单调时钟时间戳（0 = 尚未收到任何回调）。 */
+    @Volatile
+    private var lastCallbackElapsedMs: Long = 0L
+
+    /** 最近一次收到 `car_signal` 回调距今毫秒数；-1 表示启动以来从未收到回调。 */
+    fun lastCallbackAgeMs(): Long {
+        val ts = lastCallbackElapsedMs
+        return if (ts <= 0L) -1L else (android.os.SystemClock.elapsedRealtime() - ts).coerceAtLeast(0L)
+    }
+
     /** `ECarXCar` 的候选类名（不同固件的包名不一样）。 */
     private val ECARX_CAR_CLASSES = arrayOf(
         "ecarx.car.ECarXCar",
@@ -458,6 +468,7 @@ object EcarxSignals {
             val proxy = Proxy.newProxyInstance(cbCls.classLoader, arrayOf(cbCls)) { proxyObj, method, args ->
                 when (method.name) {
                     "onChangeEvent" -> {
+                        lastCallbackElapsedMs = android.os.SystemClock.elapsedRealtime()
                         Logx.d(LogTags.SIGNAL, "car_signal 变化回调")
                         // 收到变化就 publishBodyState()
                         // 我们桌面据此立刻刷新车况卡，不等下一秒的轮询。

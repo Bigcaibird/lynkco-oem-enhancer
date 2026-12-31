@@ -47,16 +47,20 @@ class HvacLogic(
         )
     }
 
+    @Volatile
     var state = HvacState()
         private set
 
+    @Volatile
     var lastWriteOk = true
         private set
 
+    @Volatile
     var writeCount = 0
         private set
 
     /** 累计写入尝试次数（含失败）。用来判断「这次操作到底有没有写过车」。 */
+    @Volatile
     var writeAttempts = 0
         private set
 

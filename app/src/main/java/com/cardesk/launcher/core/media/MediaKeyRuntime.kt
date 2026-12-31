@@ -302,9 +302,14 @@ object MediaKeyRuntime {
             Logx.w(LogTags.MEDIA, "$TAG：读取会话失败", it)
             false
         }
-        // 返工：没有会话就**一律吞掉**，不再给 QQ 车机版开「广播样本还在」
-        // 的例外 —— 那条通道最后会 startActivity 把播放器拉起来（验收 FAIL）。
-        val canDispatch = hasSession
+        val canColdStart = !hasSession &&
+            MediaKeyPolicy.allowsColdStart(event.keyCode) &&
+            runCatching { MusicSessionTracker.get().hasColdStartPlayTarget() }.getOrElse {
+                Logx.w(LogTags.MEDIA, "$TAG：读取冷启动目标失败", it)
+                false
+            }
+        val canDispatch = hasSession || canColdStart
+        val isForeground = visible || com.cardesk.launcher.core.HomeForeground.isOnScreen
 
         val verdict = MediaKeyRoute.decide(
             MediaKeyRoute.Input(
@@ -312,7 +317,7 @@ object MediaKeyRuntime {
                 action = action,
                 repeatCount = event.repeatCount,
                 path = path,
-                foreground = visible,
+                foreground = isForeground,
                 canDispatch = canDispatch,
                 lastHandledKeyCode = lastHandledKeyCode,
                 downTimeMs = event.downTime,
@@ -359,7 +364,7 @@ object MediaKeyRuntime {
                 "key" to event.keyCode,
                 "action" to action.name,
                 "path" to path.name,
-                "foreground" to visible,
+                "foreground" to isForeground,
                 "hasSession" to hasSession,
                 "canDispatch" to canDispatch,
                 "decision" to verdict.decision.name,

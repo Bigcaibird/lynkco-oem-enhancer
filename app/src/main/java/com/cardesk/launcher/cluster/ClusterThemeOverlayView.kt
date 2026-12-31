@@ -43,8 +43,9 @@ import kotlin.math.sin
 class ClusterThemeOverlayView(context: Context) : View(context) {
 
     private val backdropCache = ClusterBackdropCache(context)
+    private val panoramicRenderer = ClusterPanoramicRenderer()
 
-    private var theme: ClusterTheme = ClusterTheme.FIGHTER_HUD
+    private var theme: ClusterTheme = ClusterTheme.SCIFI_CYBER
     private var isTbtMode: Boolean = false
     private var telemetry: ClusterTelemetryData = ClusterTelemetryData()
     private var displayedSpeedKmh: Float = 0f
@@ -212,21 +213,32 @@ class ClusterThemeOverlayView(context: Context) : View(context) {
             displayedSpeedKmh = targetSpeed
         }
 
+        // 全新 4 套全景大地图主题（科幻 / 极简 / 二次元 / 运动）：纯硬件加速矢量浮层，无不透明厚墙
+        if (theme.isPanoramicHud && !isTbtMode) {
+            panoramicRenderer.draw(canvas, theme, telemetry, displayedSpeedKmh, vignetteEnabled)
+            canvas.restore()
+            return
+        }
+
         // 1. Build center stage silhouette & draw rich non-black atmospheric backdrop
         buildCenterStagePath(theme, stagePath)
         drawThemeBackdrop(canvas, theme, stagePath)
 
         // 2. Render theme-specific foreground (Zone B rail + Center Stage frame/TBT + Right Wing + Left Speed Arc)
         when (theme) {
-            ClusterTheme.FIGHTER_HUD -> drawFighterHud(canvas)
-            ClusterTheme.NORDIC_ZEN -> drawNordicZen(canvas)
+            ClusterTheme.SCIFI_CYBER,
             ClusterTheme.CYBER_MECHA -> drawCyberMecha(canvas)
-            ClusterTheme.GT_TWIN_DIAL -> drawGtTwinDial(canvas)
+            ClusterTheme.PURE_MINIMAL,
+            ClusterTheme.NORDIC_ZEN -> drawNordicZen(canvas)
+            ClusterTheme.ANIME_POP,
+            ClusterTheme.LIQUID_NEBULA -> drawLiquidNebula(canvas)
+            ClusterTheme.TRACK_WTCR,
             ClusterTheme.WTCR_RACING -> drawWtcrRacing(canvas)
+            ClusterTheme.FIGHTER_HUD -> drawFighterHud(canvas)
+            ClusterTheme.GT_TWIN_DIAL -> drawGtTwinDial(canvas)
             ClusterTheme.SYNTHWAVE_VINYL -> drawSynthwaveVinyl(canvas)
             ClusterTheme.EVA_MECHA -> drawEvaMecha(canvas)
             ClusterTheme.ORIENTAL_INK -> drawOrientalInk(canvas)
-            ClusterTheme.LIQUID_NEBULA -> drawLiquidNebula(canvas)
         }
 
         // 3. Draw left speed arc cleanly wrapping OEM Zone D & E (strictly above OEM Zone F y=443)
@@ -240,13 +252,17 @@ class ClusterThemeOverlayView(context: Context) : View(context) {
     private fun buildCenterStagePath(t: ClusterTheme, out: Path) {
         out.reset()
         when (t) {
-            ClusterTheme.FIGHTER_HUD -> {
-                val ch = 38f
-                addOctagon(out, 552f, 172f, 1380f, 602f, ch)
-            }
+            ClusterTheme.SCIFI_CYBER,
+            ClusterTheme.PURE_MINIMAL,
+            ClusterTheme.ANIME_POP,
+            ClusterTheme.TRACK_WTCR,
             ClusterTheme.NORDIC_ZEN -> {
                 tempRect.set(552f, 172f, 1696f, 600f)
                 out.addRoundRect(tempRect, 26f, 26f, Path.Direction.CW)
+            }
+            ClusterTheme.FIGHTER_HUD -> {
+                val ch = 38f
+                addOctagon(out, 552f, 172f, 1380f, 602f, ch)
             }
             ClusterTheme.CYBER_MECHA -> {
                 out.moveTo(584f, 172f)
@@ -1570,15 +1586,19 @@ class ClusterThemeOverlayView(context: Context) : View(context) {
 
         // Outer & inner hairline rims
         val (primaryCol, secondaryCol, redlineCol) = when (style) {
-            ClusterTheme.FIGHTER_HUD -> Triple(Color.rgb(74, 222, 128), Color.rgb(251, 191, 36), Color.rgb(255, 90, 95))
-            ClusterTheme.NORDIC_ZEN -> Triple(Color.rgb(56, 189, 248), Color.rgb(125, 211, 252), Color.rgb(255, 90, 95))
+            ClusterTheme.SCIFI_CYBER,
             ClusterTheme.CYBER_MECHA -> Triple(Color.rgb(0, 245, 255), Color.rgb(244, 63, 148), Color.rgb(244, 63, 148))
-            ClusterTheme.GT_TWIN_DIAL -> Triple(Color.rgb(218, 180, 92), Color.rgb(226, 232, 240), Color.rgb(239, 68, 68))
+            ClusterTheme.PURE_MINIMAL,
+            ClusterTheme.NORDIC_ZEN -> Triple(Color.rgb(56, 189, 248), Color.rgb(125, 211, 252), Color.rgb(255, 90, 95))
+            ClusterTheme.ANIME_POP,
+            ClusterTheme.LIQUID_NEBULA -> Triple(Color.rgb(255, 94, 156), Color.rgb(34, 229, 255), Color.rgb(244, 114, 182))
+            ClusterTheme.TRACK_WTCR,
             ClusterTheme.WTCR_RACING -> Triple(Color.rgb(255, 102, 26), Color.rgb(255, 45, 55), Color.rgb(255, 45, 55))
+            ClusterTheme.FIGHTER_HUD -> Triple(Color.rgb(74, 222, 128), Color.rgb(251, 191, 36), Color.rgb(255, 90, 95))
+            ClusterTheme.GT_TWIN_DIAL -> Triple(Color.rgb(218, 180, 92), Color.rgb(226, 232, 240), Color.rgb(239, 68, 68))
             ClusterTheme.SYNTHWAVE_VINYL -> Triple(Color.rgb(244, 63, 180), Color.rgb(255, 168, 60), Color.rgb(255, 90, 95))
             ClusterTheme.EVA_MECHA -> Triple(Color.rgb(245, 158, 11), Color.rgb(255, 80, 40), Color.rgb(239, 68, 68))
             ClusterTheme.ORIENTAL_INK -> Triple(Color.rgb(224, 192, 118), Color.rgb(94, 234, 212), Color.rgb(220, 68, 55))
-            ClusterTheme.LIQUID_NEBULA -> Triple(Color.rgb(56, 189, 248), Color.rgb(168, 85, 247), Color.rgb(244, 114, 182))
         }
 
         strokePaint.color = Color.argb(190, Color.red(primaryCol), Color.green(primaryCol), Color.blue(primaryCol))
@@ -1593,7 +1613,7 @@ class ClusterThemeOverlayView(context: Context) : View(context) {
 
         tempRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
         when (style) {
-            ClusterTheme.FIGHTER_HUD, ClusterTheme.WTCR_RACING, ClusterTheme.EVA_MECHA, ClusterTheme.SYNTHWAVE_VINYL -> {
+            ClusterTheme.FIGHTER_HUD, ClusterTheme.TRACK_WTCR, ClusterTheme.WTCR_RACING, ClusterTheme.EVA_MECHA, ClusterTheme.SYNTHWAVE_VINYL -> {
                 // 24 crisp segmented motorsport/tactical blocks
                 val segs = 24
                 val step = sweepDeg / segs
@@ -1621,12 +1641,12 @@ class ClusterThemeOverlayView(context: Context) : View(context) {
                     canvas.drawArc(tempRect, a0, span, false, strokePaint)
                 }
             }
-            ClusterTheme.CYBER_MECHA, ClusterTheme.LIQUID_NEBULA -> {
+            ClusterTheme.SCIFI_CYBER, ClusterTheme.CYBER_MECHA, ClusterTheme.ANIME_POP, ClusterTheme.LIQUID_NEBULA -> {
                 strokePaint.strokeWidth = 16f
                 strokePaint.color = Color.argb(75, Color.red(primaryCol), Color.green(primaryCol), Color.blue(primaryCol))
                 canvas.drawArc(tempRect, startDeg, sweepDeg, false, strokePaint)
                 if (activeSweep > 0.5f) {
-                    strokePaint.shader = if (style == ClusterTheme.CYBER_MECHA) cyberArcGradient else nebulaArcGradient
+                    strokePaint.shader = if (style == ClusterTheme.SCIFI_CYBER || style == ClusterTheme.CYBER_MECHA) cyberArcGradient else nebulaArcGradient
                     canvas.drawArc(tempRect, startDeg, activeSweep, false, strokePaint)
                     strokePaint.shader = null
                 }
@@ -1642,7 +1662,7 @@ class ClusterThemeOverlayView(context: Context) : View(context) {
                     canvas.drawArc(tempRect, startDeg, activeSweep, false, strokePaint)
                 }
             }
-            ClusterTheme.NORDIC_ZEN, ClusterTheme.ORIENTAL_INK -> {
+            ClusterTheme.PURE_MINIMAL, ClusterTheme.NORDIC_ZEN, ClusterTheme.ORIENTAL_INK -> {
                 strokePaint.strokeCap = Paint.Cap.ROUND
                 strokePaint.strokeWidth = 10f
                 strokePaint.color = Color.argb(85, Color.red(primaryCol), Color.green(primaryCol), Color.blue(primaryCol))

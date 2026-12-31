@@ -121,10 +121,18 @@ object OemDoorWindowSignals {
         if (now < unavailableUntil) return false
         val ctx = context.applicationContext ?: context
 
-        val apiObj = obtainApi(ctx)
+        val (apiObj, anyClassFound) = obtainApi(ctx)
         if (apiObj == null) {
-            lastError = "VehicleAPI 类不存在或取不到实例"
-            unavailableUntil = now + NEGATIVE_CACHE_MS
+            if (!anyClassFound) {
+                lastError = "VehicleAPI 类不存在"
+                // 固件 classpath 中不存在任何 VehicleAPI 候选类时运行期不会凭空出现，直接标记已判定
+                resolved = true
+                doorWindow = null
+                unavailableUntil = Long.MAX_VALUE
+            } else {
+                lastError = "VehicleAPI 类存在但取不到实例（服务暂未就绪）"
+                unavailableUntil = now + NEGATIVE_CACHE_MS
+            }
             Logx.w(LogTags.SIGNAL, "BCM 车身通道不可用", "reason" to lastError)
             return false
         }
@@ -241,9 +249,11 @@ object OemDoorWindowSignals {
      * 文档口径是 `VehicleAPI.createVehicleAPI(ctx)`；
      * 不同固件上方法名可能不同，所以按候选名单逐个试。
      */
-    private fun obtainApi(context: Context): Any? {
+    private fun obtainApi(context: Context): Pair<Any?, Boolean> {
+        var anyClassFound = false
         for (name in API_CLASSES) {
             val cls = runCatching { Class.forName(name) }.getOrNull() ?: continue
+            anyClassFound = true
             for (factory in FACTORY_METHODS) {
                 val m = runCatching {
                     cls.methods.firstOrNull {
@@ -254,7 +264,7 @@ object OemDoorWindowSignals {
                 val v = runCatching { m.invoke(null, context) }.getOrNull()
                 if (v != null) {
                     Logx.d(LogTags.SIGNAL, "VehicleAPI 实例就绪", "class" to cls.name, "factory" to factory)
-                    return v
+                    return v to true
                 }
             }
             // 无参静态工厂
@@ -265,7 +275,7 @@ object OemDoorWindowSignals {
                 val v = runCatching { m.invoke(null) }.getOrNull()
                 if (v != null) {
                     Logx.d(LogTags.SIGNAL, "VehicleAPI 实例就绪", "class" to cls.name, "factory" to factory)
-                    return v
+                    return v to true
                 }
             }
             // 单例字段
@@ -275,10 +285,10 @@ object OemDoorWindowSignals {
             }.getOrNull()
             if (inst != null) {
                 Logx.d(LogTags.SIGNAL, "VehicleAPI 实例就绪", "class" to cls.name, "factory" to "单例字段")
-                return inst
+                return inst to true
             }
         }
-        return null
+        return null to anyClassFound
     }
 
     /**

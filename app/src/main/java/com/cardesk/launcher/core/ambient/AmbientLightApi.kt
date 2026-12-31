@@ -128,10 +128,14 @@ object NullAmbientLightApi : AmbientLightApi {
     override fun isAvailable(): Boolean = false
 
     override fun apply(color: AmbientColor): Boolean {
-        // 排障场景：算出来的颜色对不对 —— 空实现也记一笔，方便对着日志核对
-        Logx.d(
-            LogTags.AMBIENT, "氛围灯（空实现，未下发）",
-            "color" to color.toHex(), "brightness" to color.brightness,
+        // 排障场景：算出来的颜色对不对 —— 空实现也节流记一笔，避免高频刷屏
+        Logx.dThrottled(
+            LogTags.AMBIENT,
+            "ambient-null-apply",
+            15_000L,
+            "氛围灯（空实现，未下发）",
+            "color" to color.toHex(),
+            "brightness" to color.brightness,
         )
         return false
     }

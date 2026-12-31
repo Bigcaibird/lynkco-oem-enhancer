@@ -140,13 +140,15 @@ object CarProperties {
     private var car: Any? = null
 
     /** A 路拿到的 `CarPropertyManager`（公开 API 的 `getCarManager("property")`）。 */
-    private var managerA: Any? = null
+    @Volatile private var managerA: Any? = null
 
     /** B 路拿到的 `IPropertyManager` 代理。 */
-    private var managerB: Any? = null
+    @Volatile private var managerB: Any? = null
 
     @Volatile private var connected = false
     @Volatile private var connecting = false
+    @Volatile private var pathAAttemptFinished = false
+    private val attachGeneration = java.util.concurrent.atomic.AtomicInteger(0)
     private var lastError: String? = null
 
     /**
@@ -234,12 +236,19 @@ object CarProperties {
         // —— 路 A：公开 API 的 android.car.Car，放后台连 ——
         if (managerA == null && !connecting && now >= pathANextTryAt) {
             connecting = true
+            val gen = attachGeneration.get()
             val backoffMs = (RETRY_INTERVAL_MS * (1L shl pathAFailCount.coerceAtMost(3)))
                 .coerceAtMost(300_000L)
             pathANextTryAt = now + backoffMs
             Thread({
-                connectViaCarClass(app)
-                connecting = false
+                try {
+                    connectViaCarClass(app)
+                } finally {
+                    if (attachGeneration.get() == gen) {
+                        pathAAttemptFinished = true
+                        connecting = false
+                    }
+                }
             }, "cardesk-car-conn").apply { isDaemon = true }.start()
         }
 
@@ -378,6 +387,12 @@ object CarProperties {
                 "class" to mgr.javaClass.name,
                 "waitedMs" to (System.currentTimeMillis() - started),
             )
+            // Path A 就绪后立即在同一后台线程预拉 2131 项属性目录，并清空此前可能留存的信号缓存，
+            // 杜绝 VehicleSignalSampler 抢跑导致 CarBodySignals.areasOf() 写入兜底 areaId 或错误退避。
+            loadPropCatalog()
+            CarBodySignals.invalidate()
+            McDoorSignals.invalidate()
+            TripSignals.invalidate()
         } catch (t: Throwable) {
             pathAFailCount++
             lastError = "${t.javaClass.simpleName}: ${t.message}"
@@ -393,8 +408,12 @@ object CarProperties {
     /** 断开（进程退出或通道整体重建时）。 */
     @Synchronized
     fun detach() {
+        attachGeneration.incrementAndGet()
         val oldCar = car
         connected = false
+        connecting = false
+        pathAAttemptFinished = false
+        pathAFailCount = 0
         managerA = null
         managerB = null
         car = null
@@ -409,11 +428,55 @@ object CarProperties {
         mGetStatus = null
         mGetBytesA = null
         mGetTypedA = null
-        propConfigCache = null
+        propCatalog = null
+        // 通道断开/重建时联动清掉各信号通道的负缓存与未注册跳过标记，防止重连后旧状态永久锁死
+        CarBodySignals.invalidate()
+        McDoorSignals.invalidate()
+        TripSignals.invalidate()
+        OemDoorWindowSignals.invalidate()
     }
 
     /** 通道是否可用。 */
     fun isAvailable(): Boolean = connected && (managerA != null || managerB != null)
+
+    /**
+     * 属性目录（Path A `getPropertyList()`）是否仍处于首次建连/加载窗口。
+     *
+     * - 返回 `true` 期间（仅首次 Path A 建连与预拉目录这几秒），`CarBodySignals`/`McDoorSignals`/`TripSignals`
+     *   应直接跳过属性探测，防止抢跑写入错误 `areaCache` 或用未注册属性轰击单线程 VHAL；
+     * - 一旦 `propCatalog` 已就绪，或 Path A 首次尝试已明确结束/失败（如仅 Path B 的 820A/模拟器），
+     *   立即返回 `false`，不阻塞后续正常读取。
+     */
+    fun isCatalogPending(): Boolean {
+        if (propCatalog != null) return false
+        if (connecting) return true
+        return !pathAAttemptFinished && pathAFailCount == 0 && connected
+    }
+
+    /** 权威属性清单是否已成功加载。 */
+    fun isCatalogReady(): Boolean = propCatalog != null
+
+    /** 已加载的属性清单条目数（未加载返回 -1）。 */
+    fun catalogSize(): Int = propCatalog?.list?.size ?: -1
+
+    /** 仅单测使用：直接注入目录加载态以验证竞态门控逻辑。 */
+    internal fun setCatalogPendingStateForTest(
+        isConnected: Boolean,
+        isConnecting: Boolean,
+        isPathAFinished: Boolean,
+        failCount: Int = 0,
+        hasManagerA: Boolean = false,
+    ) {
+        connected = isConnected
+        connecting = isConnecting
+        pathAAttemptFinished = isPathAFinished
+        pathAFailCount = failCount
+        managerA = if (hasManagerA) Any() else null
+        if (!isConnected) {
+            managerB = null
+            propCatalog = null
+        }
+    }
 
     /** 最近一次失败原因。 */
     fun lastError(): String? = lastError
@@ -559,49 +622,88 @@ object CarProperties {
         override fun hashCode(): Int = propertyId
     }
 
-    /** 属性清单缓存（车机的属性表是静态的，查一次就够）。 */
-    private var propConfigCache: List<PropConfig>? = null
+    /** 不可变属性目录快照（列表 + O(1) id 集合原子发布，避免并发读写脏态）。 */
+    private class PropCatalog(
+        val list: List<PropConfig>,
+        val ids: Set<Int>,
+    )
+
+    private val catalogLock = Any()
+
+    /** 属性目录缓存（车机的属性表是静态的，单飞拉取一次即可）。 */
+    @Volatile
+    private var propCatalog: PropCatalog? = null
+
+    /**
+     * 权威判定某个属性是否已在车机 `car_service` 中注册。
+     *
+     * - `true`：属性清单已拉取且包含该属性；
+     * - `false`：属性清单已拉取且明确不含该属性（禁止再发无效 Binder/HAL 读取，避免 E03 `HalClient` 阻塞重试）；
+     * - `null`：属性清单暂不可用（未知，交由调用方走原有兜底）。
+     */
+    fun isPropertyRegistered(propId: Int): Boolean? {
+        val cat = loadPropCatalog() ?: return null
+        if (cat.list.isEmpty()) return null
+        return propId in cat.ids
+    }
 
     /**
      * 车机 `car_service` 支持的**属性清单**。
      *
-     * ## 为什么要这个
-     *
-     * 这是**唯一能拿到「这台车到底支持哪些属性」的权威来源** ——
-     * 比任何硬编码的属性号表都可靠。
-     *
-     * 有了它就能：
-     *
-     * 1. 确认某个属性在这台车上**存不存在**（不存在就别去读，省掉每秒几次无效 binder 调用）；
-     * 2. 拿到它的**区域号**（ECARX 的 `CarPropertyValue` 没有 `getAreaIds()`）；
-     * 3. 下一次诊断包里直接带出清单，排障不用再猜属性号。
-     *
      * @return 读不到返回 null；空清单说明车机没报任何属性
      */
-    fun propertyConfigs(): List<PropConfig>? {
-        propConfigCache?.let { return it }
-        val m = managerA ?: managerB ?: return null
-        val list = runCatching {
-            val getter = m.javaClass.methods.firstOrNull {
-                it.name == "getPropertyList" && it.parameterCount == 0
-            } ?: return null
-            val raw = getter.invoke(m) as? List<*> ?: return null
-            raw.mapNotNull { item -> item?.let { toPropConfig(it) } }
-        }.getOrNull() ?: return null
-        propConfigCache = list
-        Logx.i(
-            LogTags.SIGNAL,
-            "car_service 属性清单",
-            "count" to list.size,
-            "doorProps" to list.filter { it.propertyId in DOOR_PROPERTY_IDS }
-                .joinToString(",") {
-                    // 把 typeName 一并带出来。
-                    // 车门那组属性是「BYTES 还是数值」此前只能靠属性 id 的类型位推断；
-                    // 车机自己登记的 getPropertyType() 才是权威 —— 一次实车日志就能定论。
-                    "0x%08X/type=%s/areas=%s".format(it.propertyId, it.typeName, it.areaIds.joinToString("&"))
-                },
-        )
-        return list
+    fun propertyConfigs(): List<PropConfig>? = loadPropCatalog()?.list
+
+    private fun loadPropCatalog(): PropCatalog? {
+        propCatalog?.let { return it }
+        synchronized(catalogLock) {
+            propCatalog?.let { return it }
+            val m = managerA ?: managerB ?: return null
+            val list = runCatching {
+                val getter = m.javaClass.methods.firstOrNull {
+                    it.name == "getPropertyList" && it.parameterCount == 0
+                } ?: return null
+                val raw = getter.invoke(m) as? List<*> ?: return null
+                if (raw.isEmpty()) return@runCatching emptyList<PropConfig>()
+                // 缓存单类 4 个反射方法：E03 属性清单多达 2100+ 项，逐项扫 getMethods() 会触发 8500+ 次数组分配导致冷启动卡顿 ~15s。
+                var cachedCls: Class<*>? = null
+                var mPropId: Method? = null
+                var mAccess: Method? = null
+                var mAreaIds: Method? = null
+                var mPropType: Method? = null
+                val out = ArrayList<PropConfig>(raw.size)
+                for (item in raw) {
+                    if (item == null) continue
+                    val cls = item.javaClass
+                    if (cls !== cachedCls) {
+                        cachedCls = cls
+                        val ms = cls.methods
+                        mPropId = ms.firstOrNull { it.name == "getPropertyId" && it.parameterCount == 0 }
+                        mAccess = ms.firstOrNull { it.name == "getAccess" && it.parameterCount == 0 }
+                        mAreaIds = ms.firstOrNull { it.name == "getAreaIds" && it.parameterCount == 0 }
+                        mPropType = ms.firstOrNull { it.name == "getPropertyType" && it.parameterCount == 0 }
+                    }
+                    val id = runCatching { (mPropId?.invoke(item) as? Number)?.toInt() }.getOrNull() ?: continue
+                    val access = runCatching { (mAccess?.invoke(item) as? Number)?.toInt() }.getOrNull() ?: 0
+                    val areas = runCatching { (mAreaIds?.invoke(item) as? IntArray)?.copyOf() }.getOrNull() ?: IntArray(0)
+                    val typeName = runCatching { (mPropType?.invoke(item) as? Class<*>)?.simpleName }.getOrNull() ?: "?"
+                    out.add(PropConfig(id, access, areas, typeName))
+                }
+                out
+            }.getOrNull() ?: return null
+            val cat = PropCatalog(list, list.mapTo(HashSet(list.size * 2)) { it.propertyId })
+            propCatalog = cat
+            Logx.i(
+                LogTags.SIGNAL,
+                "car_service 属性清单",
+                "count" to list.size,
+                "doorProps" to list.filter { it.propertyId in DOOR_PROPERTY_IDS }
+                    .joinToString(",") {
+                        "0x%08X/type=%s/areas=%s".format(it.propertyId, it.typeName, it.areaIds.joinToString("&"))
+                    },
+            )
+            return cat
+        }
     }
 
     /** 车门那组厂商属性的 id（`GeelyVehicleProperty.PA_CP_*`）。 */
@@ -640,14 +742,8 @@ object CarProperties {
      * @return 清单里命中的第一个候选；清单读不到时返回第一个候选
      */
     fun resolvePropertyId(candidates: IntArray): Int {
-        val configs = propertyConfigs()
-        val registered = if (configs.isNullOrEmpty()) {
-            emptySet()
-        } else {
-            val set = HashSet<Int>(configs.size)
-            for (c in configs) set.add(c.propertyId)
-            set
-        }
+        val cat = loadPropCatalog()
+        val registered = if (cat == null || cat.list.isEmpty()) emptySet() else cat.ids
         return CarSignalMath.resolvePropertyId(candidates, registered)
     }
 

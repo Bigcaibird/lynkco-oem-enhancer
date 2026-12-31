@@ -156,13 +156,29 @@ object VehicleSignalSampler {
         Logx.i(LogTags.SIGNAL, "车控信号采样已启动（后台线程）", "periodMs" to PERIOD_MS)
     }
 
+    /**
+     * 立即在后台采样线程触发一次刷新（幂等节流）。
+     *
+     * 用于车控通道后台重试连上真车后立刻拉取真实信号，不必等下一轮 2~5s 轮询。
+     */
+    fun requestImmediateRefresh() {
+        val h = handler ?: return
+        h.removeCallbacks(immediateRefreshRunnable)
+        h.post(immediateRefreshRunnable)
+    }
+
+    private val immediateRefreshRunnable = Runnable { readOnce() }
+
     /** 停采样（幂等）。 */
     @Synchronized
     fun stop() {
         AdaptapiSensors.onIgnitionChanged = null
         val h = handler
         val r = task
-        if (h != null && r != null) h.removeCallbacks(r)
+        if (h != null) {
+            if (r != null) h.removeCallbacks(r)
+            h.removeCallbacks(immediateRefreshRunnable)
+        }
         handler = null
         task = null
         thread?.quitSafely()
@@ -257,6 +273,10 @@ object VehicleSignalSampler {
      */
     fun ensureSnapshot(): VehicleInfo {
         snapshot?.let { return it }
+        // 硬红线：严禁在主线程同步执行 currentVehicleInfo()（可能触发数十次同步 Binder / 阻塞数十秒）
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return VehicleInfo(source = VehicleController.sourceLabel)
+        }
         val info = try {
             currentVehicleInfo()
         } catch (e: Throwable) {

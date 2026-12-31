@@ -139,7 +139,7 @@ object OnlineLyricCatalog {
     ) {
         val key = buildSongKey(mediaId, title, artist)
         cache[key]?.let { entry ->
-            if (System.currentTimeMillis() - entry.at < CACHE_TTL_MS) {
+            if (System.currentTimeMillis() - entry.at < CACHE_TTL_MS && entry.timeline.isHealthy()) {
                 Logx.i(
                     LogTags.MEDIA, "歌词缓存命中",
                     "key" to key, "title" to title, "artist" to artist,
@@ -244,6 +244,12 @@ object OnlineLyricCatalog {
                 var fallback: Hit? = null
                 var fallbackTier: MatchTier? = null
                 for (item in ordered) {
+                    if (fallback != null) {
+                        // 已经有第一份了：只在**同一层级**（同一个版本）里补逐字，
+                        // 且只问**能给逐字**的渠道（别把 HTTP 请求和重试额度浪费在给不出的渠道上）。
+                        if (item.scored.tier != fallbackTier) break
+                        if (!item.provider.canProvideWordTiming) continue
+                    }
                     if (tried >= MAX_FETCH_TRY) break
                     if (System.currentTimeMillis() - fetchStart > FETCH_BUDGET_MS) {
                         Logx.i(
@@ -274,6 +280,17 @@ object OnlineLyricCatalog {
                         )
                         continue
                     }
+                    if (!lrc.isHealthy()) {
+                        Logx.w(
+                            LogTags.MEDIA, "歌词渠道候选时间轴异常，丢弃并换下一条",
+                            "provider" to item.provider.name, "gotTitle" to c.title,
+                            "gotArtist" to c.artist, "score" to item.scored.score,
+                            "lines" to lrc.lines.size,
+                            "firstMs" to (lrc.lines.firstOrNull()?.timeMs ?: -1L),
+                            "lastMs" to (lrc.lines.lastOrNull()?.timeMs ?: -1L),
+                        )
+                        continue
+                    }
                     Logx.i(
                         LogTags.MEDIA, "歌词渠道命中",
                         "provider" to item.provider.name, "score" to item.scored.score,
@@ -299,10 +316,7 @@ object OnlineLyricCatalog {
                         }
                         continue
                     }
-                    // 已经有第一份了：只在**同一层级**（同一个版本）里补逐字，
-                    // 且只问**能给逐字**的渠道（别把请求浪费在给不出的渠道上）。
-                    if (item.scored.tier != fallbackTier) break
-                    if (!item.provider.canProvideWordTiming) continue
+                    // 已经有第一份了：前面已保证同层级且渠道支持逐字，这里仅确认实际返回带逐字时间
                     if (!lrc.hasWordTiming) continue
                     val merged = LyricTimeline(LyricWordTiming.mergeWords(fallback.lrc.lines, lrc.lines))
                     if (!merged.hasWordTiming) continue
@@ -352,6 +366,15 @@ object OnlineLyricCatalog {
                             Logx.i(LogTags.MEDIA, "网易直连取词无歌词", "songId" to songId)
                             return@execute
                         }
+                        if (!lrc.isHealthy()) {
+                            Logx.w(
+                                LogTags.MEDIA, "网易直连取词时间轴异常，放弃并等待多源搜索",
+                                "songId" to songId, "lines" to lrc.lines.size,
+                                "firstMs" to (lrc.lines.firstOrNull()?.timeMs ?: -1L),
+                                "lastMs" to (lrc.lines.lastOrNull()?.timeMs ?: -1L),
+                            )
+                            return@execute
+                        }
                         val hit = Hit(
                             "netease-id", title, artist, durationMs, lrc,
                             LyricMatch.score(title, artist, durationMs, title, artist, durationMs),
@@ -394,8 +417,8 @@ object OnlineLyricCatalog {
      * 只接受「可用」的歌词（`isUsableLyric` 判断）。
      */
     fun put(mediaId: String?, title: String, artist: String, timeline: LyricTimeline) {
-        if (!LyricMatch.isUsableLyric(timeline.lines)) {
-            Logx.d(LogTags.MEDIA, "歌词写入目录缓存被拒（不是可用歌词）", "title" to title)
+        if (!LyricMatch.isUsableLyric(timeline.lines) || !timeline.isHealthy()) {
+            Logx.d(LogTags.MEDIA, "歌词写入目录缓存被拒（不可用或时间轴异常）", "title" to title)
             return
         }
         val key = buildSongKey(mediaId, title, artist)
@@ -710,13 +733,21 @@ object OnlineLyricCatalog {
             val krcLines = KugouKrc.parse(KugouKrc.decrypt(JsonLite.str(JsonLite.parseObject(krcJson), "content")))
             if (krcLines.isNotEmpty()) {
                 val timeline = LyricTimeline(krcLines)
-                if (!timeline.isEmpty) {
+                if (!timeline.isEmpty && timeline.isHealthy()) {
                     Logx.i(
                         LogTags.MEDIA, "酷狗 KRC 逐字歌词命中",
                         "lines" to timeline.lines.size,
                         "wordLines" to timeline.lines.count { it.words.isNotEmpty() },
                     )
                     return timeline
+                }
+                if (!timeline.isEmpty) {
+                    Logx.w(
+                        LogTags.MEDIA, "酷狗 KRC 时间轴异常，放弃并尝试回退 LRC",
+                        "lines" to timeline.lines.size,
+                        "firstMs" to (timeline.lines.firstOrNull()?.timeMs ?: -1L),
+                        "lastMs" to (timeline.lines.lastOrNull()?.timeMs ?: -1L),
+                    )
                 }
             }
             // ② 回退：明文 LRC（这首歌没有 KRC，或者解密失败）

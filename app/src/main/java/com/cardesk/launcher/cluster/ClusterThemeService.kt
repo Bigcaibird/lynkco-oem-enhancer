@@ -653,24 +653,66 @@ class ClusterThemeService : Service() {
             return if (!kpa.isNaN() && kpa > 10f) kpa / 100f else null
         }
 
+        // 车速直读 AdaptapiSensors 内存缓存（纯 AtomicInteger，零 Binder 开销），
+        // 避免高德在前台时 VehicleSignalSampler 5s 后台轮询导致速度弧与 F1 LED 滞后。
+        val liveSpeed = runCatching {
+            com.cardesk.launcher.vehicle.AdaptapiSensors.carSpeedKmh().takeIf { it >= 0 }
+        }.getOrNull() ?: (vInfo?.speedKmh ?: 0)
+
+        val doorsKnown = vInfo != null && (
+            vInfo.doorsAllClosed != null ||
+                vInfo.doorsClosed?.any { it != null } == true ||
+                vInfo.hoodClosed != null ||
+                vInfo.trunkClosed != null
+            )
+
+        val gwServiceReady = VehicleController.initialized && runCatching {
+            VehicleController.gateway.isServiceConnected()
+        }.getOrDefault(false)
+        val hvacReadable = gwServiceReady || hvac?.power == true
+
+        val avgFuel = vInfo?.avgFuelConsumption?.takeIf { it > 0.0 }
+            ?: vInfo?.trip1AvgFuel?.takeIf { it > 0.0 }
+        val tripKm = vInfo?.tripKm?.takeIf { it >= 0.0 } ?: vInfo?.trip1Km?.takeIf { it >= 0.0 }
+        val tripMin = vInfo?.tripDurationMs?.let { (it / 60_000.0).toInt().takeIf { m -> m >= 0 } }
+            ?: vInfo?.trip1DurationMin?.takeIf { it >= 0 }
+        val pm25 = vInfo?.pm25Indoor?.takeIf { it > 0 }
+        val aqi = vInfo?.aqiIndoor?.takeIf { it > 0 }
+
         val data = ClusterTelemetryData(
-            speedKmh = (vInfo?.speedKmh ?: 0).toFloat(),
-            doorFlOpen = vInfo?.doorsClosed?.getOrNull(0) == false,
-            doorFrOpen = vInfo?.doorsClosed?.getOrNull(1) == false,
-            doorRlOpen = vInfo?.doorsClosed?.getOrNull(2) == false,
-            doorRrOpen = vInfo?.doorsClosed?.getOrNull(3) == false,
-            hoodOpen = vInfo?.hoodClosed == false,
-            trunkOpen = vInfo?.trunkClosed == false,
+            speedKmh = liveSpeed.toFloat(),
+            doorsKnown = doorsKnown,
+            doorFlOpen = doorsKnown && vInfo?.doorsClosed?.getOrNull(0) == false,
+            doorFrOpen = doorsKnown && vInfo?.doorsClosed?.getOrNull(1) == false,
+            doorRlOpen = doorsKnown && vInfo?.doorsClosed?.getOrNull(2) == false,
+            doorRrOpen = doorsKnown && vInfo?.doorsClosed?.getOrNull(3) == false,
+            hoodOpen = doorsKnown && vInfo?.hoodClosed == false,
+            trunkOpen = doorsKnown && vInfo?.trunkClosed == false,
             tireFlBar = tireBar(0),
             tireFrBar = tireBar(1),
             tireRlBar = tireBar(2),
             tireRrBar = tireBar(3),
-            driverTempC = hvac?.tempDriver?.takeIf { it in 14f..34f },
-            passengerTempC = hvac?.tempPassenger?.takeIf { it in 14f..34f },
+            driverTempC = if (hvacReadable) hvac?.tempDriver?.takeIf { it in 14f..34f } else null,
+            passengerTempC = if (hvacReadable) hvac?.tempPassenger?.takeIf { it in 14f..34f } else null,
             mediaTitle = track?.title.orEmpty(),
             mediaArtist = track?.artist.orEmpty(),
             mediaLyric = lyricLine,
             mediaPlaying = track?.playing == true,
+            fuelPercent = vInfo?.fuelPercent?.takeIf { it in 0..100 },
+            avgFuelL100 = avgFuel,
+            tripKm = tripKm,
+            tripMinutes = tripMin,
+            odometerKm = vInfo?.odometerKm?.takeIf { it > 0 },
+            pm25Indoor = pm25,
+            aqiIndoor = aqi,
+            batteryVoltage = vInfo?.batteryVoltage?.takeIf { it in 8f..18f },
+            batteryEnergyLevel = vInfo?.batteryEnergyLevel,
+            hvacPower = hvac?.power == true,
+            hvacAuto = hvac?.auto == true,
+            hvacAc = hvac?.ac == true,
+            hvacFanLevel = hvac?.fanLevel ?: 0,
+            driverSeatHeat = hvac?.seatHeatDriver ?: 0,
+            passengerSeatHeat = hvac?.seatHeatPassenger ?: 0,
         )
         view.updateTelemetry(data)
     }

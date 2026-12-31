@@ -53,8 +53,8 @@ object AdaptapiTpms {
     /** TPMS 位置 → 我们数组下标（0=FL、1=FR、2=RL、3=RR）。 */
     private val POS_TO_INDEX = mapOf(1 to 0, 3 to 1, 2 to 2, 4 to 3)
 
-    private var tpms: Any? = null
-    private var connected = false
+    @Volatile private var tpms: Any? = null
+    @Volatile private var connected = false
     private var monitor: Any? = null
 
     /** 模式：0 = ITPMS（间接），1 = DTPMS（直接），-1 = 未知。 */
@@ -210,6 +210,7 @@ object AdaptapiTpms {
      * `TPMS.create(context)` 返回的是
      * `IConnectable`，需要自己注册连接监听并。
      */
+    @Synchronized
     fun connect(context: Context) {
         if (connected) return
         rawUnit = resolveRawUnit(context)
@@ -409,6 +410,7 @@ object AdaptapiTpms {
     }
 
     /** 断开（切通道时调用）。 */
+    @Synchronized
     fun disconnect() {
         val t = tpms
         val m = monitor

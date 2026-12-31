@@ -371,24 +371,27 @@ object VoiceMediaBridge {
         bind()
     }
 
-    /** 停止（幂等）：撤声明 + 解绑。 */
+    /** 停止（幂等）：撤声明 + 解绑（Binder 事务移交后台 worker，绝不阻塞主线程）。 */
     fun stop() {
         if (!running) return
         running = false
         val b = binder
-        if (b != null && declared) {
-            cancel(b)
-            runCatching { b.unlinkToDeath(deathRecipient, 0) }
-        }
+        val wasDeclared = declared
         binder = null
         declared = false
         collectToken = null
         collectDeclared = false
         val ctx = appContext
-        if (ctx != null) runCatching { ctx.unbindService(conn) }
         appContext = null
         sink = null
         main.removeCallbacksAndMessages(null)
+        worker.execute {
+            if (b != null && wasDeclared) {
+                cancel(b)
+                runCatching { b.unlinkToDeath(deathRecipient, 0) }
+            }
+            if (ctx != null) runCatching { ctx.unbindService(conn) }
+        }
         Logx.i(LogTags.MEDIA, "语音媒体桥停止")
     }
 

@@ -45,6 +45,20 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     /** 值变化回调是否已注册（句柄与监听者都到位后才注册一次）。 */
     private var watcherRegistered = false
 
+    /** 已注册的连接监听代理（disconnect 时反注册，避免底层残留引用）。 */
+    private var connectWatcherProxy: Any? = null
+
+    /** 已注册的值变化监听代理（disconnect 时反注册）。 */
+    private var functionWatcherProxy: Any? = null
+
+    /** 当前实例是否已作为活跃网关绑定（只有活跃实例断开时才释放全局信号通道单例）。 */
+    @Volatile
+    internal var isActiveGateway: Boolean = false
+
+    /** 本实例是否曾挂载过全局信号通道。 */
+    @Volatile
+    private var signalChannelsAttached: Boolean = false
+
     /**
      * 反射方法的缓存（P0）。
      *
@@ -68,6 +82,10 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     var carServiceConnected: Boolean = false
         private set
 
+    /** 车机服务连接状态变化回调（true = onConnected，false = onDisConnected），供 [VehicleController] 及时回读或重连。 */
+    @Volatile
+    var onServiceConnectionChanged: ((Boolean) -> Unit)? = null
+
     override fun connect(onResult: (Boolean) -> Unit) {
         // 排障场景：真机上「车控点了没反应」时，先要确认到底连上了哪个通道、
         // 是哪一步失败的——这里把尝试、成功、失败都留痕。
@@ -88,6 +106,11 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
                 lastError = "connect(): ${it.javaClass.simpleName}: ${it.message}"
                 Logx.w(LogTags.VEHICLE, "AdaptAPI connect() 调用失败", it, "channel" to id, "reason" to lastError)
             }.isSuccess
+            if (!connectCallOk && !carServiceConnected) {
+                connected = false
+                onResult(false)
+                return
+            }
             connected = true
             // 句柄可能在 connect() 之后才拿得到（getCarFunction() 是「用时才取」）
             // 这里先试一次，后续读写路径还会懒解析（见 ensureFunction）
@@ -96,16 +119,13 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
             ensureWatcher()
             Logx.i(
                 LogTags.VEHICLE,
-                if (connectCallOk) "车控通道连接调用成功" else "车控通道已建立（connect() 调用失败，等待车机服务回调）",
+                if (connectCallOk) "车控通道连接调用成功" else "车控通道已建立（非 IConnectable 固件，按已连接处理）",
                 "channel" to id,
                 "connectCallOk" to connectCallOk,
                 "serviceConnected" to carServiceConnected,
                 "functionReady" to (function != null),
                 "watcherRegistered" to watcherRegistered,
             )
-            // 注意：这里仍然回调 true —— 通道**选择**不应该因为 connect() 抛异常就放弃
-            // AdaptAPI（车机服务的真实状态由 IConnectWatcher.onConnected 决定，
-            // 放弃通道会直接让真机退化成模拟车。失败信息由上面的 WARN + lastError 承担。
             onResult(true)
         } catch (t: Throwable) {
             lastError = "${t.javaClass.simpleName}: ${t.message}"
@@ -179,18 +199,52 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
 
     override fun disconnect() {
         // 排障场景：通道被重建（旧通道断开 → 新通道连接）时，要能确认断开时机。
-        Logx.d(LogTags.VEHICLE, "断开车控通道", "channel" to id, "serviceConnected" to carServiceConnected)
+        Logx.d(LogTags.VEHICLE, "断开车控通道", "channel" to id, "serviceConnected" to carServiceConnected, "active" to isActiveGateway)
+        val oldCar = car
+        val oldFn = function
+        val oldConnProxy = connectWatcherProxy
+        val oldFnProxy = functionWatcherProxy
+        val shouldDetachSignals = isActiveGateway && signalChannelsAttached
         connected = false
         carServiceConnected = false
+        onServiceConnectionChanged = null
         watcherRegistered = false
+        connectWatcherProxy = null
+        functionWatcherProxy = null
+        isActiveGateway = false
+        signalChannelsAttached = false
         function = null
         car = null
-        // 通道重建了，固件支持结论要重新问
-        AdaptapiBody.clearSupportCache()
-        AdaptapiSensors.detach()
-        AdaptapiTpms.disconnect()
-        TripDataReader.detach()
+        // 反射反注册监听并断开底层 IConnectable，避免反复重试累积残留监听/连接
+        if (oldFn != null && oldFnProxy != null) {
+            runCatching {
+                val watcherClass = Class.forName(CLS_WATCHER)
+                oldFn.javaClass.getMethod("unregisterFunctionValueWatcher", watcherClass)
+                    .invoke(oldFn, oldFnProxy)
+            }
+        }
+        if (oldCar != null && oldConnProxy != null) {
+            runCatching {
+                val watcherClass = Class.forName(CLS_CONNECT_WATCHER)
+                oldCar.javaClass.getMethod("unregisterConnectWatcher", watcherClass)
+                    .invoke(oldCar, oldConnProxy)
+            }
+        }
+        if (oldCar != null) {
+            runCatching { oldCar.javaClass.getMethod("disconnect").invoke(oldCar) }
+        }
+        // 只有当前活跃实例断开时才清理全局信号单例，防止后台失败探针误摘已恢复通道的信号
+        if (shouldDetachSignals) {
+            AdaptapiBody.clearSupportCache()
+            synchronized(signalChannelsLock) {
+                AdaptapiSensors.detach()
+                AdaptapiTpms.disconnect()
+                TripDataReader.detach()
+            }
+        }
     }
+
+    private val signalChannelsLock = Any()
 
     /**
      * 挂上**信号通道**（续航/油量/环温走 ISensor，胎压走 TPMS）。
@@ -200,10 +254,14 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
      * - `TPMS`：**独立 connect** `TPMS.create(context)`
      */
     private fun ensureSignalChannels() {
-        AdaptapiSensors.attach(car)
-        AdaptapiTpms.connect(context)
-        // 行程/油耗：AdaptAPI 的 ITripData（走 `iCar.getHevManager()`）
-        TripDataReader.attach(car)
+        val c = car ?: return
+        synchronized(signalChannelsLock) {
+            AdaptapiSensors.attach(c)
+            AdaptapiTpms.connect(context)
+            // 行程/油耗：AdaptAPI 的 ITripData（走 `iCar.getHevManager()`）
+            TripDataReader.attach(c)
+            signalChannelsAttached = true
+        }
     }
 
     /** 剩余续航（km）；读不到返回 null。 */
@@ -306,9 +364,29 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
     private fun logWriteSuccess(func: Int, zone: Int, value: Int, overload: String) {
         val now = System.currentTimeMillis()
         val last = successLogAt[func] ?: 0L
-        if (now - last < SUCCESS_LOG_INTERVAL_MS) {
-            Logx.d(
+        // 氛围灯色值写入高达 20Hz，上层 AdaptapiAmbientLightApi 已有专门的节流日志；
+        // 这里不再按 INFO 落盘，也不再逐帧刷 DEBUG，按更宽窗口节流即可。
+        if (isAmbientColorFunc(func)) {
+            if (now - last < AMBIENT_WRITE_LOGCAT_INTERVAL_MS) return
+            successLogAt[func] = now
+            Logx.dThrottled(
                 LogTags.VEHICLE,
+                "vehicle-write-ambient-$func",
+                AMBIENT_WRITE_LOG_FILE_INTERVAL_MS,
+                "写入属性成功",
+                "func" to VehicleLog.hex(func),
+                "name" to VehicleLog.funcName(func),
+                "zone" to zone,
+                "value" to value,
+                "overload" to overload,
+            )
+            return
+        }
+        if (now - last < SUCCESS_LOG_INTERVAL_MS) {
+            Logx.dThrottled(
+                LogTags.VEHICLE,
+                "vehicle-write-d-$func",
+                SUCCESS_LOG_INTERVAL_MS,
                 "写入属性成功",
                 "func" to VehicleLog.hex(func),
                 "zone" to zone,
@@ -985,11 +1063,13 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
                             Logx.w(LogTags.VEHICLE, "车机服务已连接但拿不到句柄", "channel" to id, "reason" to lastError)
                         }
                         Logx.i(LogTags.VEHICLE, "车机服务已连接", "channel" to id)
+                        onServiceConnectionChanged?.invoke(true)
                         null
                     }
                     "onDisConnected" -> {
                         carServiceConnected = false
                         Logx.w(LogTags.VEHICLE, "车机服务断开", "channel" to id)
+                        onServiceConnectionChanged?.invoke(false)
                         null
                     }
                     "hashCode" -> System.identityHashCode(proxyObj)
@@ -1000,6 +1080,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
             }
             val watcher = Proxy.newProxyInstance(watcherClass.classLoader, arrayOf(watcherClass), handler)
             instance.javaClass.getMethod("registerConnectWatcher", watcherClass).invoke(instance, watcher)
+            connectWatcherProxy = watcher
             Logx.d(LogTags.VEHICLE, "注册连接监听成功", "channel" to id)
         } catch (t: Throwable) {
             // 里，若 Car.create() 返回的对象不是 IConnectable，直接当作已连接
@@ -1029,11 +1110,12 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
                         val func = args?.getOrNull(0) as? Int ?: -1
                         val zone = args?.getOrNull(1) as? Int ?: 0
                         val value = args?.getOrNull(2) as? Int ?: 0
-                        // **落盘按功能号节流**（Logcat 仍然全量）。
+                        // **落盘按功能号节流**（氛围灯属性放宽窗口，避免写色回显占满日志）。
+                        val cbIntervalMs = callbackLogIntervalMs(func)
                         Logx.dThrottled(
                             LogTags.VEHICLE,
                             "vehicle-cb-$func",
-                            VEHICLE_CB_LOG_FILE_INTERVAL_MS,
+                            cbIntervalMs,
                             "属性变化回调",
                             "func" to VehicleLog.hex(func),
                             "name" to VehicleLog.funcName(func),
@@ -1068,6 +1150,7 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
             }
             val watcher = Proxy.newProxyInstance(watcherClass.classLoader, arrayOf(watcherClass), handler)
             f.javaClass.getMethod("registerFunctionValueWatcher", watcherClass).invoke(f, watcher)
+            functionWatcherProxy = watcher
             watcherRegistered = true
             // 排障场景：注册失败时车机侧变化永远回不来（表现为 UI 不刷新），
             // 这里记下失败原因，否则现场根本无从判断。
@@ -1120,12 +1203,36 @@ class AdaptapiGateway(private val context: Context) : VehicleGateway {
 
         /**
          * 「属性变化回调」这条 DEBUG 的**落盘**节流间隔（毫秒，每个功能号各一份）。
-         *
-         * 实车诊断包实测 21 行/秒 —— 全是氛围灯颜色写回去之后
-         * 车端回显的同一个功能号。value 每帧都变，
-         * 所以「同内容去重」抓不住，只能按功能号限流。
          */
         const val VEHICLE_CB_LOG_FILE_INTERVAL_MS = 1000L
+
+        /** 氛围灯相关功能号（`0x200Axxxx`）属性变化回调的落盘节流间隔（毫秒）。 */
+        const val AMBIENT_CB_LOG_FILE_INTERVAL_MS = 15_000L
+
+        /** 氛围灯色值写入成功 Logcat 节流间隔（毫秒）。 */
+        const val AMBIENT_WRITE_LOGCAT_INTERVAL_MS = 1_000L
+
+        /** 氛围灯色值写入成功落盘节流间隔（毫秒）。 */
+        const val AMBIENT_WRITE_LOG_FILE_INTERVAL_MS = 30_000L
+
+        private const val AMBIENT_FUNC_GROUP_MASK = 0xFFFF0000.toInt()
+        private const val AMBIENT_FUNC_GROUP = 0x200A0000
+        private const val AMBIENT_COLOR_SET_FUNC_FALLBACK = 0x200A0900
+
+        /** 是否为氛围灯相关功能号（`IAmbienceLight` `0x200A0100..0x200A0900`）。 */
+        internal fun isAmbientFunc(func: Int): Boolean =
+            (func and AMBIENT_FUNC_GROUP_MASK) == AMBIENT_FUNC_GROUP || isAmbientColorFunc(func)
+
+        /** 是否为高频氛围灯颜色设置功能号。 */
+        internal fun isAmbientColorFunc(func: Int): Boolean {
+            if (func == AMBIENT_COLOR_SET_FUNC_FALLBACK) return true
+            val resolved = AdaptapiConstants.resolve(AdaptapiConstants.FUNC_AMBIENT_COLOR_SET)
+            return resolved != null && func == resolved
+        }
+
+        /** 属性变化回调落盘节流间隔：氛围灯相关功能号放宽，其余车控保持 1s。 */
+        internal fun callbackLogIntervalMs(func: Int): Long =
+            if (isAmbientFunc(func)) AMBIENT_CB_LOG_FILE_INTERVAL_MS else VEHICLE_CB_LOG_FILE_INTERVAL_MS
 
         /** 当前设备是否存在 AdaptAPI（即是否运行在 ECARX 车机上）。 */
         fun probe(): Boolean = try {

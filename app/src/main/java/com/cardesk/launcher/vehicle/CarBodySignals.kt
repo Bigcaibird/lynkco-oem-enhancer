@@ -55,41 +55,41 @@ object CarBodySignals {
     /** 只认这个范围内的车外温度（℃）；超出说明单位不是 ℃，当读不到处理。 */
     private val OUTSIDE_TEMP_RANGE = -50f..80f
 
-    private var attached = false
+    @Volatile private var attached = false
 
     // 门 / 窗缓存
-    private var windowCache: List<Boolean?>? = null
-    private var windowCacheAt = 0L
-    private var windowNextTryAt = 0L
-    private var doorCache: List<Boolean?>? = null
-    private var doorCacheAt = 0L
-    private var doorNextTryAt = 0L
-    private var lastLoggedDoorSummary: String? = null
+    @Volatile private var windowCache: List<Boolean?>? = null
+    @Volatile private var windowCacheAt = 0L
+    @Volatile private var windowNextTryAt = 0L
+    @Volatile private var doorCache: List<Boolean?>? = null
+    @Volatile private var doorCacheAt = 0L
+    @Volatile private var doorNextTryAt = 0L
+    @Volatile private var lastLoggedDoorSummary: String? = null
 
     // 引擎盖 / 后备箱缓存
-    private var hoodTrunkCache: Pair<Boolean?, Boolean?>? = null
-    private var hoodTrunkCacheAt = 0L
-    private var hoodTrunkNextTryAt = 0L
-    private var lastLoggedHoodTrunk: Pair<Boolean?, Boolean?>? = null
+    @Volatile private var hoodTrunkCache: Pair<Boolean?, Boolean?>? = null
+    @Volatile private var hoodTrunkCacheAt = 0L
+    @Volatile private var hoodTrunkNextTryAt = 0L
+    @Volatile private var lastLoggedHoodTrunk: Pair<Boolean?, Boolean?>? = null
 
     // 里程缓存
-    private var odometerCache: Int? = null
-    private var odometerCacheAt = 0L
-    private var odometerNextTryAt = 0L
+    @Volatile private var odometerCache: Int? = null
+    @Volatile private var odometerCacheAt = 0L
+    @Volatile private var odometerNextTryAt = 0L
 
     // 续航缓存（标准 VHAL RANGE_REMAINING = 0x11600308）
-    private var rangeCache: Int? = null
-    private var rangeCacheAt = 0L
-    private var rangeNextTryAt = 0L
+    @Volatile private var rangeCache: Int? = null
+    @Volatile private var rangeCacheAt = 0L
+    @Volatile private var rangeNextTryAt = 0L
 
     // 车外温度缓存
-    private var outsideTempCache: Float? = null
-    private var outsideTempCacheAt = 0L
-    private var outsideTempNextTryAt = 0L
-    private var lastLoggedOutsideTemp: Float? = null
+    @Volatile private var outsideTempCache: Float? = null
+    @Volatile private var outsideTempCacheAt = 0L
+    @Volatile private var outsideTempNextTryAt = 0L
+    @Volatile private var lastLoggedOutsideTemp: Float? = null
 
     /** 区域号缓存（属性 id → 可用区域）。区域表不会变，查一次就够。 */
-    private val areaCache = HashMap<Int, IntArray>()
+    private val areaCache = java.util.concurrent.ConcurrentHashMap<Int, IntArray>()
 
     // ------------------------------------------------------------ 连接
 
@@ -130,6 +130,17 @@ object CarBodySignals {
         outsideTempCache = null
         outsideTempCacheAt = 0L
         outsideTempNextTryAt = 0L
+        areaCache.clear()
+    }
+
+    /** 诊断用：输出当前 `areaCache` 已缓存的属性真实区域摘要（绝不含兜底值）。 */
+    fun areaCacheSummary(): String {
+        if (areaCache.isEmpty()) return "空"
+        return areaCache.entries
+            .sortedBy { it.key }
+            .joinToString(",") { (prop, areas) ->
+                "0x%08X=[%s]".format(prop, areas.joinToString("/"))
+            }
     }
 
     // ------------------------------------------------------------ 车窗
@@ -155,10 +166,15 @@ object CarBodySignals {
     fun readWindowsEach(): List<Boolean?>? {
         val now = System.currentTimeMillis()
         windowCache?.let { if (now - windowCacheAt < CACHE_MS) return it }
+        if (CarProperties.isCatalogPending()) return null
         if (now < windowNextTryAt) return null
         // 属性号：这台车机上 AOSP 标准号与 ECARX 自己那份不一样，
         // 拿属性清单核对一下，用真正注册的那个（见 [CarProperties.resolvePropertyId]）。
         val propId = CarProperties.resolvePropertyId(VehicleIds.WINDOW_POS_CANDIDATES)
+        if (CarProperties.isPropertyRegistered(propId) == false) {
+            windowNextTryAt = Long.MAX_VALUE
+            return null
+        }
         val roles = VehicleStats.areaRoles(
             areasOf(propId, VehicleIds.WINDOW_AREAS),
             VehicleStats.WINDOW_AREA_MASKS,
@@ -209,8 +225,13 @@ object CarBodySignals {
     fun readDoorsViaProperty(): List<Boolean?>? {
         val now = System.currentTimeMillis()
         doorCache?.let { if (now - doorCacheAt < CACHE_MS) return it }
+        if (CarProperties.isCatalogPending()) return null
         if (now < doorNextTryAt) return null
         val propId = CarProperties.resolvePropertyId(VehicleIds.DOOR_POS_CANDIDATES)
+        if (CarProperties.isPropertyRegistered(propId) == false) {
+            doorNextTryAt = Long.MAX_VALUE
+            return null
+        }
         val roles = VehicleStats.areaRoles(
             areasOf(propId, VehicleIds.DOOR_AREAS),
             VehicleStats.DOOR_AREA_MASKS,
@@ -251,8 +272,13 @@ object CarBodySignals {
     fun readHoodTrunkViaProperty(): Pair<Boolean?, Boolean?>? {
         val now = System.currentTimeMillis()
         hoodTrunkCache?.let { if (now - hoodTrunkCacheAt < CACHE_MS) return it }
+        if (CarProperties.isCatalogPending()) return null
         if (now < hoodTrunkNextTryAt) return null
         val propId = CarProperties.resolvePropertyId(VehicleIds.DOOR_POS_CANDIDATES)
+        if (CarProperties.isPropertyRegistered(propId) == false) {
+            hoodTrunkNextTryAt = Long.MAX_VALUE
+            return null
+        }
         val roles = VehicleStats.areaRoles(
             areasOf(propId, VehicleIds.DOOR_AREAS),
             VehicleStats.DOOR_AREA_MASKS,
@@ -300,9 +326,18 @@ object CarBodySignals {
     fun readOdometerKm(): Int? {
         val now = System.currentTimeMillis()
         odometerCache?.let { if (now - odometerCacheAt < ODOMETER_CACHE_MS) return it }
+        if (CarProperties.isCatalogPending()) return null
         if (now < odometerNextTryAt) return null
-        var km = VehicleStats.odometerKm(CarProperties.readNumber(VehicleIds.PERF_ODOMETER, 0))
-        if (km == null) {
+        if (CarProperties.isPropertyRegistered(VehicleIds.PERF_ODOMETER) == false &&
+            CarProperties.isPropertyRegistered(VehicleIds.ODOMETER) == false
+        ) {
+            odometerNextTryAt = Long.MAX_VALUE
+            return null
+        }
+        var km = if (CarProperties.isPropertyRegistered(VehicleIds.PERF_ODOMETER) != false) {
+            VehicleStats.odometerKm(CarProperties.readNumber(VehicleIds.PERF_ODOMETER, 0))
+        } else null
+        if (km == null && CarProperties.isPropertyRegistered(VehicleIds.ODOMETER) != false) {
             km = VehicleStats.odometerKm(CarProperties.readNumber(VehicleIds.ODOMETER, 0))
         }
         if (km == null) {
@@ -324,12 +359,17 @@ object CarBodySignals {
     fun readRangeRemainingKm(): Int? {
         val now = System.currentTimeMillis()
         rangeCache?.let { if (now - rangeCacheAt < ODOMETER_CACHE_MS) return it }
+        if (CarProperties.isCatalogPending()) return null
         if (now < rangeNextTryAt) return null
         if (!CarProperties.isAvailable()) {
             rangeNextTryAt = now + UNSUPPORTED_RETRY_MS
             return null
         }
         val propId = VehicleIds.RANGE_REMAINING
+        if (CarProperties.isPropertyRegistered(propId) == false) {
+            rangeNextTryAt = Long.MAX_VALUE
+            return null
+        }
         val raw = CarProperties.readNumber(propId, 0)
             ?: CarProperties.availableAreas(propId)?.firstOrNull()?.let {
                 CarProperties.readNumber(propId, it)
@@ -370,12 +410,17 @@ object CarBodySignals {
     fun readOutsideTempC(): Float? {
         val now = System.currentTimeMillis()
         outsideTempCache?.let { if (now - outsideTempCacheAt < OUTSIDE_TEMP_CACHE_MS) return it }
+        if (CarProperties.isCatalogPending()) return null
         if (now < outsideTempNextTryAt) return null
         if (!CarProperties.isAvailable()) {
             outsideTempNextTryAt = now + OUTSIDE_TEMP_RETRY_MS
             return null
         }
         val propId = VehicleIds.ENV_OUTSIDE_TEMPERATURE
+        if (CarProperties.isPropertyRegistered(propId) == false) {
+            outsideTempNextTryAt = Long.MAX_VALUE
+            return null
+        }
         val raw = CarProperties.readNumber(propId, 0)
             ?: CarProperties.availableAreas(propId)?.firstOrNull()?.let {
                 CarProperties.readNumber(propId, it)
@@ -412,12 +457,17 @@ object CarBodySignals {
      * 区域号 → 角色（下标）的翻译交给 [VehicleStats.areaRoles]，
      * 因为这台车可能是位掩码、也可能是顺序索引。
      */
-    private fun areasOf(propId: Int, fallback: IntArray): IntArray {
+    internal fun areasOf(propId: Int, fallback: IntArray): IntArray {
         areaCache[propId]?.let { return it }
         val discovered = CarProperties.availableAreas(propId)
-        val areas = if (discovered == null || discovered.isEmpty()) fallback else discovered
-        areaCache[propId] = areas
-        Logx.d(LogTags.SIGNAL, "属性区域", "prop" to propId, "areas" to areas.joinToString(","))
-        return areas
+        if (discovered != null && discovered.isNotEmpty()) {
+            areaCache[propId] = discovered
+            Logx.d(LogTags.SIGNAL, "属性区域", "prop" to propId, "areas" to discovered.joinToString(","))
+            return discovered
+        }
+        // 绝不把 fallback 写入 areaCache：防止 CarPropertyManager/propCatalog 就绪前的抢跑探测
+        // 将兜底区域 [0,1,2,3] 永久投毒进缓存，导致后续持续用错误 areaId 撞击 VHAL。
+        Logx.d(LogTags.SIGNAL, "属性区域未发现（暂用兜底，不缓存）", "prop" to propId, "fallback" to fallback.joinToString(","))
+        return fallback
     }
 }

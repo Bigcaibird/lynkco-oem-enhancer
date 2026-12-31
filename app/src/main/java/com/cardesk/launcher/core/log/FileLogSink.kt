@@ -24,14 +24,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * - 目录：`context.filesDir/logs/`
  * - 命名：`cardesk-yyyyMMdd-<序号>.txt`（同一天超过 [MAX_FILE_BYTES] 就换下一个序号）
- * - 单文件上限：[MAX_FILE_BYTES]（512KB）
- * - 份数上限：[MAX_FILES]（8 份）
- * - **总字节上限**：[MAX_TOTAL_BYTES]（4MB）—— 份数一样、每份大小不同的话占用差别很大，
+ * - 单文件上限：[MAX_FILE_BYTES]（1MB）
+ * - 份数上限：[MAX_FILES]（16 份）
+ * - **总字节上限**：[MAX_TOTAL_BYTES]（16MB）—— 份数一样、每份大小不同的话占用差别很大，
  *   所以再加一道总字节的硬上限；两者取更严的那个
  * - **磁盘余量保护**：剩余可用空间低于 [MIN_FREE_BYTES]（16MB）就**不再写盘**，
  *   只留 Logcat —— 日志不能把车机写满，那会影响导航、空调这些正经功能
  *
- * 最坏情况占用 = 8 × 512KB = 4MB，和总字节上限一致。
+ * 最坏情况占用 = 16 × 1MB = 16MB，和总字节上限一致。
  *
  * ## **落盘一律不在调用线程上做**（车机体感卡顿的头号根因）
  *
@@ -81,14 +81,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class FileLogSink(context: Context) {
 
     companion object {
-        /** 单个日志文件上限（512KB）。 */
-        const val MAX_FILE_BYTES = 512L * 1024
+        /** 单个日志文件上限（1MB）。 */
+        const val MAX_FILE_BYTES = 1024L * 1024
 
         /** 最多保留多少个日志文件。 */
-        const val MAX_FILES = 8
+        const val MAX_FILES = 16
 
-        /** 全部日志文件的总字节上限（4MB）。与份数上限取更严的那个。 */
-        const val MAX_TOTAL_BYTES = 4L * 1024 * 1024
+        /** 全部日志文件的总字节上限（16MB）。与份数上限取更严的那个。 */
+        const val MAX_TOTAL_BYTES = 16L * 1024 * 1024
 
         /** 剩余可用空间低于这个值就不再写盘（把空间留给系统）。 */
         const val MIN_FREE_BYTES = 16L * 1024 * 1024

@@ -37,4 +37,30 @@ object ClusterGeometry820A {
 
     const val RIGHT_POD_LEFT = 1332f
     const val RIGHT_POD_RIGHT = 1704f
+
+    // 全景大地图主题（科幻 / 极简 / 二次元 / 运动）精确避让与融合坐标（严格遵守 A/B/D/E/F/G/H，Zone C 开放给地图）
+    const val ZONE_F_LEFT = 169f
+    const val ZONE_F_TOP = 443f
+    const val ZONE_F_RIGHT = 494f
+    const val ZONE_F_BOTTOM = 580f
+
+    const val ZONE_F_STRIP_TOP = 587f
+    const val ZONE_F_STRIP_BOTTOM = 612f
+
+    const val SHOULDER_LEFT_L = 512f
+    const val SHOULDER_LEFT_R = 664f
+    const val SHOULDER_RIGHT_L = 1356f
+    const val SHOULDER_RIGHT_R = 1712f
+    const val SHOULDER_TOP = 114f
+    const val SHOULDER_BOTTOM = 154f
+
+    const val PANO_RIGHT_LEFT = 1456f
+    const val PANO_RIGHT_RIGHT = 1712f
+    const val PANO_RIGHT_TOP = 170f
+    const val PANO_RIGHT_BOTTOM = 606f
+
+    const val BOTTOM_DOCK_LEFT = 524f
+    const val BOTTOM_DOCK_RIGHT = 1704f
+    const val BOTTOM_DOCK_TOP = 546f
+    const val BOTTOM_DOCK_BOTTOM = 608f
 }

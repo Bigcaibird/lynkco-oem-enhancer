@@ -370,6 +370,23 @@ object OfficialMediaBridge {
     private var lastPlaying = false
     private var lastTrack = ""
     private var lastProgressAt = 0L
+    private var lastPushedPositionMs = -1L
+    private var lastPlaybackSig = ""
+
+    /** E03 单次封面推送锁：同一首歌已推过非空封面后不再重复替换触发二轮 CAN 多帧。 */
+    @Volatile
+    private var lockedArtworkSongKey = ""
+
+    @Volatile
+    private var lockedArtworkUri = ""
+
+    /** 给原车 Binder getter 读取的生效封面 URI（与单次封面锁定口径一致）。 */
+    @Volatile
+    private var activeWireArtwork = ""
+
+    /** 注销/停止前刷暂停态时强制向原车回报播放态=0，确保 E03 仪表 Timer 停表。 */
+    @Volatile
+    private var forcePausedWire = false
 
     // ---------------------------------------------------------------- 主线程侧
 
@@ -424,7 +441,12 @@ object OfficialMediaBridge {
         this.foreignFocusOwner = ""
         main.removeCallbacks(rebindRunnable)
         this.running = true
-        registerE03MediaKeyListener(app)
+        val startGen = generation
+        worker.execute {
+            if (!running || startGen != generation) return@execute
+            registerE03MediaKeyListener(app, force = true, reason = "start")
+        }
+        scheduleE03MediaKeyReassert(startGen)
         Logx.i(LogTags.MEDIA, "OEM 媒体桥启动", "sdk" to SDK_PACKAGE)
         worker.execute {
             // 兜底：initialize()/publish() 内部已各有一层 catch(Exception|LinkageError)，
@@ -445,6 +467,10 @@ object OfficialMediaBridge {
         cancelEmptySource()
         runCatching { main.removeCallbacks(recoverFromNative) }
         runCatching { main.removeCallbacks(rebindRunnable) }
+        runCatching { main.removeCallbacks(e03MediaKeyReassert3s) }
+        runCatching { main.removeCallbacks(e03MediaKeyReassert8s) }
+        runCatching { main.removeCallbacks(e03MediaKeyBootReassert2s) }
+        runCatching { main.removeCallbacks(e03MediaKeyBootReassert6s) }
         rebindAttempt = 0
         rebindPending = false
         unregisterE03MediaKeyListener()
@@ -678,10 +704,15 @@ object OfficialMediaBridge {
         val (key, bitmap) = pending
         val ctx = context ?: return
         // 只给**我们接管/转报**的来源写封面文件（别的 App 的歌跟我们没关系，
-        // 也不该在我们的磁盘上留下它们的图）。蓝牙音乐的封面也走这里 ——
-        // 手机侧通过 AVRCP 传来的图同样只有仪表用得上。
+        // 也不该在我们的磁盘上留下它们的图）。E03 蓝牙对齐原车不推封面；
+        // E03 在线音乐同一首歌若已锁定封面则跳过，避免重复烘焙触发二次 CAN 灌包。
         val pkg = key.substringBefore('|')
         if (!MediaBridgePolicy.isBridgeable(pkg)) return
+        if (OemTargetProfile.targetId == "e03") {
+            if (MediaBridgePolicy.isRelayOnly(pkg)) return
+            if (key == lockedArtworkSongKey && lockedArtworkUri.isNotEmpty()) return
+            if (key == sample.songKey && sample.artwork.isNotEmpty()) return
+        }
         val uri = ArtworkStore.put(ctx, key, bitmap)
         if (uri.isEmpty()) return
         val prev = artworkCache[key]
@@ -748,10 +779,21 @@ object OfficialMediaBridge {
         }
         cancelEmptySource()
         waitingForSource = false
+        val prevSample = sample
         sample = next
         // 记住最后可桥接的来源。样本被清空后，方控仍能把切歌转给它。
         if (next.available && MediaBridgePolicy.isBridgeable(next.source)) {
             lastBridgeableSource = next.source
+            // 三方在线音乐从无样本变为有可用样本（含冷态暂停等待按方控播放）或切到开播/切歌时，
+            // 节流重申 E03 系统媒体键监听，防止单槽位已被其他系统服务覆盖
+            val becameAvailable = !prevSample.available && next.available
+            val becamePlayingOrSwitched = next.playing && (!prevSample.available || !prevSample.playing || prevSample.source != next.source)
+            if (running && (becameAvailable || becamePlayingOrSwitched)) {
+                val why = if (becameAvailable && !next.playing) "session-available" else "session-playing"
+                context?.let { app ->
+                    worker.execute { reassertE03MediaKeyListener(app, why) }
+                }
+            }
         }
         if (running) worker.execute { publish(next) }
     }
@@ -949,6 +991,12 @@ object OfficialMediaBridge {
                     registered = false
                     playbackAccepted = false
                     playClaimed = false
+                    lastTrack = ""
+                    lastPlaybackSig = ""
+                    lastPushedPositionMs = -1L
+                    lockedArtworkSongKey = ""
+                    lockedArtworkUri = ""
+                    activeWireArtwork = ""
                     token = null
                     bound = false
                     rebindPending = true
@@ -996,10 +1044,70 @@ object OfficialMediaBridge {
     @Volatile
     private var e03MediaKeyListenerStatus: String = ""
     @Volatile
+    private var e03MediaKeyReassertCount: Int = 0
+    @Volatile
+    private var e03MediaKeyLastAssertAtMs: Long = 0L
+    @Volatile
     private var mediaKeyBypassUntilMs: Long = 0L
     private var consumedMediaKeyCode: Int = 0
     private var consumedMediaKeyDownTime: Long = 0L
     private var consumedMediaKeyAtMs: Long = 0L
+
+    private val e03MediaKeyReassert3s = Runnable {
+        context?.let { app -> worker.execute { reassertE03MediaKeyListener(app, "boot+3s") } }
+    }
+    private val e03MediaKeyReassert8s = Runnable {
+        context?.let { app -> worker.execute { reassertE03MediaKeyListener(app, "boot+8s") } }
+    }
+    private val e03MediaKeyBootReassert2s = Runnable {
+        context?.let { app -> worker.execute { reassertE03MediaKeyListener(app, "boot_completed+2s") } }
+    }
+    private val e03MediaKeyBootReassert6s = Runnable {
+        context?.let { app -> worker.execute { reassertE03MediaKeyListener(app, "boot_completed+6s") } }
+    }
+
+    /**
+     * E03（Android 10 / 691 实车固件）方向盘媒体键经由 `MediaSessionService.dispatchMediaKeyEvent`
+     * 命中 `setOnMediaKeyListener`（5 份 E03 实车诊断包中 `IMusicClient` `callbackCount` 恒为 0，
+     * 12-28/29 全部 14 次成功方控均来自 `origin=MEDIA_KEY`）；反编译 E03 `services.jar`
+     * `MediaSessionService.java` 亦证实 `OnMediaKeyListener` 仅收 `isMediaSessionKey()`、
+     * 通话时让位 `GlobalPriority`、与 `dispatchVolumeKeyEvent` 完全正交，零干扰音量旋钮/电话/空调。
+     * 820A 仍保持关闭，统一走原车 `ecarx.xsf.mediacenter` (`IMusicClient`)。
+     */
+    internal fun supportsSystemMediaKeyListenerForTarget(targetId: String): Boolean = targetId == "e03"
+
+    private fun supportsSystemMediaKeyListener(): Boolean =
+        supportsSystemMediaKeyListenerForTarget(OemTargetProfile.targetId)
+
+    /**
+     * 系统发出 `BOOT_COMPLETED` 后调用：部分系统服务（如 `com.ecarx.btphone`）在开机广播后才初始化并覆盖
+     * `MediaSessionManager.setOnMediaKeyListener` 单槽位，此处在 +2s / +6s 各节流重申一次。
+     */
+    fun onBootCompleted() {
+        if (!running || !supportsSystemMediaKeyListener()) return
+        main.removeCallbacks(e03MediaKeyBootReassert2s)
+        main.removeCallbacks(e03MediaKeyBootReassert6s)
+        main.postDelayed(e03MediaKeyBootReassert2s, 2_000L)
+        main.postDelayed(e03MediaKeyBootReassert6s, 6_000L)
+    }
+
+    private fun scheduleE03MediaKeyReassert(session: Int) {
+        if (!supportsSystemMediaKeyListener()) return
+        main.removeCallbacks(e03MediaKeyReassert3s)
+        main.removeCallbacks(e03MediaKeyReassert8s)
+        if (!running || session != generation) return
+        main.postDelayed(e03MediaKeyReassert3s, 3_000L)
+        main.postDelayed(e03MediaKeyReassert8s, 8_000L)
+    }
+
+    /** 节流重申系统媒体键监听，防止冷启动后其他系统服务（如蓝牙电话）覆盖单槽位。 */
+    private fun reassertE03MediaKeyListener(app: Context, reason: String) {
+        if (!running || !supportsSystemMediaKeyListener()) return
+        if (nativeSourcePlaying || selfBridgedFocusOwner.isNotEmpty() || foreignFocusOwner.isNotEmpty()) return
+        val now = SystemClock.uptimeMillis()
+        if (now - e03MediaKeyLastAssertAtMs < 2_000L) return
+        registerE03MediaKeyListener(app, force = true, reason = reason)
+    }
 
     /** 桌面主动通过 AudioManager 派发全局媒体键前短暂放行，避免自发按键被拦截。 */
     fun suppressMediaKeyInterception(durationMs: Long) {
@@ -1009,12 +1117,12 @@ object OfficialMediaBridge {
         }
     }
 
-    private fun registerE03MediaKeyListener(app: Context) {
-        if (OemTargetProfile.targetId != "e03") {
-            e03MediaKeyListenerStatus = "skip(non-e03)"
+    private fun registerE03MediaKeyListener(app: Context, force: Boolean = false, reason: String = "start") {
+        if (!supportsSystemMediaKeyListener()) {
+            e03MediaKeyListenerStatus = "skip(${OemTargetProfile.targetId})"
             return
         }
-        if (e03MediaKeyListener != null) return
+        if (!force && e03MediaKeyListener != null) return
         val msm = app.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
         if (msm == null) {
             e03MediaKeyListenerStatus = "unavailable(no-msm)"
@@ -1022,7 +1130,7 @@ object OfficialMediaBridge {
         }
         runCatching {
             val iface = Class.forName("android.media.session.MediaSessionManager\$OnMediaKeyListener")
-            val proxy = Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { p, m, args ->
+            val proxy = e03MediaKeyListener ?: Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { p, m, args ->
                 when (m.name) {
                     "onMediaKey" -> {
                         val ev = args?.firstOrNull() as? KeyEvent
@@ -1037,9 +1145,21 @@ object OfficialMediaBridge {
                 Handler::class.java,
             )
             setter.invoke(msm, proxy, main)
+            val isReassert = e03MediaKeyListener != null
             e03MediaKeyListener = proxy
-            e03MediaKeyListenerStatus = "active"
-            Logx.i(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听已注册")
+            e03MediaKeyLastAssertAtMs = SystemClock.uptimeMillis()
+            if (isReassert) e03MediaKeyReassertCount++
+            e03MediaKeyListenerStatus = if (e03MediaKeyReassertCount > 0) {
+                "active(reassert=$e03MediaKeyReassertCount,$reason)"
+            } else {
+                "active"
+            }
+            Logx.i(
+                LogTags.MEDIA,
+                if (isReassert) "OEM 媒体桥：E03 系统媒体键监听已重申" else "OEM 媒体桥：E03 系统媒体键监听已注册",
+                "reason" to reason,
+                "reasserts" to e03MediaKeyReassertCount,
+            )
         }.onFailure { t ->
             val err = root(t)
             e03MediaKeyListenerStatus = "failed:${err.javaClass.simpleName}"
@@ -1054,18 +1174,20 @@ object OfficialMediaBridge {
         e03MediaKeyListener = null
         e03MediaKeyListenerStatus = "stopped"
         if (app == null) return
-        val msm = app.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
-        runCatching {
-            val iface = Class.forName("android.media.session.MediaSessionManager\$OnMediaKeyListener")
-            val setter = MediaSessionManager::class.java.getMethod(
-                "setOnMediaKeyListener",
-                iface,
-                Handler::class.java,
-            )
-            setter.invoke(msm, null, null)
-            Logx.i(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听已注销")
-        }.onFailure { t ->
-            Logx.w(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听注销失败", root(t))
+        worker.execute {
+            val msm = app.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return@execute
+            runCatching {
+                val iface = Class.forName("android.media.session.MediaSessionManager\$OnMediaKeyListener")
+                val setter = MediaSessionManager::class.java.getMethod(
+                    "setOnMediaKeyListener",
+                    iface,
+                    Handler::class.java,
+                )
+                setter.invoke(msm, null, null)
+                Logx.i(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听已注销")
+            }.onFailure { t ->
+                Logx.w(LogTags.MEDIA, "OEM 媒体桥：E03 系统媒体键监听注销失败", root(t))
+            }
         }
     }
 
@@ -1117,11 +1239,12 @@ object OfficialMediaBridge {
             }
             return false
         }
-        // 无存活可控的三方音乐样本时不拦截（避免空闲或看视频时误冷启动音乐 App；
-        // 仅在三方音乐活跃、可能抢占 Media button session 时才需系统级监听兜底）。
-        if (!sample.available) {
+        // 无存活可控的三方音乐样本时：放开 PLAY / PLAY_PAUSE（用户主动按键冷启动默认/选定播放器）；
+        // 暂停/上下曲仍放行，不因误按暂停拉起播放器。
+        val coldPlayAllowed = MediaKeyPolicy.allowsColdStartAction(action)
+        if (!sample.available && !coldPlayAllowed) {
             if (isDown) {
-                Logx.i(LogTags.MEDIA, "E03 系统媒体键放行", "key" to keyCode, "why" to "no-sample")
+                Logx.i(LogTags.MEDIA, "系统媒体键放行", "key" to keyCode, "why" to "no-sample")
             }
             return false
         }
@@ -1224,6 +1347,7 @@ object OfficialMediaBridge {
                 // 方控不交给我们 → 按键落进空里 → 原车自己把爱趣听拉起来
                 // （真车诊断包 4231：callbackCount=0、playClaimed=false）。
                 claimIfNeeded("注册成功")
+                context?.let { app -> reassertE03MediaKeyListener(app, "mediacenter-registered") }
             }
             Logx.i(LogTags.MEDIA, "OEM 媒体桥注册结果", "registered" to registered)
         } catch (e: Exception) {
@@ -1293,6 +1417,23 @@ object OfficialMediaBridge {
             playClaimed = true
             claimTarget = target
             foreignFocusOwner = ""
+            // E03 XSFMediaCenter MediaCtrlByKeyCallback 在 sourceType==6 时无判空读取
+            // MusicPlaybackInfoHolder.getMusicPlaybackInfo().getPlaybackStatus()：
+            // 冷态 claim 后立即补推一次暂停态（严格无封面、仅单次），防止首次按实体播放/暂停键时触发原厂 NPE 吞键。
+            if (!sample.available && !playbackAccepted && wirePlayback != null) {
+                activeWireArtwork = ""
+                forcePausedWire = true
+                try {
+                    playbackAccepted = runCatching {
+                        (invoke("updateMusicPlaybackState", token, wirePlayback) as? Boolean) == true
+                    }.getOrDefault(false)
+                    if (playbackAccepted) {
+                        lastPlaybackSig = "cold-paused"
+                    }
+                } finally {
+                    forcePausedWire = false
+                }
+            }
         }
         Logx.i(
             LogTags.MEDIA,
@@ -1338,17 +1479,39 @@ object OfficialMediaBridge {
             // 老实现在这里 `release()` —— 一注销，原车就把方控收回去了，
             // 于是「注册上了但按键不来」，比没注册更难查。
             // 现在只把播放态报成「没在放」，歌名/仪表等拿到广播再说。
-            if (lastPlaying || playbackAccepted) {
+            activeWireArtwork = ""
+            lockedArtworkSongKey = ""
+            lockedArtworkUri = ""
+            lastPushedPositionMs = -1L
+            if (lastPlaying) {
                 runCatching {
                     playbackAccepted = (invoke("updateMusicPlaybackState", token, wirePlayback) as? Boolean) == true
                 }
                 lastPlaying = false
                 lastTrack = ""
+                lastPlaybackSig = "empty-paused"
             }
             reason = if (playbackAccepted) "已注册，等待曲目" else "已注册，等待原车接受播放信息"
             return
         }
         try {
+            val isE03 = OemTargetProfile.targetId == "e03"
+            val effectiveArtwork = MediaBridgePolicy.resolveSinglePushArtwork(
+                isE03 = isE03,
+                source = next.source,
+                songKey = next.songKey,
+                candidateArtwork = next.artwork,
+                lockedSongKey = lockedArtworkSongKey,
+                lockedArtwork = lockedArtworkUri,
+            )
+            if (next.songKey != lockedArtworkSongKey) {
+                lockedArtworkSongKey = next.songKey
+                lockedArtworkUri = effectiveArtwork
+            } else if (lockedArtworkUri.isEmpty() && effectiveArtwork.isNotEmpty()) {
+                lockedArtworkUri = effectiveArtwork
+            }
+            activeWireArtwork = effectiveArtwork
+
             val stateChanged = next.playing != lastPlaying
             val sourceChanged = next.source != lastSource
             val acquire = MediaBridgePolicy.shouldAcquire(
@@ -1381,10 +1544,9 @@ object OfficialMediaBridge {
                     invoke("updateCurrentSourceType", token, ONLINE)
                 }
             }
-            // 指纹里**必须含封面**：封面是异步到手的（先有歌名，几百毫秒后图才下载完），
-            // 不含封面的话 `trackChanged` 一直是 false，那张图永远推不出去。
+            // 指纹里含生效封面：E03 上单次推送锁定后不再因二次烘焙改写指纹。
             val track = next.source + "\n" + next.title + "\n" + next.artist + "\n" +
-                next.duration + "\n" + next.artwork
+                next.duration + "\n" + effectiveArtwork
             val trackChanged = track != lastTrack
             if (trackChanged) {
                 // MediaBeanHelper 也是 package-private 静态工具（同 IP753 的老 API）
@@ -1398,13 +1560,33 @@ object OfficialMediaBridge {
                     lastTrack = track
                 }
             }
-            if (trackChanged || stateChanged || acquire) {
+            val playbackSig = buildPlaybackSig(next, effectiveArtwork, actionState)
+            if (MediaBridgePolicy.shouldPushPlaybackState(
+                    currentSig = playbackSig,
+                    lastPushedSig = lastPlaybackSig,
+                    force = acquire || !playbackAccepted,
+                )
+            ) {
                 playbackAccepted = (invoke("updateMusicPlaybackState", token, wirePlayback) as? Boolean) == true
+                if (playbackAccepted) {
+                    lastPlaybackSig = playbackSig
+                }
             }
             val now = SystemClock.elapsedRealtime()
-            if (now - lastProgressAt >= PROGRESS_INTERVAL_MS) {
+            if (MediaBridgePolicy.shouldPushProgress(
+                    playing = next.playing,
+                    positionMs = next.position,
+                    lastPushedPositionMs = lastPushedPositionMs,
+                    elapsedSinceLastPushMs = now - lastProgressAt,
+                    minIntervalMs = PROGRESS_INTERVAL_MS,
+                    force = next.playing && (trackChanged || stateChanged || acquire),
+                )
+            ) {
                 lastProgressAt = now
+                lastPushedPositionMs = next.position
                 invoke("updateCurrentProgress", token, next.position)
+            } else if (!next.playing) {
+                lastPushedPositionMs = -1L
             }
             reason = if (playbackAccepted) "" else "原车媒体未接受播放信息"
             Logx.d(
@@ -1485,7 +1667,7 @@ object OfficialMediaBridge {
         val art = BridgeArtwork.artworkGetter(method.name)
         if (art != BridgeArtwork.ArtworkGetter.NONE) {
             return when (art) {
-                BridgeArtwork.ArtworkGetter.CURRENT -> artworkUri(s.artwork)
+                BridgeArtwork.ArtworkGetter.CURRENT -> artworkUri(effectiveWireArtwork(s))
                 // 原车自己的 `getNextArtwork` / `getPreviousArtwork` 也返回 null
                 // （反编译 `MusicPlaybackInfo` 实测），我们只有一首，照原样返回。
                 else -> null
@@ -1498,7 +1680,7 @@ object OfficialMediaBridge {
             "getDuration" -> s.duration
             "getPlayingItemPositionInQueue" -> 0
             "getSourceType" -> ONLINE
-            "getPlaybackStatus" -> MediaBridgePolicy.wirePlayback(s.playing)
+            "getPlaybackStatus" -> MediaBridgePolicy.wirePlayback(if (forcePausedWire) false else s.playing)
             "getLoopMode" -> actionState.loopMode
             "isSupportCollect" -> actionState.supportCollect
             "isCollected" -> actionState.collected
@@ -1611,11 +1793,18 @@ object OfficialMediaBridge {
         if (next == actionState) return
         actionState = next
         if (!running || !registered || api == null || token == null || wirePlayback == null) return
+        if (!sample.available) return
         val session = generation
         worker.execute {
             if (!running || session != generation || !registered || api == null || token == null) return@execute
+            val s = sample
+            if (!s.available) return@execute
+            val art = effectiveWireArtwork(s)
+            val sig = buildPlaybackSig(s, art, next)
+            if (!MediaBridgePolicy.shouldPushPlaybackState(sig, lastPlaybackSig)) return@execute
             runCatching {
                 playbackAccepted = (invoke("updateMusicPlaybackState", token, wirePlayback) as? Boolean) == true
+                if (playbackAccepted) lastPlaybackSig = sig
             }
         }
     }
@@ -1713,9 +1902,9 @@ object OfficialMediaBridge {
                 8 -> reply?.writeInt(0)
                 9 -> reply?.writeInt(ONLINE)
                 10, 13, 15, 17 -> reply?.writeInt(0) // Uri = null
-                11 -> reply?.writeInt(MediaBridgePolicy.wirePlayback(s.playing))
+                11 -> reply?.writeInt(MediaBridgePolicy.wirePlayback(if (forcePausedWire) false else s.playing))
                 16 -> { // getArtwork
-                    val uri = artworkUri(s.artwork)
+                    val uri = artworkUri(effectiveWireArtwork(s))
                     reply?.writeInt(1)
                     uri.writeToParcel(reply, Parcelable.PARCELABLE_WRITE_RETURN_VALUE)
                 }
@@ -1827,9 +2016,39 @@ object OfficialMediaBridge {
 
     // ---------------------------------------------------------------- 收尾
 
+    private fun buildPlaybackSig(s: Sample, artwork: String, act: ActionState): String =
+        "${s.source}\n${s.title}\n${s.artist}\n${s.album}\n${s.duration}\n$artwork\n${s.playing}\n" +
+            "${act.supportCollect}|${act.collected}|${act.supportLoopMode}|${act.loopMode}"
+
+    private fun effectiveWireArtwork(s: Sample): String {
+        if (!s.available) return ""
+        val sameSong = s.songKey.isNotEmpty() && s.songKey == lockedArtworkSongKey
+        val candidate = if (sameSong && activeWireArtwork.isNotEmpty()) activeWireArtwork else s.artwork
+        return MediaBridgePolicy.resolveSinglePushArtwork(
+            isE03 = OemTargetProfile.targetId == "e03",
+            source = s.source,
+            songKey = s.songKey,
+            candidateArtwork = candidate,
+            lockedSongKey = lockedArtworkSongKey,
+            lockedArtwork = lockedArtworkUri,
+        )
+    }
+
     private fun release() {
         try {
-            if (api != null && token != null) invoke("unregister", token)
+            if (api != null && token != null) {
+                // 注销前若曾处于播放态，先向原车补推一次暂停态，
+                // 让 E03 XCDimInteractionService.Timer 及时 stopSendTimer() 停止 600ms MCU 定时发包。
+                if (wirePlayback != null && (lastPlaying || playbackAccepted)) {
+                    forcePausedWire = true
+                    try {
+                        runCatching { invoke("updateMusicPlaybackState", token, wirePlayback) }
+                    } finally {
+                        forcePausedWire = false
+                    }
+                }
+                invoke("unregister", token)
+            }
         } catch (e: Exception) {
             Logx.d(LogTags.MEDIA, "OEM 媒体桥注销失败（忽略）", "err" to root(e).javaClass.simpleName)
         } catch (e: LinkageError) {
@@ -1843,6 +2062,11 @@ object OfficialMediaBridge {
         lastSource = ""
         lastTrack = ""
         lastPlaying = false
+        lastPushedPositionMs = -1L
+        lastPlaybackSig = ""
+        lockedArtworkSongKey = ""
+        lockedArtworkUri = ""
+        activeWireArtwork = ""
     }
 
     private fun notifyChanged() {
