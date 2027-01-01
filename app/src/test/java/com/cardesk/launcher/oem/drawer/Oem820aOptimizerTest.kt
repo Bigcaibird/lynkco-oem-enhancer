@@ -12,9 +12,16 @@ class Oem820aOptimizerTest {
         assertFalse(Oem820aOptimizer.isAllowedToOptimize("com.quicinc.cne.CNEService", "ecarx.launcher3"))
         assertFalse(Oem820aOptimizer.isAllowedToOptimize("com.qualcomm.qti.dynamicddsservice", "ecarx.launcher3"))
         assertFalse(Oem820aOptimizer.isAllowedToOptimize("com.qualcomm.qti.auth.fidocryptoservice", "ecarx.launcher3"))
+        assertFalse(Oem820aOptimizer.isAllowedToOptimize("com.ecarx.parking", "ecarx.launcher3"))
+        assertTrue(OemDrawerCatalog.isProtectedFromDisable("com.ecarx.parking", "ecarx.launcher3"))
         assertFalse(Oem820aOptimizer.isAllowedToOptimize("ecarx.launcher3", "ecarx.launcher3"))
         assertFalse(Oem820aOptimizer.isAllowedToOptimize("com.android.systemui", "ecarx.launcher3"))
         assertTrue(Oem820aOptimizer.isAllowedToOptimize("com.qihoo360.vehiclesafe", "ecarx.launcher3"))
+        assertTrue(Oem820aOptimizer.PACKAGE_SPECS.none { it.pkg == "com.ecarx.parking" })
+        assertEquals(
+            Oem820aOptimizer.OptTier.OPTIONAL,
+            Oem820aOptimizer.PACKAGE_SPECS.first { it.pkg == "com.ecarx.smartcloud" }.tier,
+        )
     }
 
     @Test

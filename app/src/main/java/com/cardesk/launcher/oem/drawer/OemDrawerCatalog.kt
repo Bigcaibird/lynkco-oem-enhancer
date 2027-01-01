@@ -66,7 +66,7 @@ object OemDrawerCatalog {
     )
     private const val PINYIN_LETTERS = "ABCDEFGHJKLMNOPQRSTWXYZ"
 
-    /** 不可禁用的车机核心保命包前缀/精确包名，防止误禁导致黑屏或无法操作。 */
+    /** 不可禁用的车机核心保命包前缀/精确包名，防止误禁导致黑屏、无法操作或 360 全景/倒车影像失效。 */
     private val PROTECTED_PACKAGES = setOf(
         "android",
         "com.android.systemui",
@@ -74,6 +74,7 @@ object OemDrawerCatalog {
         "ecarx.launcher3",
         "com.ecarx.systemui.plugin",
         "com.android.car",
+        "com.ecarx.parking",
     )
 
     fun isProtectedFromDisable(pkg: String, selfPkg: String): Boolean =

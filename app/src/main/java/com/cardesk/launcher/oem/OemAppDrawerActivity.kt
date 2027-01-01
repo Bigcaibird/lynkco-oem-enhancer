@@ -32,6 +32,7 @@ class OemAppDrawerActivity : Activity() {
         Logx.init(applicationContext)
         liveRef = WeakReference(this)
         OemCardEnhancer.restoreOemSystemBars(this)
+        runCatching { com.cardesk.launcher.oem.drawer.Oem820aOptimizer.ensureSafetyCriticalEnabled(applicationContext) }
 
         currentNight = resolveInitialNight()
         applyStatusBarTheme(currentNight)

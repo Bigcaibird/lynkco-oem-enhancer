@@ -57,11 +57,17 @@ object Oem820aOptimizer {
         val failedPkgs: List<String>,
     )
 
-    /** 高风险底层通信/安全包，即使外部传入也绝不允许纳入一键禁用。 */
+    /** 高风险底层通信/安全包及行车安全核心包（如 360 全景/倒车影像），绝不允许纳入一键禁用。 */
     private val EXCLUDED_HIGH_RISK = setOf(
         "com.quicinc.cne.CNEService",
         "com.qualcomm.qti.dynamicddsservice",
         "com.qualcomm.qti.auth.fidocryptoservice",
+        "com.ecarx.parking",
+    )
+
+    /** 若旧版一键优化曾误禁行车安全核心包（com.ecarx.parking = 360 全景/倒车影像），自动恢复启用。 */
+    private val SAFETY_CRITICAL_AUTO_RESTORE = setOf(
+        "com.ecarx.parking",
     )
 
     /** 820A 分级精简包清单（高通通信/加密底层包已剔除）。 */
@@ -86,27 +92,15 @@ object Oem820aOptimizer {
             tier = OptTier.SAFE,
         ),
         OptPackageSpec(
-            pkg = "com.ecarx.smartcloud",
-            title = "亿咖通智慧云服务",
-            desc = "后台云端推送与活动卡片拉取",
-            tier = OptTier.SAFE,
-        ),
-        OptPackageSpec(
             pkg = "com.chima.vulcan",
-            title = "车机云端扩展组件 (Vulcan)",
-            desc = "非核心云端扩展服务，后台保活消耗内存",
+            title = "车机云端扩展组件 (ChiMaster)",
+            desc = "非核心策略守护进程，后台保活消耗内存",
             tier = OptTier.SAFE,
         ),
         OptPackageSpec(
             pkg = "ecarx.violationinquiry",
             title = "违章查询",
             desc = "低频查询应用，禁用减少后台唤醒",
-            tier = OptTier.SAFE,
-        ),
-        OptPackageSpec(
-            pkg = "com.ecarx.parking",
-            title = "智慧停车服务",
-            desc = "后台推送停车信息，不用可安全禁用",
             tier = OptTier.SAFE,
         ),
         OptPackageSpec(
@@ -123,6 +117,13 @@ object Oem820aOptimizer {
         ),
 
         // ---------- 按需禁用（默认不勾选，显式提示依赖） ----------
+        OptPackageSpec(
+            pkg = "com.ecarx.smartcloud",
+            title = "原厂天气与智慧云服务",
+            desc = "包含原厂天气页面与桌面天气组件",
+            tier = OptTier.OPTIONAL,
+            warning = "禁用后原厂天气与语音查天气不可用",
+        ),
         OptPackageSpec(
             pkg = "com.huawei.dmsdpdevice",
             title = "华为 HiCar 分布式设备服务",
@@ -255,11 +256,38 @@ object Oem820aOptimizer {
         return OptimizeReport(disabled, skipped, failed, freedBytes, deletedFiles)
     }
 
+    /**
+     * 自愈恢复：若行车安全核心包（如 `com.ecarx.parking` 360 全景/倒车影像）曾被旧版一键优化设为
+     * `DISABLED_USER`，自动恢复为 `COMPONENT_ENABLED_STATE_DEFAULT`。
+     */
+    fun ensureSafetyCriticalEnabled(context: Context): Int {
+        val pm = context.applicationContext.packageManager
+        var restored = 0
+        for (pkg in SAFETY_CRITICAL_AUTO_RESTORE) {
+            runCatching {
+                pm.getApplicationInfo(pkg, PackageManager.MATCH_DISABLED_COMPONENTS)
+                val state = pm.getApplicationEnabledSetting(pkg)
+                if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
+                    state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                ) {
+                    pm.setApplicationEnabledSetting(
+                        pkg,
+                        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                        0,
+                    )
+                    restored++
+                    Logx.i(LogTags.DRAWER, "自动恢复行车安全核心包", "pkg" to pkg)
+                }
+            }
+        }
+        return restored
+    }
+
     /** 一键恢复清单中所有已禁用的包到 `COMPONENT_ENABLED_STATE_DEFAULT`。 */
     fun restoreAllOptimized(context: Context): RestoreReport {
         val appCtx = context.applicationContext
         val pm = appCtx.packageManager
-        var enabled = 0
+        var enabled = ensureSafetyCriticalEnabled(appCtx)
         val failed = mutableListOf<String>()
 
         for (spec in PACKAGE_SPECS) {
